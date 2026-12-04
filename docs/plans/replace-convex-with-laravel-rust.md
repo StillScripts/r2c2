@@ -22,29 +22,32 @@ Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside
 
 The schema is sound, and the six rules are a clear improvement. Most of the gaps are behaviour the current app has that the spec doesn't mention, because it was written from the schema outwards. In order of impact:
 
-1. **Tailwind compile has no home.** Today a page's CSS is not the site's stylesheet: `packages/html/src/css.ts` compiles Tailwind v4 (`tailwindcss` `compile()`) from the site theme plus the classes used on that page, so each version has its own compiled CSS. `lightningcss` can parse and minify, but it can't run Tailwind, and `@theme`/`@utility` are Tailwind input, not CSS to pass through. The spec's `themes` row snapshots the source (`draft_css`), which is right for rollback, but the served CSS is a per-version build output that the schema doesn't hold.
+1. **Tailwind compile has no home.** Today a page's CSS is not the site's stylesheet: `packages/html/src/css.ts` compiles Tailwind v4 (`tailwindcss` `compile()`) from the site theme plus the classes used on that page, so each version has its own compiled CSS. `lightningcss` can parse and minify, but it can't run Tailwind, and `@theme`/`@utility` are Tailwind input, not CSS to pass through. The spec's `themes` row snapshots the source (`draft_css`), which is right for rollback, but the served CSS is a per-version build output that the schema doesn't hold. Tailwind also does two checks: `invalidClasses` (`theme.ts`, used by `checkPage` in `check.ts`) refuses classes that compile to nothing, and `themeProblem` accepts a theme only when Tailwind compiles it. So the Tailwind decision covers the house rules and theme checks on save, not only publish.
 2. **Forms are `<site-form>`, not `<form name>`.** The extractor (`packages/html/src/forms.ts`) reads `<site-form name>` with a `FORM_NAME` pattern, skips `submit`/`reset`/`button`/`image`/`hidden` inputs, defaults `type` to `text`, uses the tag name as the type for `textarea` and `select`, and treats the honeypot field and a missing Turnstile site key as publish errors. The spec's `form[name]` selectors would miss every form on every existing site.
 3. **A shared form across pages would stop publishing.** Today two live pages may declare the same form when the fields match (a footer contact form on every page), and only different definitions clash (`formClash` in `publishing.ts`). The spec's `unique(site_id, name)` with a single `page_id` makes one page own each form, so the second page with the footer form fails to publish.
 4. **Sanitising and house rules are missing.** `packages/html` sanitises against an allowlist (`sanitise.ts`, which refuses a page the sanitiser would change), runs `checkPage` with errors and warnings (such as `UTILITY_WARNING_THRESHOLD`), and adds the canonical URL, the elements script, the Turnstile script and the CSS link at release (`release.ts`). `lol_html` rewrites but doesn't sanitise; `ammonia` (on `html5ever`) is the usual Rust choice.
 5. **Element IDs are assigned on save, not at publish.** ADR-005 gives every body element a stable random `data-r2c2-id` when the draft is saved, so the AI and MCP tools can target elements before a publish. Save therefore rewrites the draft, not only publish. If IDs were added at publish, identical drafts would hash differently and "republishing identical HTML reuses the version" would fail.
 6. **Draft checks already have warnings.** Section 11 question 9 is answered by the current app: errors block the save and the publish; warnings are returned but don't block. Keep that.
-7. **The edge layout differs from today's.** The Worker reads `sites/<siteId>/live/<path>/index.html` from R2 and `host:<hostname>` → `{ site, status }` or `{ redirect }` from KV (`packages/core/src/keys.ts`, `routing.ts`). The spec's "routes: path → HTML hash" and `themes/<hash>.css` would change the renderer. The edge also holds no form registry: the Worker forwards enquiries to the backend, which checks the form.
+7. **The edge layout differs from today's.** The Worker reads `sites/<siteId>/live/<path>/index.html` from R2 (next to `versions/<hash>.html`, `assets/<hash>.css` and `404.html` under the same prefix) and `host:<hostname>` → `{ site, status }` or `{ redirect }` from KV (`packages/core/src/keys.ts`, `routing.ts`). The spec's "routes: path → HTML hash" and `themes/<hash>.css` would change the renderer. The edge also holds no form registry: the Worker forwards enquiries to the backend, which checks the form.
 8. **Site IDs are in every edge key.** ADR-008 uses Convex IDs as site IDs in R2 keys and KV values. New `i64` IDs mean rebuilding every site's edge state under new keys and then flipping the KV host entries.
 9. **Intake around the edges is missing.** The Worker does Turnstile and rate limits, then signs the request (`x-r2c2-signature`, HMAC over timestamp, site, method, path and body hash, 60 s window). Convex verifies the signature, rate-limits per site (token bucket 20/min, burst 40) and schedules a Resend email (`notifications.ts`). The spec covers none of these.
 10. **Things the spec doesn't name:** the per-site 404 page, the shared elements bundle (`shared/elements/<hash>.js`, ADR-012), draft preview and live checks in the editor (`preview.ts`), staff tooling (`staff.ts`: create a site and add a member from the CLI), the theme colour helpers, and `apps/docs`, which documents the Convex setup.
 11. **Better Auth password hashes** (scrypt) probably won't verify under the framework's hasher. Either the framework can verify scrypt, or imported users get a reset link.
 12. **Smaller schema notes:**
     - `releases.page_version_id` cascades on delete, so deleting a version would erase history. Versions are never deleted, so `restrict_on_delete` (like `themes`) says what's meant.
-    - The same-site rules in 6.14 can be enforced by the database on PostgreSQL with composite foreign keys (`(primary_domain_id, id)` → `domains(id, site_id)`), if the schema builder supports them. Otherwise enforce them in one model method each, with tests.
+    - The same-site rules in 6.14 can be enforced by the database on PostgreSQL with composite foreign keys (`(primary_domain_id, id)` → `domains(id, site_id)`), but SQLite can't add them after the fact, and spec section 10 wants both databases. Enforce them in one model method each, with tests, and skip database constraints for these two rules.
     - `enquiries.referrer` as `string` (255) will truncate real referrers; use `text`.
 
 ## Spec amendments
 
-These win over the spec where they disagree. Fold each one into `docs/laravel-rust-spec.md` in the task that builds it.
+These win over the spec where they disagree. `decide-laravel-rust-architecture` folds them all into `docs/laravel-rust-spec.md`, so later tasks read one source.
 
 - **Forms (fixes 2, 3):** the contract reads `<site-form name>`, and the field rules come from `packages/html/src/forms.ts`. The registry stays one row per `(site_id, name)`, but which live pages declare a form moves to a `form_page` pivot (`form_id`, `page_id`, unique together) in place of `forms.page_id`. A form is retired when no pivot rows remain. Publish fails only when a live page declares the same name with different fields. `enquiries.page_id` stays.
 - **CSS (fix 1):** `themes` keeps the source snapshot. Compiled CSS becomes content-addressed rows too: a `stylesheets` table (`site_id`, `theme_id`, `css`, `hash`, unique `(site_id, hash)`) with `page_versions.stylesheet_id`. The Tailwind compile strategy is a decision for the architecture task (see Decisions). `lightningcss` still checks and minifies the output.
 - **HTML pipeline (fixes 4, 5, 6):** the save path is sanitise check → element IDs → outline and house rules. Errors refuse the save; warnings are returned. Publish runs the same checks strictly, then the release rewrites in `release.ts`.
+- **Version hash:** a version is the served page, so `page_versions.html` holds the release HTML and `hash` covers it, CSS link included. Republishing an unchanged draft with an unchanged theme reuses the version; a theme change makes a new version, because visitors get different bytes. Element IDs on save are what keep the draft stable between publishes.
+- **Editor checks:** the drafts task adds a check route (errors, warnings and preview HTML without saving), replacing `preview.ts`, for the editor's live checks.
+- **Elements bundle:** the Rust app embeds the committed bundle that `packages/elements` builds (ADR-012), and CI keeps checking it is current.
 - **Edge (fixes 7, 8):** keep today's Worker, KV entries and R2 key layout for the first cutover, so the Worker doesn't change. A routes manifest can follow later as its own task. Section 8.4's "accepted forms" row is dropped: intake stays in the backend.
 - **Intake (fix 9):** the Laravel intake route takes the Worker's existing signed request unchanged (same headers, same `R2C2_SIGNING_SECRET`), rate-limits per site and queues the notification email. Pointing the Worker at it is one variable, `CONVEX_SITE_URL`, which the cutover renames.
 - **Schema notes (fix 12):** apply as written above.
@@ -93,13 +96,13 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 ### Phase 1: data and parsing
 
 - [ ] `add-laravel-rust-schema`: migrations, models, factories and the spec's section 10 checks, with the amendments.
-- [ ] `port-page-outline-parser` (parallel): `PageOutline::parse` and `changes_since` for the `<site-form>` contract, with fixtures from `packages/html`.
-- [ ] `port-sanitiser-and-element-ids` (parallel): the allowlist sanitiser, ADR-005 IDs and the house-rule checks, as pure Rust.
+- [ ] `port-page-outline-parser` (parallel with the schema): `PageOutline::parse` and `changes_since` for the `<site-form>` contract, with fixtures from `packages/html`.
+- [ ] `port-sanitiser-and-element-ids` (after the parser, parallel with the schema): the allowlist sanitiser, ADR-005 IDs and the house-rule checks, as pure Rust.
 - [ ] `add-theme-and-stylesheet-snapshots`: CSS checks, the chosen Tailwind compile, `themes` and `stylesheets`.
 
 ### Phase 2: behaviour
 
-- [ ] `port-drafts-and-publishing-to-laravel`: save, publish, rollback and unpublish with the edge behind a trait.
+- [ ] `port-drafts-and-publishing-to-laravel`: save, the check route, publish, rollback and unpublish with the edge behind a trait.
 - [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload.
 - [ ] `port-enquiry-intake-to-laravel` (parallel with edge sync): signed intake, per-site rate limit, dedupe and email.
 - [ ] `port-auth-and-access-to-laravel`: sign-in, memberships, policies, audit log, staff commands.
@@ -146,6 +149,8 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - Needs ADR: a Cargo workspace inside the pnpm and Vite+ monorepo, and how `vp check` and `vp test` cover Rust.
 
 ## Open questions
+
+- Can the Tailwind compile run as a Node sidecar, or is "no Node at runtime" a goal? If it is, only the standalone CLI or compiling in the editor remain.
 
 - Does the Laravel Rust starter kit ship Inertia, and with React? The plan assumes so.
 - Where will production run? The framework's deploy story decides this; Laravel Cloud, Fly.io and a container on a VPS are the likely options.

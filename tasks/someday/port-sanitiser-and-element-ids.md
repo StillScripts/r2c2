@@ -7,6 +7,6 @@ Port the rest of `packages/html` that save and publish need: the allowlist sanit
 
 Done when the parity fixtures produce the same sanitise decisions, IDs, issues and release HTML as the TypeScript pipeline.
 
-Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-page-outline-parser.
+Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-page-outline-parser, decide-laravel-rust-architecture (the house rules check classes with Tailwind).
 
 Related: [ADR-004](../../docs/decisions/ADR-004-html-pipeline-libraries.md), [ADR-005](../../docs/decisions/ADR-005-persist-random-element-ids.md)
