@@ -15,7 +15,7 @@ decisions:
 
 # Replace Convex with Laravel Rust
 
-Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside the Convex backend, then move the Loft and the edge Worker onto it and delete Convex. The design is [the Laravel Rust spec](../laravel-rust-spec.md). This plan reviews that spec against the app as it is today, amends it where they disagree, and splits the work into tasks that each end in one PR.
+Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside the Convex backend, then build a new Loft from the [design spec](../design/loft.md) on it, move the edge Worker over and delete Convex. The design is [the Laravel Rust spec](../laravel-rust-spec.md). This plan reviews that spec against the app as it is today, amends it where they disagree, and splits the work into tasks that each end in one PR.
 
 ## Context
 
@@ -26,6 +26,7 @@ Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside
   - `laravel.com` is not on this cloud environment's network allowlist, so the spike has to run where it is reachable (locally, or here after adding the host).
   - SPEC.md §2 says "TypeScript everywhere. No Rust." This epic overturns that, so [ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md) records it.
   - Nothing is deleted until the cutover. Convex keeps serving production until the last phase.
+  - The Loft is rebuilt from the [Loft design spec](../design/loft.md), not ported. Today's screens are not a target; the design's conversation-first Loft is.
   - The app has never launched: there are no users, no enquiries and no Loft data to keep. Only the domain set-up in Cloudflare exists. So there is no data import, no backfill and no password migration; the r2c2 marketing site is seeded from `sites/r2c2`.
 
 ## Spec review
@@ -71,16 +72,18 @@ Five phases. Each task is one PR that ends with passing tests. The Rust app live
 flowchart LR
   P0[0 Decide and scaffold] --> P1[1 Data and parsing]
   P1 --> P2[2 Behaviour]
-  P2 --> P3[3 Loft on Inertia]
+  P2 --> P3[3 Loft from the design spec]
   P2 --> P4[4 Cutover]
   P3 --> P4
+  P4 --> P5[5 Conversation]
 ```
 
 - **Phase 0, decide and scaffold:** settle the framework's real syntax and the big choices before writing app code.
 - **Phase 1, data and parsing:** schema and the pure HTML and CSS modules, with no HTTP and no edge.
 - **Phase 2, behaviour:** save, publish, edge sync, intake and auth as services and routes, tested against SQLite with a fake edge.
-- **Phase 3, the Loft:** rebuild the dashboard as Inertia pages served by the Rust app, reusing `packages/ui`. This assumes the starter kit ships Inertia with React; if the spike finds otherwise, the architecture task decides between Inertia and a JSON API under the current TanStack Loft, and these tasks change.
+- **Phase 3, the Loft:** build a new Loft from the design spec as Inertia pages served by the Rust app: the views shell, "Open the HTML", the site menu and Home. These are what the r2c2 site needs to be published and its enquiries read. Today's screens aren't ported; `packages/ui`'s glass tokens and the view SVGs carry over as assets.
 - **Phase 4, cutover:** deploy to the Oracle VM, seed the r2c2 site, point the Worker and the Loft's domain at the new app, then delete Convex.
+- **Phase 5, the conversation:** the conversation-first Loft and background jobs from the design spec, on the new stack. They come after the cutover because the Loft works without them, and they're the largest new pieces.
 
 ## Alternatives considered
 
@@ -88,12 +91,13 @@ flowchart LR
 - **Port the schema to a TypeScript stack (Drizzle and SQLite):** keeps one language, but gives up the reason for the move: Rust parsing and Laravel's conventions.
 - **Big-bang rewrite:** too risky on a beta framework. Building in parallel keeps the Convex code as the working reference until the new stack has matched it.
 - **Paid hosting (Laravel Cloud, Fly.io):** Laravel Cloud has no SQLite, and both cost money; the Always Free VM costs nothing.
-- **Keep the TanStack Loft and add a JSON API:** possible and cheaper per screen, but it keeps two apps, two auth stacks and a client data layer. Inertia removes the API layer for the dashboard. The architecture task makes the final call.
+- **Keep the TanStack Loft and add a JSON API:** keeps two apps, two auth stacks and a client data layer, for screens the design spec replaces anyway.
+- **Port today's screens first, then redesign:** builds every screen twice. The design spec is the target, so build it once.
 
 ## Scope
 
-- In: everything in the spec's sections 3 to 9 with the amendments above; the Loft's current screens (sites, pages, editor with preview, publish, history, rollback, theme panel, domains, members, enquiries inbox, views); seeding the r2c2 site; production deploy; removing Convex and Better Auth.
-- Out: app sites and app builds (spec section 1). Their someday tasks (`add-app-builds-to-loft`, `add-app-deploy-command`, `add-loft-build-upload`, `document-app-deploys-from-ci`) wait until after this epic. Also out: a routes manifest at the edge, purge, and the new Loft features in `tasks/someday/` (AI editing, conversation-first Loft, background jobs). Those get rebuilt on the new stack afterwards.
+- In: everything in the spec's sections 3 to 9 with the amendments above; a new Loft from the design spec (the views shell, Home, "Open the HTML" with publish, history and rollback, the site menu with pages, enquiries, theme, domains and launch, the conversation and background jobs); seeding the r2c2 site; production deploy; removing Convex and Better Auth.
+- Out: app sites and app builds (spec section 1). Their someday tasks (`add-app-builds-to-loft`, `add-app-deploy-command`, `add-loft-build-upload`, `document-app-deploys-from-ci`) wait until after this epic. Also out: a routes manifest at the edge, purge, and the later parts of the design spec: voice, the phone screens, MCP and the Connect screen, element-level AI editing, team members and undo/redo. Their someday tasks move onto the new stack when they're picked up.
 
 ## Action items
 
@@ -119,12 +123,12 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - [ ] `port-enquiry-intake-to-laravel` (parallel with edge sync): signed intake, per-site rate limit, dedupe and email.
 - [ ] `port-auth-and-access-to-laravel`: sign-in, memberships, policies, audit log, staff commands.
 
-### Phase 3: the Loft on Inertia
+### Phase 3: the Loft from the design spec
 
-- [ ] `build-loft-shell-on-inertia`: Inertia and React set-up, `packages/ui`, sign-in, the views shell and the sites list.
-- [ ] `port-page-editor-to-inertia`: the pages list, the HTML editor with live checks and preview, publish, history and rollback.
-- [ ] `port-site-settings-to-inertia` (parallel): the theme panel, domains, members and launch.
-- [ ] `port-enquiries-inbox-to-inertia` (parallel): the inbox and handling.
+- [ ] `build-loft-shell-on-inertia`: Inertia and React, the glass tokens, the views with the window frame, the header and the view switcher, and sign-in.
+- [ ] `build-loft-html-escape-hatch`: "Open the HTML": the editor with live checks and preview, the publish sheet, history, rollback and unpublish.
+- [ ] `build-loft-site-menu` (parallel): the site switcher's menu with pages, enquiries, the theme, and domains and launch.
+- [ ] `build-loft-home-screen`: the greeting, the summary since your last visit, suggestion chips, "Lately" and your sites.
 
 ### Phase 4: cutover
 
@@ -132,6 +136,11 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
+
+### Phase 5: the conversation
+
+- [ ] `build-conversation-first-loft`: conversations that create and change pages as drafts, with result cards, plans and placeholders. Starts with an ADR on calling the model and streaming replies.
+- [ ] `add-loft-background-jobs`: long requests as jobs with progress in the header pill and the background panel.
 
 ## Testing
 

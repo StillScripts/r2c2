@@ -3,8 +3,10 @@ title: Build the Loft shell on Inertia
 created: 2026-12-04
 ---
 
-Set up Inertia with React in `apps/server`, reusing `packages/ui` and the Loft's design tokens. Build sign-in, the views shell with the backdrop preference in `users.view`, and the sites list, matching today's Loft.
+Set up Inertia with React in `apps/server` and build the shell from the [Loft design spec](../../docs/design/loft.md), §4–6, not today's screens: the glass tokens and fonts, the Harbour, Coast and Alps views with the window frame, the header (wordmark, site switcher, jobs pill, view and time pill with the avatar), the view switcher saved in `users.view`, and sign-in. Reuse what's already built as assets: `packages/ui`'s glass tokens and the view SVGs in `apps/loft/public/views/`.
 
-Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-auth-and-access-to-laravel. Read: [docs/design/loft.md](../../docs/design/loft.md).
+Done when signing in lands on an empty shell over your chosen view, and switching views cross-fades.
 
-Related: [ADR-017](../../docs/decisions/ADR-017-call-loft-scenes-views.md)
+Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-auth-and-access-to-laravel.
+
+Related: [ADR-017](../../docs/decisions/ADR-017-call-loft-scenes-views.md), [ADR-026](../../docs/decisions/ADR-026-rebuild-the-loft-on-inertia.md)

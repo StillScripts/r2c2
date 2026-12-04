@@ -14,7 +14,7 @@ The Loft (`apps/loft`) is TanStack Start on Cloudflare Workers, and reads and wr
 
 ## Decision
 
-Rebuild the Loft as Inertia pages inside `apps/server` (`resources/js/pages/`), reusing `packages/ui`, the Loft's design tokens and the views. Retire `apps/loft` at the cutover. Authenticate with the framework's session guard and authorise with policies in the handlers.
+Build a new Loft as Inertia pages inside `apps/server` (`resources/js/pages/`), following the [Loft design spec](../design/loft.md) rather than today's screens: a conversation-first Loft with the views shell, Home, result cards, and "Open the HTML" as the way out. Today's screens aren't ported. `packages/ui`'s glass tokens and the view SVGs carry over as assets. Retire `apps/loft` at the cutover. Authenticate with the framework's session guard and authorise with policies in the handlers.
 
 ## Alternatives Considered
 
@@ -34,11 +34,13 @@ Rebuild the Loft as Inertia pages inside `apps/server` (`resources/js/pages/`), 
 
 - One app holds the Loft and the backend, deployed together (ADR-025).
 - The editor's live checks become a check route the page calls while typing (spec amendments in the plan).
-- React components and `packages/ui` carry over. TanStack routing, queries and the Convex hooks don't.
+- No screen is built twice: the design spec's screens are built once, on the new stack. `packages/ui` and the view art carry over; TanStack routing, queries, the Convex hooks and today's screen components don't.
+- Open PR #49 (Home on Convex) isn't merged as is. Its wording and chip rules are the reference for the new Home.
 - Inertia SSR is optional (`INERTIA_SSR`, a Node process). The Loft sits behind sign-in, so it can start without SSR.
 - The starter's npm scripts need to fit the pnpm workspace and Vite+ (ADR-030).
 
 ## Related
 
 - Plan: [Replace Convex with Laravel Rust](../plans/replace-convex-with-laravel-rust.md)
+- Design: [The Loft design spec](../design/loft.md)
 - Related: [ADR-010](ADR-010-host-the-loft-on-cloudflare-workers.md), [ADR-017](ADR-017-call-loft-scenes-views.md)
