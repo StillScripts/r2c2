@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Accepted
 
 ## Date
 
@@ -31,6 +31,12 @@ Keep Tailwind in `packages/html`, and add a small command-line entry there that 
 - Pros: no server-side compile
 - Cons: the server can't trust CSS from the browser, so it would have to compile it anyway
 - Rejected: moves the work without removing it
+
+### Lightning CSS alone
+
+- Pros: already a Rust crate, and Tailwind v4 itself uses it
+- Cons: Tailwind uses it only for the last step (minifying, vendor prefixes, lowering new syntax). Reading `@theme` and `@utility`, generating utilities from a page's classes and spotting invalid classes all happen in Tailwind's JavaScript compiler, before Lightning CSS sees any CSS. Tailwind's Rust part (Oxide) only scans files for class names.
+- Rejected: it can't compile Tailwind input. The Rust app may still use it to minify compiled CSS later.
 
 ### Port Tailwind's compiler to Rust
 
