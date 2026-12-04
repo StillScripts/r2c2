@@ -1,0 +1,882 @@
+# r2c2 on Laravel Rust: build spec
+
+A spec for rebuilding r2c2 as a Laravel Rust application. Written for a coding agent starting from an empty directory.
+
+> **Read with the epic plan.** This is the spec as written, before review. [`docs/plans/replace-convex-with-laravel-rust.md`](plans/replace-convex-with-laravel-rust.md) holds the review against the current app, and where they disagree the plan's **Spec amendments** win. Record answers to section 11 in this file as the spike resolves them.
+
+- Visual reference for this design: https://claude.ai/artifact/LRtR6v7cNQ84SFEs1qwudD
+- Existing app (Convex + TypeScript), the reference for behaviour: this repo
+- Framework docs: https://laravel.com/rust/docs
+
+## 1. What we are building
+
+A multi-tenant host for websites that are plain HTML and CSS.
+
+- People edit pages in an editor. Each page is an HTML document; each site has one stylesheet.
+- HTML and CSS are stored in the database. The database is the source of truth.
+- Published pages are copied to Cloudflare (Workers + KV/R2) and served from the edge.
+- `<form>` elements in published HTML become intake endpoints. Submissions are stored as enquiries.
+- Users belong to sites as owners or editors.
+
+Out of scope for this build: "app" sites (deploying a bundle of built files). The existing repo has them (`appBuilds`, `appClaims`, `sites.kind`). Leave them out; if they return they are one builds table and a second pointer on sites.
+
+## 2. Read this first: the framework is a beta
+
+Laravel Rust launched as a beta on 1 December 2026. The code in this spec was written from the public docs and has not been compiled. Treat every snippet as intent, not as verified syntax.
+
+Before writing application code:
+
+1. Create the app with the official installer and read the agent instructions and docs it ships with (AGENTS.md / CLAUDE.md and the local docs). Those win over this spec wherever syntax differs.
+2. Resolve the open questions in section 11 with small throwaway tests, and record the answers in this file.
+3. Keep the design in sections 3 to 9 even if syntax changes. If the framework cannot express part of the design, stop and ask rather than redesigning.
+
+## 3. The six rules
+
+Every column in the schema is one of these. Keep new work inside them.
+
+1. **HTML is the source.** Title, description and forms are parsed out of the HTML. Wherever they appear in a table they are copies written by the parser, never typed separately.
+2. **Drafts are columns.** The thing being edited is a text column on its owner: `pages.draft_html`, `sites.draft_css`.
+3. **Snapshots are rows.** What was published is an immutable row named by its content hash: `page_versions`, `themes`. Nothing updates them.
+4. **Live is a pointer.** What visitors see is one nullable foreign key: `pages.live_version_id`, `sites.primary_domain_id`. Publish and rollback are the same operation.
+5. **History is rows too.** Each move of a page's live pointer appends a `releases` row.
+6. **The edge is a copy.** Everything at the edge can be rebuilt from the database. `sites.revision` and `sites.synced_revision` say whether it is up to date.
+
+## 4. Conventions
+
+- Snake case, plural table names; `id` primary keys via `table.id()` (i64).
+- `table.timestamps()` on every table.
+- Ownership foreign keys: `foreign_id(..).constrained().cascade_on_delete()`. Links to users: nullable with `null_on_delete()`; NULL means "system" or a deleted user.
+- Only foreign keys end in `_id`.
+- Two-state fields are nullable timestamps (`verified_at`, `launched_at`, `handled_at`), not enums.
+- Enums are stored in snake_case. There are two: `Role` and `View`.
+- Slugs are filled by a creating model hook when not supplied, and never regenerated on rename.
+- sites bind by slug in routes (`route_key = "slug"`); pages bind as `{page:slug}` nested under a site so they are scoped to it.
+- A table carries `site_id` only if it is queried directly by site. `page_versions` and `releases` reach the site through pages.
+
+## 5. Tables at a glance
+
+| Table           | Kind     | Purpose                                            |
+| --------------- | -------- | -------------------------------------------------- |
+| `users`         | who      | Stock Laravel Rust user plus `view`                |
+| `site_user`     | who      | Membership pivot with role                         |
+| `sites`         | tenant   | Name, slug, draft CSS, launch state, edge revision |
+| `domains`       | tenant   | Every hostname that resolves to a site             |
+| `themes`        | snapshot | Immutable CSS snapshots                            |
+| `pages`         | draft    | Page identity and working copy                     |
+| `page_versions` | snapshot | Immutable HTML snapshots with their outline        |
+| `releases`      | history  | Each move of a page's live pointer                 |
+| `forms`         | intake   | Live registry of forms that intake accepts         |
+| `enquiries`     | intake   | Form submissions                                   |
+| `audit_logs`    | history  | Settings changes (renames, domains, members)       |
+
+Create migrations in exactly this order, then the follow-up in section 6.13.
+
+## 6. Models and migrations
+
+All model files share these imports (trim per file):
+
+```rust
+use std::collections::HashMap;
+
+use laravel::prelude::*;
+use laravel::db::Json;
+use laravel::model::{
+    BelongsTo, BelongsToMany, Draft, HasMany, HasManyThrough, Hooks,
+    join_row, model,
+};
+use laravel::auth::{Authenticatable, RememberToken};
+use laravel::hash::PasswordHash;
+use laravel::str::Str;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+```
+
+Each migration body below sits inside the standard `pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()>`.
+
+### 6.1 User (`users`)
+
+The stock Laravel Rust user, plus the editor backdrop preference.
+
+```rust
+// src/models/user.rs
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum View {
+    Harbour,
+    Coast,
+    Alps,
+}
+
+#[model]
+#[derive(Authenticatable)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub email_verified_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub password: PasswordHash,
+    #[serde(skip)]
+    pub remember_token: Option<RememberToken>,
+    #[default]
+    pub view: View,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to_many]
+    pub sites: BelongsToMany<Site, Membership>,
+}
+```
+
+```rust
+// database/migrations/…_create_users_table.rs
+tx.schema().create("users", |table| {
+    table.id();
+    table.string("name");
+    table.string("email").unique();
+    table.timestamp("email_verified_at").nullable();
+    table.string("password");
+    table.remember_token();
+    table.enumeration("view", ["harbour", "coast", "alps"]).default("harbour");
+    table.timestamps();
+}).await
+```
+
+### 6.2 Membership (`site_user`)
+
+Role is one of only two enums left in the schema.
+
+```rust
+// src/models/membership.rs
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Owner,
+    Editor,
+}
+
+#[join_row(table = "site_user")]
+pub struct Membership {
+    pub role: Role,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+```
+
+```rust
+// database/migrations/…_create_site_user_table.rs
+tx.schema().create("site_user", |table| {
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.foreign_id("user_id").constrained().cascade_on_delete();
+    table.enumeration("role", ["owner", "editor"]);
+    table.timestamps();
+
+    table.unique(["site_id", "user_id"]);
+}).await
+```
+
+### 6.3 Site (`sites`)
+
+- `draft_css` is the working copy of the site's stylesheet, the same idea as a page's `draft_html`.
+- `primary_domain_id` is a pointer. A site can only have one primary because there is only one column to hold it. Every other verified domain redirects to it; with no primary, the built-in address serves.
+- `launched_at` replaces the live / coming_soon status. NULL means coming soon.
+- `revision` goes up whenever anything the edge serves changes. `synced_revision` is the last one the edge confirmed. A site where the two differ is behind, and that is the whole retry queue.
+
+```rust
+// src/models/site.rs
+#[model(hooks, route_key = "slug")]
+pub struct Site {
+    pub id: i64,
+    pub name: String,
+    pub slug: String,
+    pub draft_css: String,
+    pub primary_domain_id: Option<i64>,
+    pub launched_at: Option<Timestamp>,
+    #[default]
+    pub revision: i64,
+    #[default]
+    pub synced_revision: i64,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub primary_domain: BelongsTo<Option<Domain>>,
+    #[belongs_to_many]
+    pub users: BelongsToMany<User, Membership>,
+    #[has_many]
+    pub domains: HasMany<Domain>,
+    #[has_many]
+    pub themes: HasMany<Theme>,
+    #[has_many]
+    pub pages: HasMany<Page>,
+    #[has_many_through(Site::pages, Page::releases)]
+    pub releases: HasManyThrough<Release>,
+    #[has_many]
+    pub forms: HasMany<Form>,
+    #[has_many]
+    pub enquiries: HasMany<Enquiry>,
+    #[has_many]
+    pub audit_logs: HasMany<AuditLog>,
+}
+
+impl Hooks for Site {
+    async fn creating(site: &mut Draft<Self>) -> laravel::Result<()> {
+        if site.get(Site::slug).is_none() {
+            if let Some(slug) = site.get(Site::name).map(|name| name.slug()) {
+                site.set(Site::slug, slug);
+            }
+        }
+
+        Ok(())
+    }
+}
+```
+
+```rust
+// database/migrations/…_create_sites_table.rs
+tx.schema().create("sites", |table| {
+    table.id();
+    table.string("name");
+    table.string("slug").unique();
+    table.long_text("draft_css");
+    table.foreign_id("primary_domain_id").nullable();
+    table.timestamp("launched_at").nullable();
+    table.integer("revision").default(0);
+    table.integer("synced_revision").default(0);
+    table.timestamps();
+}).await
+```
+
+### 6.4 Domain (`domains`)
+
+- Just a hostname and whether it is verified. The kind enum is gone: primary is the site's pointer, and the built-in address is the row whose hostname equals the slug plus your sites domain.
+- Every host, built-in or custom, is a row here, so finding a site from a hostname is always one indexed lookup.
+
+```rust
+// src/models/domain.rs
+#[model]
+pub struct Domain {
+    pub id: i64,
+    pub site_id: i64,
+    pub hostname: String,
+    pub verified_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+}
+```
+
+```rust
+// database/migrations/…_create_domains_table.rs
+tx.schema().create("domains", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.string("hostname").unique();
+    table.timestamp("verified_at").nullable();
+    table.timestamps();
+}).await
+```
+
+### 6.5 Theme (`themes`)
+
+- New. An immutable snapshot of the stylesheet, taken from `draft_css` at publish and reused when the hash already exists.
+- It turns the `cssHash` string on each page version into a real foreign key, and it means the CSS a rollback needs is always in the database.
+
+```rust
+// src/models/theme.rs
+#[model]
+pub struct Theme {
+    pub id: i64,
+    pub site_id: i64,
+    pub css: String,
+    pub hash: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+}
+```
+
+```rust
+// database/migrations/…_create_themes_table.rs
+tx.schema().create("themes", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.long_text("css");
+    table.string("hash");
+    table.timestamps();
+
+    table.unique(["site_id", "hash"]);
+}).await
+```
+
+### 6.6 PageOutline (no table)
+
+- Everything the app knows about a page beyond its raw HTML, produced by parsing that HTML. Nobody types a title into a separate field.
+- It is a plain struct, so saving it, comparing two of them and sending it to the editor all come for free.
+
+```rust
+// src/html/outline.rs
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PageOutline {
+    pub title: String,
+    pub description: Option<String>,
+    pub forms: Vec<FormDefinition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FormDefinition {
+    pub name: String,
+    pub fields: Vec<FormField>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FormField {
+    pub name: String,
+    pub kind: String,
+    pub required: bool,
+    pub max_length: Option<u32>,
+}
+```
+
+### 6.7 Page (`pages`)
+
+- Works like a git checkout: `draft_html` is the working copy, versions are the commits, `live_version_id` is HEAD.
+- `slug` identifies the page in the editor; `path` is where it is served.
+- `title` and `description` are copies of the draft's outline, rewritten on every save so page lists never parse HTML.
+
+```rust
+// src/models/page.rs
+#[model(hooks)]
+pub struct Page {
+    pub id: i64,
+    pub site_id: i64,
+    pub title: String,
+    pub description: Option<String>,
+    pub slug: String,
+    pub path: String,
+    pub draft_html: String,
+    pub live_version_id: Option<i64>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+    #[belongs_to]
+    pub live_version: BelongsTo<Option<PageVersion>>,
+    #[has_many]
+    pub versions: HasMany<PageVersion>,
+    #[has_many]
+    pub releases: HasMany<Release>,
+    #[has_many]
+    pub forms: HasMany<Form>,
+    #[has_many]
+    pub enquiries: HasMany<Enquiry>,
+}
+
+impl Hooks for Page {
+    async fn creating(page: &mut Draft<Self>) -> laravel::Result<()> {
+        if page.get(Page::slug).is_none() {
+            if let Some(slug) = page.get(Page::title).map(|title| title.slug()) {
+                page.set(Page::slug, slug);
+            }
+        }
+
+        Ok(())
+    }
+}
+```
+
+```rust
+// database/migrations/…_create_pages_table.rs
+tx.schema().create("pages", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.string("title");
+    table.text("description").nullable();
+    table.string("slug");
+    table.string("path");
+    table.long_text("draft_html");
+    table.foreign_id("live_version_id").nullable();
+    table.timestamps();
+
+    table.unique(["site_id", "slug"]);
+    table.unique(["site_id", "path"]);
+}).await
+```
+
+### 6.8 PageVersion (`page_versions`)
+
+- The version now holds the HTML itself. Today the row keeps only a hash and the content lives at the edge; here the database is complete and the edge can be rebuilt from it.
+- `title`, `description` and `forms` are this version's outline, frozen with it. Comparing two neighbouring versions tells you the title changed or a form gained a field, without parsing anything again.
+- Who published and when moves to `Release`, so republishing no longer overwrites history.
+
+```rust
+// src/models/page_version.rs
+#[model]
+pub struct PageVersion {
+    pub id: i64,
+    pub page_id: i64,
+    pub theme_id: i64,
+    pub user_id: Option<i64>,
+    pub html: String,
+    pub hash: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub forms: Json<Vec<FormDefinition>>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub page: BelongsTo<Page>,
+    #[belongs_to]
+    pub theme: BelongsTo<Theme>,
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
+}
+```
+
+```rust
+// database/migrations/…_create_page_versions_table.rs
+tx.schema().create("page_versions", |table| {
+    table.id();
+    table.foreign_id("page_id").constrained().cascade_on_delete();
+    table.foreign_id("theme_id").constrained().restrict_on_delete();
+    table.foreign_id("user_id").nullable().references("users").null_on_delete();
+    table.long_text("html");
+    table.string("hash");
+    table.string("title");
+    table.text("description").nullable();
+    table.json("forms");
+    table.timestamps();
+
+    table.unique(["page_id", "hash"]);
+}).await
+```
+
+### 6.9 Release (`releases`)
+
+- New. One row each time a page's live pointer moves: publish, republish or rollback. A NULL version records the page being taken offline.
+- This is the page's timeline for the editor, and it replaces both claim tables' bookkeeping and the publish entries in the audit log.
+
+```rust
+// src/models/release.rs
+#[model]
+pub struct Release {
+    pub id: i64,
+    pub page_id: i64,
+    pub page_version_id: Option<i64>,
+    pub user_id: Option<i64>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub page: BelongsTo<Page>,
+    #[belongs_to]
+    pub page_version: BelongsTo<Option<PageVersion>>,
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
+}
+```
+
+```rust
+// database/migrations/…_create_releases_table.rs
+tx.schema().create("releases", |table| {
+    table.id();
+    table.foreign_id("page_id").constrained().cascade_on_delete();
+    table.foreign_id("page_version_id").nullable().constrained().cascade_on_delete();
+    table.foreign_id("user_id").nullable().references("users").null_on_delete();
+    table.timestamps();
+
+    table.index(["page_id", "created_at"]);
+}).await
+```
+
+### 6.10 Form (`forms`)
+
+- The live registry that intake checks, refreshed from the outline whenever a page goes live. Each version keeps its own frozen copy for history.
+- `page_id` says which live page declares the form. NULL means retired: no live page has it, intake refuses it, and its enquiries stay attached.
+- The unique index is what stops two pages declaring the same form name.
+
+```rust
+// src/models/form.rs
+#[model]
+pub struct Form {
+    pub id: i64,
+    pub site_id: i64,
+    pub page_id: Option<i64>,
+    pub name: String,
+    pub fields: Json<Vec<FormField>>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+    #[belongs_to]
+    pub page: BelongsTo<Option<Page>>,
+    #[has_many]
+    pub enquiries: HasMany<Enquiry>,
+}
+```
+
+```rust
+// database/migrations/…_create_forms_table.rs
+tx.schema().create("forms", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.foreign_id("page_id").nullable().constrained().null_on_delete();
+    table.string("name");
+    table.json("fields");
+    table.timestamps();
+
+    table.unique(["site_id", "name"]);
+}).await
+```
+
+### 6.11 Enquiry (`enquiries`)
+
+- `form_id` is required now, because forms are retired and never deleted.
+- The source blob is flattened: the page it came from is a foreign key, so enquiries per page is a plain query.
+- `handled_at` and `handled_by_id` put the who and when on the row. `fingerprint` is the dedupe hash under a name that says what it is for.
+- It keeps `site_id` even though the form implies it, because the inbox query filters by site first.
+
+```rust
+// src/models/enquiry.rs
+#[model]
+pub struct Enquiry {
+    pub id: i64,
+    pub site_id: i64,
+    pub form_id: i64,
+    pub page_id: Option<i64>,
+    pub data: Json<HashMap<String, String>>,
+    pub referrer: Option<String>,
+    pub utm: Json<HashMap<String, String>>,
+    pub fingerprint: String,
+    pub handled_at: Option<Timestamp>,
+    pub handled_by_id: Option<i64>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+    #[belongs_to]
+    pub form: BelongsTo<Form>,
+    #[belongs_to]
+    pub page: BelongsTo<Option<Page>>,
+    #[belongs_to]
+    pub handled_by: BelongsTo<Option<User>>,
+}
+```
+
+```rust
+// database/migrations/…_create_enquiries_table.rs
+tx.schema().create("enquiries", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.foreign_id("form_id").constrained().cascade_on_delete();
+    table.foreign_id("page_id").nullable().constrained().null_on_delete();
+    table.json("data");
+    table.string("referrer").nullable();
+    table.json("utm");
+    table.string("fingerprint");
+    table.timestamp("handled_at").nullable();
+    table.foreign_id("handled_by_id").nullable().references("users").null_on_delete();
+    table.timestamps();
+
+    table.index(["site_id", "handled_at", "created_at"]);
+    table.index(["site_id", "fingerprint", "created_at"]);
+}).await
+```
+
+### 6.12 AuditLog (`audit_logs`)
+
+Much smaller in practice. Publishing and enquiry handling record themselves, so this only covers settings: renames, domains, members.
+
+```rust
+// src/models/audit_log.rs
+#[model]
+pub struct AuditLog {
+    pub id: i64,
+    pub site_id: i64,
+    pub user_id: Option<i64>,
+    pub action: String,
+    pub subject: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+    #[belongs_to]
+    pub user: BelongsTo<Option<User>>,
+}
+```
+
+```rust
+// database/migrations/…_create_audit_logs_table.rs
+tx.schema().create("audit_logs", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.foreign_id("user_id").nullable().references("users").null_on_delete();
+    table.string("action");
+    table.string("subject");
+    table.timestamps();
+
+    table.index(["site_id", "created_at"]);
+}).await
+```
+
+### 6.13 Live pointers (follow-up migration)
+
+`sites.primary_domain_id` and `pages.live_version_id` point at tables that point back, so the columns are created without constraints and the constraints are added last.
+
+```rust
+// database/migrations/…_add_live_pointers.rs
+tx.schema().alter("sites", |table| {
+    table.foreign(["primary_domain_id"]).references("domains", ["id"]).null_on_delete();
+}).await?;
+
+tx.schema().alter("pages", |table| {
+    table.foreign(["live_version_id"]).references("page_versions", ["id"]).null_on_delete();
+}).await
+```
+
+### 6.14 Rules the schema cannot hold on its own
+
+- A site's `primary_domain_id` must reference a verified domain of that same site.
+- A page's `live_version_id` must reference a version of that same page.
+- The built-in address domain (hostname = site slug + the configured sites domain) is created with the site, verified immediately, and cannot be removed.
+- Site slugs: lowercase letters, digits and hyphens, at most 63 characters, not a reserved name such as `www`. See `isSiteSlug` in the existing repo.
+- Page paths: `/` or kebab-case segments. See `packages/core/src/paths.ts` and `pages.ts` in the existing repo.
+- Slug hooks do not resolve collisions. On a duplicate, either append a numeric suffix in the hook or return a validation error. Decide once and apply to both models.
+
+## 7. Parsing: the centre of the app
+
+Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
+
+| Job                                            | Crate                      | Why                                                                                                    |
+| ---------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Read HTML into an outline                      | `scraper` (on `html5ever`) | Browser-grade parser from the Servo project plus CSS selectors; the tree matches what a browser builds |
+| Rewrite HTML at publish (IDs, stylesheet link) | `lol_html`                 | Cloudflare's streaming rewriter, the engine behind Workers' HTMLRewriter                               |
+| Parse, check and minify CSS                    | `lightningcss`             | Error recovery collects every problem in one pass                                                      |
+
+### 7.1 The contract
+
+"Valid HTML" is not something a parser can decide, because browsers accept anything. The app enforces its own contract. A page's HTML must have:
+
+- exactly one `<title>` with non-empty text;
+- at most one `<meta name="description">` (optional, but if present it has content);
+- for every `<form>`: a `name` attribute, unique within the page, and at least one field with a name;
+- field names unique within their form.
+
+Confirm the full list against the existing extractor in `packages/html` before finalising; it is the reference for which form fields count and how type, required and maxlength are read.
+
+### 7.2 One function
+
+`PageOutline::parse(html)` returns the outline or every problem found. Sketch:
+
+```rust
+// src/html/outline.rs
+use scraper::{Html, Selector};
+
+impl PageOutline {
+    pub fn parse(html: &str) -> Result<PageOutline, Vec<Problem>> {
+        let document = Html::parse_document(html);
+        let mut problems = Vec::new();
+
+        let title = document
+            .select(&sel("head > title"))
+            .next()
+            .map(|el| el.text().collect::<String>().trim().to_owned())
+            .unwrap_or_default();
+        if title.is_empty() {
+            problems.push(Problem::MissingTitle);
+        }
+
+        let description = document
+            .select(&sel("meta[name=description]"))
+            .next()
+            .and_then(|el| el.value().attr("content"))
+            .map(str::to_owned);
+
+        let forms: Vec<FormDefinition> = document
+            .select(&sel("form[name]"))
+            .map(|form| FormDefinition {
+                name: form.value().attr("name").unwrap_or_default().to_owned(),
+                fields: form
+                    .select(&sel("input[name], textarea[name], select[name]"))
+                    .map(field)
+                    .collect(),
+            })
+            .collect();
+        for form in &forms {
+            if form.fields.is_empty() {
+                problems.push(Problem::FormWithoutFields(form.name.clone()));
+            }
+        }
+
+        if problems.is_empty() {
+            Ok(PageOutline { title, description, forms })
+        } else {
+            Err(problems)
+        }
+    }
+}
+```
+
+Requirements:
+
+- Pure function: no database, no I/O. Unit-test it heavily with HTML fixtures, including fixtures copied from the existing repo's tests.
+- Returns all problems, not just the first.
+- `Problem` variants map to user-facing validation messages on the save and publish requests.
+- `kind` in `FormField` is the HTML `type` attribute (stored under the name `kind` because `type` is a Rust keyword).
+
+### 7.3 Change tracking
+
+Each version stores its outline (title, description, forms). The history view compares neighbouring versions; nothing extra is stored.
+
+```rust
+// src/html/changes.rs
+pub enum Change {
+    TitleChanged { from: String, to: String },
+    DescriptionChanged,
+    FormAdded { form: String },
+    FormRemoved { form: String },
+    FieldAdded { form: String, field: String },
+    FieldRemoved { form: String, field: String },
+}
+
+impl PageOutline {
+    pub fn changes_since(&self, previous: &PageOutline) -> Vec<Change>;
+}
+```
+
+### 7.4 CSS
+
+- Parse `sites.draft_css` with `lightningcss` using error recovery, and report all problems on save.
+- The existing stylesheets use `@theme` and `@utility` at-rules, which are not standard CSS. Configure a custom at-rule parser or pass them through untouched. Verify with a real theme from the existing repo before relying on it.
+- Note the crate is still versioned as a 1.0 alpha. Pin the version.
+
+## 8. Behaviour
+
+### 8.1 Saving a draft
+
+1. Parse the submitted HTML into an outline. On problems, return validation errors and save nothing.
+2. Update `pages.draft_html`, and copy title and description from the outline.
+
+Decide in section 11 whether a draft may be saved with problems (warn) and only publish is strict. Default: save is strict.
+
+### 8.2 Publishing a page
+
+1. Parse `draft_html` into an outline (strict).
+2. Find or create the `themes` row for the current `sites.draft_css` by `(site_id, hash)`.
+3. Produce the final HTML (rewrites, stylesheet link) and its content hash.
+4. Upload the hashed HTML and CSS to the edge. These writes are safe to repeat.
+5. In one database transaction:
+   - find or create the `page_versions` row by `(page_id, hash)`, storing html and the outline;
+   - append a `releases` row;
+   - set `pages.live_version_id`;
+   - refresh `forms` for this page from the outline: upsert by `(site_id, name)` with `page_id` set; set `page_id = NULL` on forms this page no longer declares. A form name already owned by a different live page violates the contract: fail the publish with a validation error;
+   - increment `sites.revision`.
+6. Dispatch a queued job that pushes the site's routes to the edge and then sets `sites.synced_revision` to the revision it pushed. A job holding an older revision than the current one does nothing.
+
+There are no lock or claim tables. The transaction and the unique indexes replace them.
+
+### 8.3 Rollback and unpublish
+
+- **Rollback:** steps 5 and 6 with an existing version. No new version row.
+- **Unpublish:** append a release with `page_version_id = NULL`, clear the pointer, retire the page's forms, increment the revision.
+
+### 8.4 What the edge holds
+
+| At the edge                   | Built from                                                         |
+| ----------------------------- | ------------------------------------------------------------------ |
+| hostname → site               | `domains.hostname`, `sites.primary_domain_id`, `sites.launched_at` |
+| site routes: path → HTML hash | `pages.path` with the live version's hash                          |
+| `versions/<hash>.html`        | `page_versions.html`                                               |
+| `themes/<hash>.css`           | `themes.css`                                                       |
+| accepted forms and fields     | `forms` where `page_id` is set                                     |
+
+Provide a command that rebuilds a site's edge state from the database alone. Sites where `revision != synced_revision` are the retry list.
+
+Domain behaviour: with a primary domain set, every other verified domain redirects to it; with none, the built-in address serves. A site with `launched_at = NULL` serves the coming-soon response.
+
+Reuse the existing Worker and key layout where possible; read the existing repo's worker and `routes.ts` before changing either.
+
+### 8.5 Enquiry intake
+
+1. Resolve the site and the form by name; refuse forms where `page_id` is NULL.
+2. Validate the submitted data against the form's fields (required, max_length); ignore undeclared fields.
+3. Compute `fingerprint` (hash of form name and sorted fields) and drop duplicates for the same site within 10 minutes.
+4. Store the enquiry with `page_id` resolved from the source path when it matches a page, plus referrer and utm. Posts without JavaScript carry no source: `page_id` and `referrer` are NULL and `utm` is an empty map.
+
+Reference behaviour: `enquiries.ts` in the existing repo.
+
+### 8.6 Access
+
+- Use the framework's authentication with the stock User model.
+- Authorisation is by membership: owners manage settings, domains and members; editors edit and publish pages and handle enquiries. Implement as policies. Reference: `access.ts` and `staff.ts` in the existing repo.
+
+### 8.7 Routes (shape, not final)
+
+```rust
+route.get("/sites/{site}", sites::show);
+route.get("/sites/{site}/pages/{page:slug}", pages::edit);
+```
+
+## 9. Build order
+
+Each step ends with passing tests.
+
+1. Scaffold the app; resolve section 11; commit the answers.
+2. Migrations, models, factories. Tests: every unique index rejects a duplicate; cascades and null-on-delete behave as specified; slug hooks fill slugs.
+3. `PageOutline::parse` and `changes_since`, as a module with no framework dependencies. Fixture tests.
+4. CSS parsing and theme snapshots.
+5. Save, publish, rollback, unpublish against the database only, with the edge behind a trait and a fake in tests. Tests: republishing identical HTML reuses the version and appends a release; a form-name clash across pages fails the publish and changes nothing.
+6. Real edge client and the sync job. Test the stale-revision skip.
+7. Intake and the enquiry inbox, including dedupe.
+8. Authentication, memberships, policies.
+9. Import from Convex (separate task; needs a map from Convex document IDs to new keys, and coming-soon sites map to `launched_at = NULL`).
+
+## 10. Definition of done for the schema step
+
+- `migrate` runs clean on an empty PostgreSQL and SQLite database.
+- Every model in section 6 compiles with its relationships and can be created through a factory.
+- Eager loading works for: site → pages → live version; page → releases → version; site → users with `join.role`; form → enquiries.
+
+## 11. Open questions to resolve first
+
+Written by analogy with the docs and not confirmed:
+
+1. Does a creating hook that sets `slug` let `create!` omit it at compile time? Fallback: mark slug `#[default]`.
+2. Can a `#[join_row]` struct hold an `Enum` field? Fallback: `String`.
+3. Does `#[default]` work on an `Enum` column (`users.view`)?
+4. Does `.nullable().constrained().null_on_delete()` chain, or must nullable foreign keys use `.references("table")`?
+5. Is `table.unique(["page_id"])` accepted for a single column, or should it be `.unique()` on the column?
+6. Does `Option<Json<T>>` work for a nullable JSON column? (Not currently used, but likely needed.)
+7. Does the framework support model soft deletes? The schema builder has `table.soft_deletes()`; the models docs read so far do not mention it. Not used in this design.
+8. Does the queue support the "skip if a newer revision exists" pattern directly, or is that a check inside the job?
+9. Should saving a draft with contract problems be refused, or saved with warnings?
+
+## 12. What changed from the existing Convex schema
+
+For orientation when reading the old code.
+
+| Existing                                                 | Here                                                                                     | Why                                                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `pageClaims`, `appClaims`                                | Removed                                                                                  | Hand-made locks; replaced by one transaction and unique indexes       |
+| `pageVersions.forms`, `pageClaims.forms`, `forms.fields` | Version outline + forms registry                                                         | One frozen copy per version for history, one live registry for intake |
+| `pageVersions.publishedBy` / `publishedAt`               | `releases`                                                                               | Was overwritten on republish                                          |
+| `pageVersions.cssHash`                                   | `themes`                                                                                 | CSS now lives in the database                                         |
+| `pageVersions` (hash only)                               | `page_versions.html`                                                                     | Database is complete; edge is rebuildable                             |
+| `domains.kind`, `domains.status`                         | `sites.primary_domain_id`, `domains.verified_at`                                         | One primary is structural                                             |
+| `sites.status`                                           | `sites.launched_at`                                                                      | Nullable timestamp                                                    |
+| `sites.routesVersion`                                    | `revision`, `synced_revision`                                                            | Edge lag is visible                                                   |
+| `sites.theme`                                            | `sites.draft_css`                                                                        | Working copy, same idea as `draft_html`                               |
+| `enquiries.form`, `source`, `status`, `bodyHash`         | `form_id`, `page_id` + `referrer` + `utm`, `handled_at` + `handled_by_id`, `fingerprint` | Real links, flat columns                                              |
+| `memberships`, `preferences`                             | `site_user`, `users.view`                                                                | Pivot with role; one column                                           |
+| `auditLog.actor`, `target`, `at`                         | `user_id`, `subject`, `created_at`                                                       | Publishing and handling now record themselves                         |
+| `appBuilds`, `sites.kind`                                | Left out                                                                                 | HTML-only scope                                                       |
+| Better Auth user IDs (strings)                           | `users.id` foreign keys                                                                  | NULL replaces the string `system`                                     |
