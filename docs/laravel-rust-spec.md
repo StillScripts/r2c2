@@ -842,23 +842,37 @@ Each step ends with passing tests.
 
 ## 10. Definition of done for the schema step
 
-- `migrate` runs clean on an empty PostgreSQL and SQLite database.
+- `migrate` runs clean on an empty SQLite database (SQLite is the only database: dev, tests and production).
 - Every model in section 6 compiles with its relationships and can be created through a factory.
 - Eager loading works for: site → pages → live version; page → releases → version; site → users with `join.role`; form → enquiries.
 
 ## 11. Open questions to resolve first
 
-Written by analogy with the docs and not confirmed:
+Resolved on 2026-12-04 against `laravel-rust` 0.2.0 with SQLite. The method: a throwaway crate compiled the models and migrations in section 6 exactly as written (they compile unchanged, and all twelve migrations run), plus runtime tests under `#[laravel::test]` with `refresh_database`. "Docs" means the `docs/` folder shipped in the crate.
 
-1. Does a creating hook that sets `slug` let `create!` omit it at compile time? Fallback: mark slug `#[default]`.
-2. Can a `#[join_row]` struct hold an `Enum` field? Fallback: `String`.
-3. Does `#[default]` work on an `Enum` column (`users.view`)?
-4. Does `.nullable().constrained().null_on_delete()` chain, or must nullable foreign keys use `.references("table")`?
-5. Is `table.unique(["page_id"])` accepted for a single column, or should it be `.unique()` on the column?
-6. Does `Option<Json<T>>` work for a nullable JSON column? (Not currently used, but likely needed.)
-7. Does the framework support model soft deletes? The schema builder has `table.soft_deletes()`; the models docs read so far do not mention it. Not used in this design.
-8. Does the queue support the "skip if a newer revision exists" pattern directly, or is that a check inside the job?
-9. Should saving a draft with contract problems be refused, or saved with warnings?
+1. **A `creating` hook and `create!`:** yes. `#[model(hooks)]` turns off `create!`'s compile-time required-column check for the whole model, and a missing column becomes a runtime error raised before the insert. `create!(Site { name, draft_css })` fills `slug` from the hook (tested). The trade-off is that a hooked model loses compile-time checks on every column. The only hooks are `creating`, `updating` and `deleting`; after-write work uses the `Created`, `Updated` and `Deleted` events.
+2. **An enum in a `#[join_row]`:** works. `site.users().attach((&user, joined!(Membership { role: Role::Owner })))`, then `site.load(Site::users)` and `site.users[0].join.role` (tested).
+3. **`#[default]` on an enum column:** works. `users.view` reads back as `View::Harbour` (tested). `enumeration` compiles to a `varchar` with a `check` constraint on SQLite.
+4. **Nullable foreign keys:** `.nullable().constrained().null_on_delete()` and `.nullable().references("users").null_on_delete()` both chain; put modifiers before `constrained`/`references`. `constrained()` infers the table from the column name (strip `_id`, pluralise), so any key whose name isn't its table (`handled_by_id`, `primary_domain_id`) needs `.references(..)`.
+5. **Single-column unique:** `table.unique(["col"])` and `.unique()` on the column both work.
+6. **`Option<Json<T>>`:** documented as supported ("any of them may be wrapped in `Option<T>`"), not tested. `Json<Vec<T>>` of plain serde structs works without deriving `db::Json` (tested).
+7. **Soft deletes:** the schema has `soft_deletes()`, but models have no soft-delete support. Not needed.
+8. **"Skip if a newer revision exists":** not built in. Debounced jobs (`#[job(debounce_for = ..)]`) are time-based, so the sync job compares its revision with `sites.revision` itself and returns early. Retries: `#[job(tries, backoff, timeout)]`. The database queue works on SQLite.
+9. **Saving with problems:** the current app answers it. Errors refuse the save, and warnings are returned with a saved draft. Publish is strict.
+
+Also found:
+
+- **Adding a foreign key later (6.13) works on SQLite.** The framework rebuilds the table, keeping rows and indexes. Deleting the primary domain nulls `sites.primary_domain_id` (tested). Cascades from `sites` work (tested). Duplicate slugs and theme hashes raise `db::is_unique_violation` (tested).
+- **SQLite settings:** `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc&journal_mode=wal&synchronous=normal`, with the `database-sqlite` Cargo feature. There are no row locks: use `db::transaction_with_attempts` for writes that can contend. Text comparison is case-sensitive, so lowercase hostnames and emails before storing them.
+- **Shared state needs the database cache store:** rate limits, debounced jobs, overlap locks and reset tokens use the cache, which defaults to `memory`. Production sets `CACHE_STORE=database`.
+- **The starter:** `laravel new` gives Inertia, React, TypeScript, Tailwind and Vite+, with `npm run check`. Production is one release binary with the migrations embedded, plus a `queue:work` process and a cron entry for the scheduler. Laravel Cloud offers only MySQL and PostgreSQL, so SQLite in production needs a host with a persistent disk.
+- **Passwords are bcrypt only.** Better Auth's scrypt hashes can't be verified by the framework. Import needs a custom scrypt check that rehashes to bcrypt on first sign-in, or reset links.
+- **Auth:** the session guard and `User` ship, and login and registration routes are the app's own. Policies are `#[policy] impl SitePolicy { pub fn update(user: &User, site: &Site) -> bool }`, called with `user.authorize(SitePolicy::update, &site).await?`; there is no registration step.
+- **Mail:** a built-in `resend` mailer (`MAIL_MAILER=resend`, `RESEND_API_KEY`) and queued mail.
+- **Edge:** R2 through the `s3` feature (`AWS_ENDPOINT`). KV has no driver, so use the HTTP client against the Cloudflare API.
+- **Intake:** `request.content()` gives the raw body bytes for the HMAC check, through the `hmac` and `sha2` crates. Routes in `routes/api.rs` skip CSRF. Rate limits use a token bucket keyed by any string (`rate_limit::attempt(&format!("site:{id}"), Limit::per_minute(20))`).
+- **Tailwind outside Node:** no Rust compiler exists, but the app needs Node for its frontend build anyway. Running `packages/html`'s `compileCss` as a Node process from `laravel::process::Process` (JSON over stdin and stdout) gives byte-identical CSS for the r2c2 home page against its real theme (23,365 bytes, hash `2b78f6d986065ac6`) in under a second per call (tested). The same route serves `invalidClasses` and `themeProblem`.
+- **Installer access:** `laravel new` and `laravel.com` were unreachable from the cloud environment, but the framework crate (`laravel-rust` on crates.io) ships the full docs, and a hand-built app (`lib.rs` with `migrations!` and `configure`, `testing.rs`, `build.rs`) compiles and tests. The scaffold task should still use `laravel new` where it's reachable, to get the Inertia starter.
 
 ## 12. What changed from the existing Convex schema
 

@@ -3,7 +3,7 @@ title: Scaffold the Laravel Rust server app
 created: 2026-12-04
 ---
 
-Create `apps/server` with the official installer and keep its shipped agent docs. Add local PostgreSQL (and SQLite for tests), `vp run` tasks that wrap the Rust build, check and test so `vp check` and `vp test` still cover everything, and a CI job with the Rust toolchain and cache. Point AGENTS.md at the app's own agent instructions.
+Create `apps/server` with the official installer and keep its shipped agent docs. Use SQLite (the `database-sqlite` feature) everywhere, `vp run` tasks that wrap the Rust build, check and test so `vp check` and `vp test` still cover everything, and a CI job with the Rust toolchain and cache. Point AGENTS.md at the app's own agent instructions.
 
 Done when a fresh clone can run the server, migrate an empty database and pass CI.
 

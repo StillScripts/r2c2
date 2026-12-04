@@ -35,7 +35,7 @@ The schema is sound, and the six rules are a clear improvement. Most of the gaps
 11. **Better Auth password hashes** (scrypt) probably won't verify under the framework's hasher. Either the framework can verify scrypt, or imported users get a reset link.
 12. **Smaller schema notes:**
     - `releases.page_version_id` cascades on delete, so deleting a version would erase history. Versions are never deleted, so `restrict_on_delete` (like `themes`) says what's meant.
-    - The same-site rules in 6.14 can be enforced by the database on PostgreSQL with composite foreign keys (`(primary_domain_id, id)` → `domains(id, site_id)`), but SQLite can't add them after the fact, and spec section 10 wants both databases. Enforce them in one model method each, with tests, and skip database constraints for these two rules.
+    - Enforce the same-site rules in 6.14 in one model method each, with tests, rather than with composite foreign keys.
     - `enquiries.referrer` as `string` (255) will truncate real referrers; use `text`.
 
 ## Spec amendments
@@ -67,14 +67,14 @@ flowchart LR
 
 - **Phase 0, decide and scaffold:** settle the framework's real syntax and the big choices before writing app code.
 - **Phase 1, data and parsing:** schema and the pure HTML and CSS modules, with no HTTP and no edge.
-- **Phase 2, behaviour:** save, publish, edge sync, intake and auth as services and routes, tested against PostgreSQL with a fake edge.
+- **Phase 2, behaviour:** save, publish, edge sync, intake and auth as services and routes, tested against SQLite with a fake edge.
 - **Phase 3, the Loft:** rebuild the dashboard as Inertia pages served by the Rust app, reusing `packages/ui`. This assumes the starter kit ships Inertia with React; if the spike finds otherwise, the architecture task decides between Inertia and a JSON API under the current TanStack Loft, and these tasks change.
 - **Phase 4, cutover:** import production data, deploy, point the Worker and the Loft's domain at the new app, then delete Convex.
 
 ## Alternatives considered
 
 - **Keep Convex and clean up the schema** (`tasks/someday/clean-up-convex-schema.md`): fixes the string keys and locks only partly, and leaves relational data in a document store. That task is superseded by this epic.
-- **Port the schema to a TypeScript stack (Drizzle and PostgreSQL):** keeps one language, but gives up the reason for the move: Rust parsing and Laravel's conventions.
+- **Port the schema to a TypeScript stack (Drizzle and SQLite):** keeps one language, but gives up the reason for the move: Rust parsing and Laravel's conventions.
 - **Big-bang rewrite:** too risky on a beta framework. Building in parallel keeps production on Convex until the new stack has matched it.
 - **Keep the TanStack Loft and add a JSON API:** possible and cheaper per screen, but it keeps two apps, two auth stacks and a client data layer. Inertia removes the API layer for the dashboard. The architecture task makes the final call.
 
@@ -91,7 +91,7 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 - [ ] `spike-laravel-rust-open-questions`: install the framework, read its shipped docs, and answer spec section 11 plus the questions this review adds.
 - [ ] `decide-laravel-rust-architecture`: write the ADRs listed under Decisions.
-- [ ] `scaffold-laravel-rust-server`: `apps/server` from the official installer, PostgreSQL locally, Rust checks in CI, `vp run` wrappers.
+- [ ] `scaffold-laravel-rust-server`: `apps/server` from the official installer, SQLite, Rust checks in CI, `vp run` wrappers.
 
 ### Phase 1: data and parsing
 
@@ -116,14 +116,14 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ### Phase 4: cutover
 
-- [ ] `deploy-laravel-to-production`: host, PostgreSQL, queue worker, secrets and a GitHub Actions deploy, running empty.
+- [ ] `deploy-laravel-to-production`: a host with a persistent disk for SQLite, backups, queue worker, secrets and a GitHub Actions deploy, running empty.
 - [ ] `import-convex-data-to-laravel`: export from Convex, map IDs, import, and rebuild each site's edge state under the new IDs.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake and the Loft's domain at Laravel, flip KV to the new site IDs, and watch.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
 
 ## Testing
 
-- Rust: `cargo test` inside `apps/server`, wrapped as a `vp run` task so `vp test` stays the one command. PostgreSQL for model and behaviour tests, plus SQLite for the migrate check in spec section 10.
+- Rust: `cargo test` inside `apps/server`, wrapped as a `vp run` task so `vp test` stays the one command. SQLite everywhere, with `refresh_database` giving each test its own copy.
 - Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` and a Convex export through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.
 - Intake: a request signed by the current Worker code is accepted, a bad or old signature is refused, dedupe works within 10 minutes, and the rate limit applies.
@@ -141,18 +141,15 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 ## Decisions
 
 - Needs ADR: adopt Laravel Rust for the backend and the Loft, replacing SPEC.md §2's "TypeScript everywhere. No Rust." and the Convex rows (supersedes the backend parts of ADR-009 and ADR-014).
-- Needs ADR: PostgreSQL in production and how it is hosted, with the Rust app's host (replaces ADR-007, and ADR-010 for the Loft).
+- Needs ADR: SQLite as the only database, in production too (decided by the user on 2026-12-04), and a host with a persistent disk, WAL mode and continuous backups such as Litestream to R2. Laravel Cloud offers only MySQL and PostgreSQL, so it's out. Replaces ADR-007, and ADR-010 for the Loft.
 - Needs ADR: the Loft on Inertia with React, served by the Rust app, or a JSON API under the TanStack Loft.
-- Needs ADR: how Tailwind compiles outside Node: the Tailwind standalone CLI run from Rust, a small Node or Worker compile service reusing `packages/html`, or compiling in the editor and checking on the server.
+- Needs ADR: Tailwind compiles in Node by calling `packages/html` as a process from Rust. The spike proved this gives byte-identical CSS in under a second (spec section 11). A long-running Node worker is the upgrade if one process per call is too slow.
 - Needs ADR: `i64` site IDs at the edge, replacing ADR-008.
 - Needs ADR: the forms registry with a `form_page` pivot, as amended above.
 - Needs ADR: a Cargo workspace inside the pnpm and Vite+ monorepo, and how `vp check` and `vp test` cover Rust.
 
 ## Open questions
 
-- Can the Tailwind compile run as a Node sidecar, or is "no Node at runtime" a goal? If it is, only the standalone CLI or compiling in the editor remain.
-
-- Does the Laravel Rust starter kit ship Inertia, and with React? The plan assumes so.
-- Where will production run? The framework's deploy story decides this; Laravel Cloud, Fly.io and a container on a VPS are the likely options.
+- Where will production run? SQLite needs a persistent disk: Fly.io with a volume, or a container on a VPS, are the likely options.
 - Should site IDs at the edge stay the old Convex IDs (a `sites.edge_key` column) to skip the rebuild, or move to the new `i64` IDs? The plan assumes the new IDs, because the rebuild is cheap by design (rule 6).
 - Does the sanitiser keep refusing a page it would change, or start fixing pages silently? The plan keeps today's behaviour.
