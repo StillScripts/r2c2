@@ -2,6 +2,15 @@
 title: Replace Convex with Laravel Rust
 depth: detailed
 created: 2026-12-04
+decisions:
+  - docs/decisions/ADR-023-rebuild-backend-on-laravel-rust.md
+  - docs/decisions/ADR-024-use-sqlite-as-the-only-database.md
+  - docs/decisions/ADR-025-host-on-oracle-always-free-vm.md
+  - docs/decisions/ADR-026-rebuild-the-loft-on-inertia.md
+  - docs/decisions/ADR-027-compile-tailwind-through-node.md
+  - docs/decisions/ADR-028-use-database-ids-as-site-ids.md
+  - docs/decisions/ADR-029-register-forms-per-site-with-a-pivot.md
+  - docs/decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -15,7 +24,7 @@ Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside
 - **Constraints:**
   - Laravel Rust has been in beta since 1 December 2026, and none of the spec's code has been compiled. The spec's own rule stands: the framework's shipped docs and agent instructions win on syntax, and the design in sections 3 to 9 holds unless the framework can't express it.
   - `laravel.com` is not on this cloud environment's network allowlist, so the spike has to run where it is reachable (locally, or here after adding the host).
-  - SPEC.md §2 says "TypeScript everywhere. No Rust." This epic overturns that, so it needs an ADR before any Rust lands on `master`.
+  - SPEC.md §2 says "TypeScript everywhere. No Rust." This epic overturns that, so [ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md) records it.
   - Nothing is deleted until the cutover. Convex keeps serving production until the last phase.
   - The app has never launched: there are no users, no enquiries and no Loft data to keep. Only the domain set-up in Cloudflare exists. So there is no data import, no backfill and no password migration; the r2c2 marketing site is seeded from `sites/r2c2`.
 
@@ -41,7 +50,7 @@ The schema is sound, and the six rules are a clear improvement. Most of the gaps
 
 ## Spec amendments
 
-These win over the spec where they disagree. `decide-laravel-rust-architecture` folds them all into `docs/laravel-rust-spec.md`, so later tasks read one source.
+These win over the spec where they disagree. They were folded into `docs/laravel-rust-spec.md` on 2026-12-04, so later tasks read the spec alone.
 
 - **Forms (fixes 2, 3):** the contract reads `<site-form name>`, and the field rules come from `packages/html/src/forms.ts`. The registry stays one row per `(site_id, name)`, but which live pages declare a form moves to a `form_page` pivot (`form_id`, `page_id`, unique together) in place of `forms.page_id`. A form is retired when no pivot rows remain. Publish fails only when a live page declares the same name with different fields. `enquiries.page_id` stays.
 - **CSS (fix 1):** `themes` keeps the source snapshot. Compiled CSS becomes content-addressed rows too: a `stylesheets` table (`site_id`, `theme_id`, `css`, `hash`, unique `(site_id, hash)`) with `page_versions.stylesheet_id`. The Tailwind compile strategy is a decision for the architecture task (see Decisions). `lightningcss` still checks and minifies the output.
@@ -92,8 +101,8 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ### Phase 0: decide and scaffold
 
-- [ ] `spike-laravel-rust-open-questions`: install the framework, read its shipped docs, and answer spec section 11 plus the questions this review adds.
-- [ ] `decide-laravel-rust-architecture`: write the ADRs listed under Decisions.
+- [x] `spike-laravel-rust-open-questions`: install the framework, read its shipped docs, and answer spec section 11 plus the questions this review adds.
+- [x] `decide-laravel-rust-architecture`: write the ADRs listed under Decisions.
 - [ ] `scaffold-laravel-rust-server`: `apps/server` from the official installer, SQLite, Rust checks in CI, `vp run` wrappers.
 
 ### Phase 1: data and parsing
@@ -143,14 +152,14 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ## Decisions
 
-- Needs ADR: adopt Laravel Rust for the backend and the Loft, replacing SPEC.md §2's "TypeScript everywhere. No Rust." and the Convex rows (supersedes the backend parts of ADR-009 and ADR-014).
-- Needs ADR: SQLite as the only database, in production too, in WAL mode with continuous backups such as Litestream to R2 (decided by the user on 2026-12-04). Replaces ADR-007.
-- Needs ADR: host on an Oracle Cloud Always Free VM, deployed from GitHub Actions over SSH when a PR merges into `master`, which rebuilds the app on the VM (decided by the user on 2026-12-04, to keep hosting free). Replaces ADR-010 for the Loft and extends ADR-016.
-- Needs ADR: the Loft on Inertia with React, served by the Rust app, or a JSON API under the TanStack Loft.
-- Needs ADR: Tailwind compiles in Node by calling `packages/html` as a process from Rust. The spike proved this gives byte-identical CSS in under a second (spec section 11). A long-running Node worker is the upgrade if one process per call is too slow.
-- Needs ADR: `i64` site IDs at the edge, replacing ADR-008. Nothing live uses the old IDs, so this is a straight switch.
-- Needs ADR: the forms registry with a `form_page` pivot, as amended above.
-- Needs ADR: a Cargo workspace inside the pnpm and Vite+ monorepo, and how `vp check` and `vp test` cover Rust.
+- [ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md): Rebuild the backend on Laravel Rust (Accepted)
+- [ADR-024](../decisions/ADR-024-use-sqlite-as-the-only-database.md): Use SQLite as the only database (Accepted)
+- [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md): Host on an Oracle Cloud Always Free VM (Accepted)
+- [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md): Rebuild the Loft on Inertia and React (Proposed)
+- [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Proposed)
+- [ADR-028](../decisions/ADR-028-use-database-ids-as-site-ids.md): Use the sites table's integer IDs as site IDs (Proposed)
+- [ADR-029](../decisions/ADR-029-register-forms-per-site-with-a-pivot.md): Register forms per site, with a pivot to the pages that declare them (Proposed)
+- [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Proposed)
 
 ## Open questions
 

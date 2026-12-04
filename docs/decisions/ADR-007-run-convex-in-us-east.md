@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-024](ADR-024-use-sqlite-as-the-only-database.md)
 
 ## Date
 

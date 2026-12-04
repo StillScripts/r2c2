@@ -2,7 +2,7 @@
 
 A spec for rebuilding r2c2 as a Laravel Rust application. Written for a coding agent starting from an empty directory.
 
-> **Read with the epic plan.** This is the spec as written, before review. [`docs/plans/replace-convex-with-laravel-rust.md`](plans/replace-convex-with-laravel-rust.md) holds the review against the current app, and where they disagree the plan's **Spec amendments** win. Record answers to section 11 in this file as the spike resolves them.
+> **Amended 2026-12-04.** The review in [the epic plan](plans/replace-convex-with-laravel-rust.md) and ADR-023 to ADR-030 are folded in below. Section 11 holds the spike's answers. SQLite is the only database (ADR-024), and nothing is imported from Convex.
 
 - Visual reference for this design: https://claude.ai/artifact/LRtR6v7cNQ84SFEs1qwudD
 - Existing app (Convex + TypeScript), the reference for behaviour: this repo
@@ -15,7 +15,7 @@ A multi-tenant host for websites that are plain HTML and CSS.
 - People edit pages in an editor. Each page is an HTML document; each site has one stylesheet.
 - HTML and CSS are stored in the database. The database is the source of truth.
 - Published pages are copied to Cloudflare (Workers + KV/R2) and served from the edge.
-- `<form>` elements in published HTML become intake endpoints. Submissions are stored as enquiries.
+- `<site-form>` elements in published HTML become intake endpoints. Submissions are stored as enquiries.
 - Users belong to sites as owners or editors.
 
 Out of scope for this build: "app" sites (deploying a bundle of built files). The existing repo has them (`appBuilds`, `appClaims`, `sites.kind`). Leave them out; if they return they are one builds table and a second pointer on sites.
@@ -61,15 +61,17 @@ Every column in the schema is one of these. Keep new work inside them.
 | `site_user`     | who      | Membership pivot with role                         |
 | `sites`         | tenant   | Name, slug, draft CSS, launch state, edge revision |
 | `domains`       | tenant   | Every hostname that resolves to a site             |
-| `themes`        | snapshot | Immutable CSS snapshots                            |
+| `themes`        | snapshot | Immutable snapshots of the site's source CSS       |
+| `stylesheets`   | snapshot | Immutable compiled CSS, one per page build         |
 | `pages`         | draft    | Page identity and working copy                     |
 | `page_versions` | snapshot | Immutable HTML snapshots with their outline        |
 | `releases`      | history  | Each move of a page's live pointer                 |
-| `forms`         | intake   | Live registry of forms that intake accepts         |
+| `forms`         | intake   | Registry of forms that intake accepts              |
+| `form_page`     | intake   | Which live pages declare each form                 |
 | `enquiries`     | intake   | Form submissions                                   |
 | `audit_logs`    | history  | Settings changes (renames, domains, members)       |
 
-Create migrations in exactly this order, then the follow-up in section 6.13.
+Create migrations in this order (`stylesheets` after `themes`, `form_page` after `forms`), then the follow-up in section 6.13.
 
 ## 6. Models and migrations
 
@@ -313,6 +315,44 @@ tx.schema().create("themes", |table| {
 }).await
 ```
 
+### 6.5.1 Stylesheet (`stylesheets`)
+
+- New in the amendments (ADR-027). The CSS a page is served with is compiled by Tailwind from the theme plus the classes on that page, so it differs from page to page. This is that output, content-addressed like a version.
+- A rollback needs no compile: the version points at its stylesheet.
+
+```rust
+// src/models/stylesheet.rs
+#[model]
+pub struct Stylesheet {
+    pub id: i64,
+    pub site_id: i64,
+    pub theme_id: i64,
+    pub css: String,
+    pub hash: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+    #[belongs_to]
+    pub theme: BelongsTo<Theme>,
+}
+```
+
+```rust
+// database/migrations/…_create_stylesheets_table.rs
+tx.schema().create("stylesheets", |table| {
+    table.id();
+    table.foreign_id("site_id").constrained().cascade_on_delete();
+    table.foreign_id("theme_id").constrained().restrict_on_delete();
+    table.long_text("css");
+    table.string("hash");
+    table.timestamps();
+
+    table.unique(["site_id", "hash"]);
+}).await
+```
+
 ### 6.6 PageOutline (no table)
 
 - Everything the app knows about a page beyond its raw HTML, produced by parsing that HTML. Nobody types a title into a separate field.
@@ -371,8 +411,8 @@ pub struct Page {
     pub versions: HasMany<PageVersion>,
     #[has_many]
     pub releases: HasMany<Release>,
-    #[has_many]
-    pub forms: HasMany<Form>,
+    #[belongs_to_many]
+    pub forms: BelongsToMany<Form>,
     #[has_many]
     pub enquiries: HasMany<Enquiry>,
 }
@@ -413,6 +453,7 @@ tx.schema().create("pages", |table| {
 - The version now holds the HTML itself. Today the row keeps only a hash and the content lives at the edge; here the database is complete and the edge can be rebuilt from it.
 - `title`, `description` and `forms` are this version's outline, frozen with it. Comparing two neighbouring versions tells you the title changed or a form gained a field, without parsing anything again.
 - Who published and when moves to `Release`, so republishing no longer overwrites history.
+- A version is the page as served: `html` is the release HTML (after the rewrites in section 8.2) and `hash` covers it, stylesheet link included. An unchanged draft and theme reuse the version; a theme change makes a new one.
 
 ```rust
 // src/models/page_version.rs
@@ -421,6 +462,7 @@ pub struct PageVersion {
     pub id: i64,
     pub page_id: i64,
     pub theme_id: i64,
+    pub stylesheet_id: i64,
     pub user_id: Option<i64>,
     pub html: String,
     pub hash: String,
@@ -435,6 +477,8 @@ pub struct PageVersion {
     #[belongs_to]
     pub theme: BelongsTo<Theme>,
     #[belongs_to]
+    pub stylesheet: BelongsTo<Stylesheet>,
+    #[belongs_to]
     pub user: BelongsTo<Option<User>>,
 }
 ```
@@ -445,6 +489,7 @@ tx.schema().create("page_versions", |table| {
     table.id();
     table.foreign_id("page_id").constrained().cascade_on_delete();
     table.foreign_id("theme_id").constrained().restrict_on_delete();
+    table.foreign_id("stylesheet_id").constrained().restrict_on_delete();
     table.foreign_id("user_id").nullable().references("users").null_on_delete();
     table.long_text("html");
     table.string("hash");
@@ -461,6 +506,7 @@ tx.schema().create("page_versions", |table| {
 
 - New. One row each time a page's live pointer moves: publish, republish or rollback. A NULL version records the page being taken offline.
 - This is the page's timeline for the editor, and it replaces both claim tables' bookkeeping and the publish entries in the audit log.
+- Versions are never deleted, so `page_version_id` restricts deletes rather than cascading, which would erase history. Deleting a page still cascades through `page_id`.
 
 ```rust
 // src/models/release.rs
@@ -487,7 +533,7 @@ pub struct Release {
 tx.schema().create("releases", |table| {
     table.id();
     table.foreign_id("page_id").constrained().cascade_on_delete();
-    table.foreign_id("page_version_id").nullable().constrained().cascade_on_delete();
+    table.foreign_id("page_version_id").nullable().constrained().restrict_on_delete();
     table.foreign_id("user_id").nullable().references("users").null_on_delete();
     table.timestamps();
 
@@ -498,8 +544,8 @@ tx.schema().create("releases", |table| {
 ### 6.10 Form (`forms`)
 
 - The live registry that intake checks, refreshed from the outline whenever a page goes live. Each version keeps its own frozen copy for history.
-- `page_id` says which live page declares the form. NULL means retired: no live page has it, intake refuses it, and its enquiries stay attached.
-- The unique index is what stops two pages declaring the same form name.
+- One row per form name in a site (ADR-029). The `form_page` pivot lists the live pages that declare it, so a footer form can sit on every page. A form with no pivot rows is retired: intake refuses it, and its enquiries stay attached.
+- Two live pages may declare the same name only with the same fields. Publish refuses a page that declares it differently (section 8.2).
 
 ```rust
 // src/models/form.rs
@@ -507,7 +553,6 @@ tx.schema().create("releases", |table| {
 pub struct Form {
     pub id: i64,
     pub site_id: i64,
-    pub page_id: Option<i64>,
     pub name: String,
     pub fields: Json<Vec<FormField>>,
     pub created_at: Timestamp,
@@ -515,8 +560,8 @@ pub struct Form {
 
     #[belongs_to]
     pub site: BelongsTo<Site>,
-    #[belongs_to]
-    pub page: BelongsTo<Option<Page>>,
+    #[belongs_to_many]
+    pub pages: BelongsToMany<Page>,
     #[has_many]
     pub enquiries: HasMany<Enquiry>,
 }
@@ -527,7 +572,6 @@ pub struct Form {
 tx.schema().create("forms", |table| {
     table.id();
     table.foreign_id("site_id").constrained().cascade_on_delete();
-    table.foreign_id("page_id").nullable().constrained().null_on_delete();
     table.string("name");
     table.json("fields");
     table.timestamps();
@@ -535,6 +579,19 @@ tx.schema().create("forms", |table| {
     table.unique(["site_id", "name"]);
 }).await
 ```
+
+```rust
+// database/migrations/…_create_form_page_table.rs
+tx.schema().create("form_page", |table| {
+    table.foreign_id("form_id").constrained().cascade_on_delete();
+    table.foreign_id("page_id").constrained().cascade_on_delete();
+    table.timestamps();
+
+    table.unique(["form_id", "page_id"]);
+}).await
+```
+
+`Page` declares the other side as `#[belongs_to_many] pub forms: BelongsToMany<Form>`, in place of the `HasMany<Form>` in section 6.7.
 
 ### 6.11 Enquiry (`enquiries`)
 
@@ -579,7 +636,7 @@ tx.schema().create("enquiries", |table| {
     table.foreign_id("form_id").constrained().cascade_on_delete();
     table.foreign_id("page_id").nullable().constrained().null_on_delete();
     table.json("data");
-    table.string("referrer").nullable();
+    table.text("referrer").nullable();
     table.json("utm");
     table.string("fingerprint");
     table.timestamp("handled_at").nullable();
@@ -647,10 +704,12 @@ tx.schema().alter("pages", |table| {
 
 - A site's `primary_domain_id` must reference a verified domain of that same site.
 - A page's `live_version_id` must reference a version of that same page.
+- Enforce those two in one model method each (the only place that sets each pointer), with tests, not with composite foreign keys.
 - The built-in address domain (hostname = site slug + the configured sites domain) is created with the site, verified immediately, and cannot be removed.
 - Site slugs: lowercase letters, digits and hyphens, at most 63 characters, not a reserved name such as `www`. See `isSiteSlug` in the existing repo.
 - Page paths: `/` or kebab-case segments. See `packages/core/src/paths.ts` and `pages.ts` in the existing repo.
-- Slug hooks do not resolve collisions. On a duplicate, either append a numeric suffix in the hook or return a validation error. Decide once and apply to both models.
+- Slug hooks do not resolve collisions. A duplicate is a validation error on the name or title field (catch `db::is_unique_violation`), for both models: a site slug is a public hostname, so it shouldn't change silently.
+- Lowercase hostnames and emails before storing them: SQLite compares text case-sensitively.
 
 ## 7. Parsing: the centre of the app
 
@@ -661,6 +720,8 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 | Read HTML into an outline                      | `scraper` (on `html5ever`) | Browser-grade parser from the Servo project plus CSS selectors; the tree matches what a browser builds |
 | Rewrite HTML at publish (IDs, stylesheet link) | `lol_html`                 | Cloudflare's streaming rewriter, the engine behind Workers' HTMLRewriter                               |
 | Parse, check and minify CSS                    | `lightningcss`             | Error recovery collects every problem in one pass                                                      |
+| Sanitise against the allowlist                 | `ammonia` (on `html5ever`) | The same parser as the outline, so both see one tree                                                   |
+| Compile Tailwind, check classes and themes     | `packages/html` in Node    | No Rust compiler exists; called as a process (ADR-027)                                                 |
 
 ### 7.1 The contract
 
@@ -668,10 +729,13 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 
 - exactly one `<title>` with non-empty text;
 - at most one `<meta name="description">` (optional, but if present it has content);
-- for every `<form>`: a `name` attribute, unique within the page, and at least one field with a name;
-- field names unique within their form.
+- for every `<site-form>`: a `name` attribute matching `FORM_NAME` (lowercase letters, numbers and hyphens), unique within the page, and at least one field with a name;
+- field names unique within their form;
+- no honeypot field written by hand, and a Turnstile site key on the site when the page has a form.
 
-Confirm the full list against the existing extractor in `packages/html` before finalising; it is the reference for which form fields count and how type, required and maxlength are read.
+Fields are `input`, `textarea` and `select` elements inside the `<site-form>`. Inputs of type `submit`, `reset`, `button`, `image` and `hidden` don't count. An input's `kind` is its `type` (default `text`); a `textarea` or `select` uses its tag name. `required` is the attribute's presence, and `max_length` is `maxlength` when it's an integer. `packages/html/src/forms.ts` is the reference, and its tests are the fixtures.
+
+The house rules in `packages/html/src/check.ts` also apply: classes must compile to something in the site's theme (through Tailwind, ADR-027), the page must survive the sanitiser unchanged, and some rules give warnings rather than errors (for example `UTILITY_WARNING_THRESHOLD`).
 
 ### 7.2 One function
 
@@ -702,7 +766,7 @@ impl PageOutline {
             .map(str::to_owned);
 
         let forms: Vec<FormDefinition> = document
-            .select(&sel("form[name]"))
+            .select(&sel("site-form[name]"))
             .map(|form| FormDefinition {
                 name: form.value().attr("name").unwrap_or_default().to_owned(),
                 fields: form
@@ -732,6 +796,7 @@ Requirements:
 - Returns all problems, not just the first.
 - `Problem` variants map to user-facing validation messages on the save and publish requests.
 - `kind` in `FormField` is the HTML `type` attribute (stored under the name `kind` because `type` is a Rust keyword).
+- Problems carry a severity: errors block, warnings don't.
 
 ### 7.3 Change tracking
 
@@ -755,64 +820,78 @@ impl PageOutline {
 
 ### 7.4 CSS
 
-- Parse `sites.draft_css` with `lightningcss` using error recovery, and report all problems on save.
-- The existing stylesheets use `@theme` and `@utility` at-rules, which are not standard CSS. Configure a custom at-rule parser or pass them through untouched. Verify with a real theme from the existing repo before relying on it.
-- Note the crate is still versioned as a 1.0 alpha. Pin the version.
+- `sites.draft_css` is Tailwind input (`@theme` tokens and `@utility` classes on top of Tailwind's defaults, ADR-018), not plain CSS.
+- Check it on save through `packages/html`'s `themeProblem`, called as a Node process (ADR-027).
+- At publish, compile each page's CSS through `compileCss` with the same process, and store it as a `stylesheets` row.
+- `lightningcss` (pinned; still a 1.0 alpha) may minify the compiled output, but then the hashes no longer match the TypeScript pipeline's, so only turn it on after cutover.
 
 ## 8. Behaviour
 
 ### 8.1 Saving a draft
 
-1. Parse the submitted HTML into an outline. On problems, return validation errors and save nothing.
-2. Update `pages.draft_html`, and copy title and description from the outline.
+1. Check the submitted HTML: the sanitiser must leave it unchanged, then the outline and house rules run.
+2. On errors, return validation errors and save nothing. Warnings come back with the saved draft.
+3. Give each body element without one a stable `data-r2c2-id` (ADR-005), so the stored draft carries its IDs.
+4. Update `pages.draft_html`, and copy title and description from the outline.
 
-Decide in section 11 whether a draft may be saved with problems (warn) and only publish is strict. Default: save is strict.
+A check route runs steps 1 and 2 and returns the issues and preview HTML without saving, for the editor's live checks.
 
 ### 8.2 Publishing a page
 
-1. Parse `draft_html` into an outline (strict).
+1. Check `draft_html` as in section 8.1; any error stops the publish.
 2. Find or create the `themes` row for the current `sites.draft_css` by `(site_id, hash)`.
-3. Produce the final HTML (rewrites, stylesheet link) and its content hash.
-4. Upload the hashed HTML and CSS to the edge. These writes are safe to repeat.
-5. In one database transaction:
-   - find or create the `page_versions` row by `(page_id, hash)`, storing html and the outline;
+3. Compile the page's CSS (ADR-027) and find or create its `stylesheets` row by `(site_id, hash)`.
+4. Produce the release HTML with the rewrites in `packages/html/src/release.ts`: the CSS link, the canonical URL from the primary domain, the elements script and Turnstile when the page has a form. Hash it.
+5. Upload the version HTML and the CSS to the edge. These writes are safe to repeat.
+6. In one database transaction:
+   - find or create the `page_versions` row by `(page_id, hash)`, storing the release HTML, its theme and stylesheet, and the outline;
    - append a `releases` row;
    - set `pages.live_version_id`;
-   - refresh `forms` for this page from the outline: upsert by `(site_id, name)` with `page_id` set; set `page_id = NULL` on forms this page no longer declares. A form name already owned by a different live page violates the contract: fail the publish with a validation error;
+   - refresh the forms registry from the outline (ADR-029): if another live page declares one of this page's form names with different fields, fail the publish with a validation error. Otherwise upsert each form by `(site_id, name)`, attach this page in `form_page`, and detach it from forms it no longer declares;
    - increment `sites.revision`.
-6. Dispatch a queued job that pushes the site's routes to the edge and then sets `sites.synced_revision` to the revision it pushed. A job holding an older revision than the current one does nothing.
+7. Dispatch a queued job that pushes the site's routes to the edge and then sets `sites.synced_revision` to the revision it pushed. A job holding an older revision than the current one does nothing; it checks this itself (section 11).
 
 There are no lock or claim tables. The transaction and the unique indexes replace them.
 
 ### 8.3 Rollback and unpublish
 
-- **Rollback:** steps 5 and 6 with an existing version. No new version row.
-- **Unpublish:** append a release with `page_version_id = NULL`, clear the pointer, retire the page's forms, increment the revision.
+- **Rollback:** steps 6 and 7 with an existing version. No new version row and no compile, because the version holds its HTML and stylesheet.
+- **Unpublish:** append a release with `page_version_id = NULL`, clear the pointer, detach the page from its forms (retiring forms no other live page declares), increment the revision.
 
 ### 8.4 What the edge holds
 
-| At the edge                   | Built from                                                         |
-| ----------------------------- | ------------------------------------------------------------------ |
-| hostname → site               | `domains.hostname`, `sites.primary_domain_id`, `sites.launched_at` |
-| site routes: path → HTML hash | `pages.path` with the live version's hash                          |
-| `versions/<hash>.html`        | `page_versions.html`                                               |
-| `themes/<hash>.css`           | `themes.css`                                                       |
-| accepted forms and fields     | `forms` where `page_id` is set                                     |
+Keep today's Worker, KV entries and R2 key layout (`packages/core/src/keys.ts`, `routing.ts`, SPEC.md §5), so the Worker doesn't change. Site IDs are `sites.id` (ADR-028).
+
+| At the edge                                                 | Built from                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------ |
+| KV `host:<hostname>` → `{ site, status }` or `{ redirect }` | `domains.hostname`, `sites.primary_domain_id`, `sites.launched_at` |
+| `sites/<id>/live/<path>/index.html`                         | each page's live version                                           |
+| `sites/<id>/versions/<hash>.html`                           | `page_versions.html`                                               |
+| `sites/<id>/assets/<hash>.css`                              | `stylesheets.css`                                                  |
+| `sites/<id>/404.html`                                       | the site's not-found page, as Convex builds it today               |
+| `shared/elements/<hash>.js`                                 | the committed `packages/elements` bundle (ADR-012)                 |
+
+The edge holds no form registry: the Worker forwards enquiries to the backend, which checks the form (section 8.5).
 
 Provide a command that rebuilds a site's edge state from the database alone. Sites where `revision != synced_revision` are the retry list.
 
 Domain behaviour: with a primary domain set, every other verified domain redirects to it; with none, the built-in address serves. A site with `launched_at = NULL` serves the coming-soon response.
 
-Reuse the existing Worker and key layout where possible; read the existing repo's worker and `routes.ts` before changing either.
+A routes manifest (path → hash) in place of the live copies can follow later, as its own change to the Worker.
 
 ### 8.5 Enquiry intake
 
-1. Resolve the site and the form by name; refuse forms where `page_id` is NULL.
-2. Validate the submitted data against the form's fields (required, max_length); ignore undeclared fields.
-3. Compute `fingerprint` (hash of form name and sorted fields) and drop duplicates for the same site within 10 minutes.
-4. Store the enquiry with `page_id` resolved from the source path when it matches a page, plus referrer and utm. Posts without JavaScript carry no source: `page_id` and `referrer` are NULL and `utm` is an empty map.
+The Worker already does Turnstile, its own rate limits and the size check, then signs the request (SPEC.md §5: `x-r2c2-signature` over timestamp, site, method, path and body hash; `x-r2c2-site`; 60-second window; `R2C2_SIGNING_SECRET`). The intake route lives in `routes/api.rs`, outside CSRF.
 
-Reference behaviour: `enquiries.ts` in the existing repo.
+1. Verify the signature over the raw body (`request.content()`), and refuse missing, invalid or stale signatures. Rate-limit per site (token bucket, 20 a minute with bursts of 40, as today).
+2. Resolve the site and the form by name; refuse forms that no live page declares.
+3. Validate the submitted data against the form's fields (required, max_length); ignore undeclared fields.
+4. Compute `fingerprint` (hash of form name and sorted fields) and drop duplicates for the same site within 10 minutes.
+5. Store the enquiry with `page_id` resolved from the source path when it matches a page, plus referrer and utm. Posts without JavaScript carry no source: `page_id` and `referrer` are NULL and `utm` is an empty map.
+
+6. Queue the notification email to the site's members through the `resend` mailer.
+
+Reference behaviour: `enquiries.ts` and `notifications.ts` in the existing repo.
 
 ### 8.6 Access
 
@@ -833,12 +912,12 @@ Each step ends with passing tests.
 1. Scaffold the app; resolve section 11; commit the answers.
 2. Migrations, models, factories. Tests: every unique index rejects a duplicate; cascades and null-on-delete behave as specified; slug hooks fill slugs.
 3. `PageOutline::parse` and `changes_since`, as a module with no framework dependencies. Fixture tests.
-4. CSS parsing and theme snapshots.
-5. Save, publish, rollback, unpublish against the database only, with the edge behind a trait and a fake in tests. Tests: republishing identical HTML reuses the version and appends a release; a form-name clash across pages fails the publish and changes nothing.
+4. Theme checks, the Tailwind compile and the `themes` and `stylesheets` snapshots.
+5. Save, publish, rollback, unpublish against the database only, with the edge behind a trait and a fake in tests. Tests: republishing identical HTML reuses the version and appends a release; a form declared differently on another live page fails the publish and changes nothing; the same form on two pages publishes.
 6. Real edge client and the sync job. Test the stale-revision skip.
 7. Intake and the enquiry inbox, including dedupe.
 8. Authentication, memberships, policies.
-9. Import from Convex (separate task; needs a map from Convex document IDs to new keys, and coming-soon sites map to `launched_at = NULL`).
+9. Seed the r2c2 site from `sites/r2c2`. There's nothing to import: the app never launched.
 
 ## 10. Definition of done for the schema step
 

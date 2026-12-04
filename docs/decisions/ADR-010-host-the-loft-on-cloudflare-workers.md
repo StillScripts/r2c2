@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-025](ADR-025-host-on-oracle-always-free-vm.md)
 
 ## Date
 
