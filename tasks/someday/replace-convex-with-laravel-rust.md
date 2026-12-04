@@ -4,7 +4,7 @@ created: 2026-12-04
 plan: docs/plans/replace-convex-with-laravel-rust.md
 ---
 
-Epic. Rebuild the backend as a Laravel Rust app with a relational schema, alongside Convex, then move the Loft (on Inertia) and the edge Worker onto it and delete Convex. The design is the [Laravel Rust spec](../../docs/laravel-rust-spec.md); the plan reviews it against today's app, amends it, and lists the tasks below in order.
+Epic. The app never launched, so there's no data to migrate. Rebuild the backend as a Laravel Rust app with a relational schema, alongside Convex, then move the Loft (on Inertia) and the edge Worker onto it and delete Convex. The design is the [Laravel Rust spec](../../docs/laravel-rust-spec.md); the plan reviews it against today's app, amends it, and lists the tasks below in order.
 
 1. [spike-laravel-rust-open-questions](spike-laravel-rust-open-questions.md)
 2. [decide-laravel-rust-architecture](decide-laravel-rust-architecture.md)
@@ -22,7 +22,7 @@ Epic. Rebuild the backend as a Laravel Rust app with a relational schema, alongs
 14. [port-site-settings-to-inertia](port-site-settings-to-inertia.md)
 15. [port-enquiries-inbox-to-inertia](port-enquiries-inbox-to-inertia.md)
 16. [deploy-laravel-to-production](deploy-laravel-to-production.md)
-17. [import-convex-data-to-laravel](import-convex-data-to-laravel.md)
+17. [seed-r2c2-site-in-laravel](seed-r2c2-site-in-laravel.md)
 18. [cut-edge-over-to-laravel](cut-edge-over-to-laravel.md)
 19. [remove-convex-backend](remove-convex-backend.md)
 

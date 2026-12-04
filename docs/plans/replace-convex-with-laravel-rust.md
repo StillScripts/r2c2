@@ -17,6 +17,7 @@ Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside
   - `laravel.com` is not on this cloud environment's network allowlist, so the spike has to run where it is reachable (locally, or here after adding the host).
   - SPEC.md §2 says "TypeScript everywhere. No Rust." This epic overturns that, so it needs an ADR before any Rust lands on `master`.
   - Nothing is deleted until the cutover. Convex keeps serving production until the last phase.
+  - The app has never launched: there are no users, no enquiries and no Loft data to keep. Only the domain set-up in Cloudflare exists. So there is no data import, no backfill and no password migration; the r2c2 marketing site is seeded from `sites/r2c2`.
 
 ## Spec review
 
@@ -29,10 +30,10 @@ The schema is sound, and the six rules are a clear improvement. Most of the gaps
 5. **Element IDs are assigned on save, not at publish.** ADR-005 gives every body element a stable random `data-r2c2-id` when the draft is saved, so the AI and MCP tools can target elements before a publish. Save therefore rewrites the draft, not only publish. If IDs were added at publish, identical drafts would hash differently and "republishing identical HTML reuses the version" would fail.
 6. **Draft checks already have warnings.** Section 11 question 9 is answered by the current app: errors block the save and the publish; warnings are returned but don't block. Keep that.
 7. **The edge layout differs from today's.** The Worker reads `sites/<siteId>/live/<path>/index.html` from R2 (next to `versions/<hash>.html`, `assets/<hash>.css` and `404.html` under the same prefix) and `host:<hostname>` → `{ site, status }` or `{ redirect }` from KV (`packages/core/src/keys.ts`, `routing.ts`). The spec's "routes: path → HTML hash" and `themes/<hash>.css` would change the renderer. The edge also holds no form registry: the Worker forwards enquiries to the backend, which checks the form.
-8. **Site IDs are in every edge key.** ADR-008 uses Convex IDs as site IDs in R2 keys and KV values. New `i64` IDs mean rebuilding every site's edge state under new keys and then flipping the KV host entries.
+8. **Site IDs are in every edge key.** ADR-008 uses Convex IDs as site IDs in R2 keys and KV values. New `i64` IDs mean new keys, which costs nothing because no site is live on them yet.
 9. **Intake around the edges is missing.** The Worker does Turnstile and rate limits, then signs the request (`x-r2c2-signature`, HMAC over timestamp, site, method, path and body hash, 60 s window). Convex verifies the signature, rate-limits per site (token bucket 20/min, burst 40) and schedules a Resend email (`notifications.ts`). The spec covers none of these.
 10. **Things the spec doesn't name:** the per-site 404 page, the shared elements bundle (`shared/elements/<hash>.js`, ADR-012), draft preview and live checks in the editor (`preview.ts`), staff tooling (`staff.ts`: create a site and add a member from the CLI), the theme colour helpers, and `apps/docs`, which documents the Convex setup.
-11. **Better Auth password hashes** (scrypt) probably won't verify under the framework's hasher. Either the framework can verify scrypt, or imported users get a reset link.
+11. **Better Auth password hashes** don't need to carry over: there are no users yet.
 12. **Smaller schema notes:**
     - `releases.page_version_id` cascades on delete, so deleting a version would erase history. Versions are never deleted, so `restrict_on_delete` (like `themes`) says what's meant.
     - Enforce the same-site rules in 6.14 in one model method each, with tests, rather than with composite foreign keys.
@@ -50,6 +51,7 @@ These win over the spec where they disagree. `decide-laravel-rust-architecture` 
 - **Elements bundle:** the Rust app embeds the committed bundle that `packages/elements` builds (ADR-012), and CI keeps checking it is current.
 - **Edge (fixes 7, 8):** keep today's Worker, KV entries and R2 key layout for the first cutover, so the Worker doesn't change. A routes manifest can follow later as its own task. Section 8.4's "accepted forms" row is dropped: intake stays in the backend.
 - **Intake (fix 9):** the Laravel intake route takes the Worker's existing signed request unchanged (same headers, same `R2C2_SIGNING_SECRET`), rate-limits per site and queues the notification email. Pointing the Worker at it is one variable, `CONVEX_SITE_URL`, which the cutover renames.
+- **No import:** the spec's section 9 step 9 is dropped, because nothing has launched. A seeder creates the r2c2 site instead.
 - **Schema notes (fix 12):** apply as written above.
 
 ## Approach
@@ -69,18 +71,19 @@ flowchart LR
 - **Phase 1, data and parsing:** schema and the pure HTML and CSS modules, with no HTTP and no edge.
 - **Phase 2, behaviour:** save, publish, edge sync, intake and auth as services and routes, tested against SQLite with a fake edge.
 - **Phase 3, the Loft:** rebuild the dashboard as Inertia pages served by the Rust app, reusing `packages/ui`. This assumes the starter kit ships Inertia with React; if the spike finds otherwise, the architecture task decides between Inertia and a JSON API under the current TanStack Loft, and these tasks change.
-- **Phase 4, cutover:** import production data, deploy, point the Worker and the Loft's domain at the new app, then delete Convex.
+- **Phase 4, cutover:** deploy to the Oracle VM, seed the r2c2 site, point the Worker and the Loft's domain at the new app, then delete Convex.
 
 ## Alternatives considered
 
 - **Keep Convex and clean up the schema** (`tasks/someday/clean-up-convex-schema.md`): fixes the string keys and locks only partly, and leaves relational data in a document store. That task is superseded by this epic.
 - **Port the schema to a TypeScript stack (Drizzle and SQLite):** keeps one language, but gives up the reason for the move: Rust parsing and Laravel's conventions.
-- **Big-bang rewrite:** too risky on a beta framework. Building in parallel keeps production on Convex until the new stack has matched it.
+- **Big-bang rewrite:** too risky on a beta framework. Building in parallel keeps the Convex code as the working reference until the new stack has matched it.
+- **Paid hosting (Laravel Cloud, Fly.io):** Laravel Cloud has no SQLite, and both cost money; the Always Free VM costs nothing.
 - **Keep the TanStack Loft and add a JSON API:** possible and cheaper per screen, but it keeps two apps, two auth stacks and a client data layer. Inertia removes the API layer for the dashboard. The architecture task makes the final call.
 
 ## Scope
 
-- In: everything in the spec's sections 3 to 9 with the amendments above; the Loft's current screens (sites, pages, editor with preview, publish, history, rollback, theme panel, domains, members, enquiries inbox, views); import; production deploy; removing Convex and Better Auth.
+- In: everything in the spec's sections 3 to 9 with the amendments above; the Loft's current screens (sites, pages, editor with preview, publish, history, rollback, theme panel, domains, members, enquiries inbox, views); seeding the r2c2 site; production deploy; removing Convex and Better Auth.
 - Out: app sites and app builds (spec section 1). Their someday tasks (`add-app-builds-to-loft`, `add-app-deploy-command`, `add-loft-build-upload`, `document-app-deploys-from-ci`) wait until after this epic. Also out: a routes manifest at the edge, purge, and the new Loft features in `tasks/someday/` (AI editing, conversation-first Loft, background jobs). Those get rebuilt on the new stack afterwards.
 
 ## Action items
@@ -116,40 +119,39 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ### Phase 4: cutover
 
-- [ ] `deploy-laravel-to-production`: a host with a persistent disk for SQLite, backups, queue worker, secrets and a GitHub Actions deploy, running empty.
-- [ ] `import-convex-data-to-laravel`: export from Convex, map IDs, import, and rebuild each site's edge state under the new IDs.
-- [ ] `cut-edge-over-to-laravel`: point the Worker's intake and the Loft's domain at Laravel, flip KV to the new site IDs, and watch.
+- [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`.
+- [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
+- [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
 
 ## Testing
 
 - Rust: `cargo test` inside `apps/server`, wrapped as a `vp run` task so `vp test` stays the one command. SQLite everywhere, with `refresh_database` giving each test its own copy.
-- Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` and a Convex export through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
+- Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.
 - Intake: a request signed by the current Worker code is accepted, a bad or old signature is refused, dedupe works within 10 minutes, and the rate limit applies.
-- Cutover: the rebuilt edge serves byte-identical HTML for every live page before KV flips.
+- Cutover: the seeded r2c2 site serves the same HTML from the edge as the Convex-published copy, before KV flips.
 
 ## Risks
 
 - **Beta framework:** syntax or features may be missing (composite keys, queue uniqueness, Inertia SSR). Mitigation: the spike comes first, and the spec's rule applies: stop and ask rather than redesign.
 - **Tailwind outside Node:** the compile is the one piece without a Rust equivalent. Mitigation: decide it in phase 0 and prove it on the real r2c2 theme before phase 1 ends.
-- **Parser drift:** `html5ever` and `htmlparser2` build different trees from malformed HTML, so outlines, IDs or sanitising can differ. Mitigation: the parity script, run on all real content before import.
-- **Passwords:** Better Auth hashes may not carry over. Mitigation: verify in the spike; fall back to reset links for the few staff accounts.
-- **Edge key change:** new site IDs mean a full edge rebuild. Mitigation: build under the new keys while the old ones still serve, compare, then flip KV per host. Rollback means flipping back.
-- **Two backends at once:** keep the Convex backend read-only for changes during import and cutover, and import last thing before the flip.
+- **Parser drift:** `html5ever` and `htmlparser2` build different trees from malformed HTML, so outlines, IDs or sanitising can differ. Mitigation: the parity script, run on all real content before cutover.
+- **Always Free capacity:** Oracle can refuse new Ampere instances when a region is full, and can reclaim Always Free instances it judges idle. Mitigation: try another availability domain or the AMD micro shape, keep the app busy enough with real use, and keep the VM rebuildable from a script plus the SQLite backup in R2 (rule 6 means the edge rebuilds from the database).
+- **Building Rust on the VM:** a release build on a small ARM VM takes minutes and plenty of memory. Mitigation: build on the VM, as planned, with the Ampere shape's memory; if that's too slow, build an `aarch64` binary in GitHub Actions and copy it over SSH instead.
+- **One VM, no failover:** an outage there stops the Loft and intake, but not the sites, which the edge serves. Enquiries during an outage fail at the Worker. Acceptable for now.
 
 ## Decisions
 
 - Needs ADR: adopt Laravel Rust for the backend and the Loft, replacing SPEC.md §2's "TypeScript everywhere. No Rust." and the Convex rows (supersedes the backend parts of ADR-009 and ADR-014).
-- Needs ADR: SQLite as the only database, in production too (decided by the user on 2026-12-04), and a host with a persistent disk, WAL mode and continuous backups such as Litestream to R2. Laravel Cloud offers only MySQL and PostgreSQL, so it's out. Replaces ADR-007, and ADR-010 for the Loft.
+- Needs ADR: SQLite as the only database, in production too, in WAL mode with continuous backups such as Litestream to R2 (decided by the user on 2026-12-04). Replaces ADR-007.
+- Needs ADR: host on an Oracle Cloud Always Free VM, deployed from GitHub Actions over SSH when a PR merges into `master`, which rebuilds the app on the VM (decided by the user on 2026-12-04, to keep hosting free). Replaces ADR-010 for the Loft and extends ADR-016.
 - Needs ADR: the Loft on Inertia with React, served by the Rust app, or a JSON API under the TanStack Loft.
 - Needs ADR: Tailwind compiles in Node by calling `packages/html` as a process from Rust. The spike proved this gives byte-identical CSS in under a second (spec section 11). A long-running Node worker is the upgrade if one process per call is too slow.
-- Needs ADR: `i64` site IDs at the edge, replacing ADR-008.
+- Needs ADR: `i64` site IDs at the edge, replacing ADR-008. Nothing live uses the old IDs, so this is a straight switch.
 - Needs ADR: the forms registry with a `form_page` pivot, as amended above.
 - Needs ADR: a Cargo workspace inside the pnpm and Vite+ monorepo, and how `vp check` and `vp test` cover Rust.
 
 ## Open questions
 
-- Where will production run? SQLite needs a persistent disk: Fly.io with a volume, or a container on a VPS, are the likely options.
-- Should site IDs at the edge stay the old Convex IDs (a `sites.edge_key` column) to skip the rebuild, or move to the new `i64` IDs? The plan assumes the new IDs, because the rebuild is cheap by design (rule 6).
 - Does the sanitiser keep refusing a page it would change, or start fixing pages silently? The plan keeps today's behaviour.
