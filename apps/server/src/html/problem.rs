@@ -14,6 +14,13 @@ impl Problem {
     pub fn sort(problems: &mut [Problem]) {
         problems.sort_by_key(|problem| problem.line);
     }
+
+    /// The errors, then the warnings.
+    pub fn by_severity(problems: Vec<Problem>) -> (Vec<Problem>, Vec<Problem>) {
+        problems
+            .into_iter()
+            .partition(|problem| problem.kind.severity() == Severity::Error)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

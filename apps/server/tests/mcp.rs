@@ -15,6 +15,11 @@ const HOME: &str = r#"<!doctype html>
 </body>
 </html>"#;
 
+/// Calls `tool` with `arguments` as the holder of `token`.
+fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestRequest {
+    mcp(app, token, call_tool_with(tool, arguments))
+}
+
 /// Answers `packages/html` in place of Node: the theme compiles every class but `shadow-glow`,
 /// and the structure rules pass.
 fn fake_node() -> ProcessFake {
@@ -189,17 +194,13 @@ async fn create_site_makes_a_site_the_caller_owns(app: Application) -> laravel::
     let user = User::factory().create().await?;
     let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
 
-    mcp(
-        &app,
-        &token,
-        call_tool_with("create_site", json!({ "name": "  Harbour Bakery " })),
-    )
-    .await
-    .assert_ok()
-    .assert_json_path(
-        "result.structuredContent",
-        json!({ "name": "Harbour Bakery", "slug": "harbour-bakery", "role": "owner" }),
-    );
+    call(&app, &token, "create_site", json!({ "name": "  Harbour Bakery " }))
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.structuredContent",
+            json!({ "name": "Harbour Bakery", "slug": "harbour-bakery", "role": "owner" }),
+        );
 
     let sites = user.sites().joined().get().await?;
     assert_eq!(sites.len(), 1);
@@ -214,7 +215,7 @@ async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
 
-    mcp(&app, &token, call_tool_with("create_site", json!({ "name": "   " })))
+    call(&app, &token, "create_site", json!({ "name": "   " }))
         .await
         .assert_ok()
         .assert_json_path("result.isError", true)
@@ -234,10 +235,11 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
     let _node = fake_node();
     let (_, site, token) = member(Role::Editor).await?;
 
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with("create_page", json!({ "site": site.slug, "path": "/", "html": HOME })),
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": HOME }),
     )
     .await
     .assert_ok()
@@ -253,20 +255,16 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
         }),
     );
 
-    let page = Page::first_where(Page::site_id.eq(site.id)).await?.expect("a page");
-    mcp(
-        &app,
-        &token,
-        call_tool_with("get_page", json!({ "site": site.slug, "path": "/" })),
-    )
-    .await
-    .assert_ok()
-    .assert_json_path("result.structuredContent.title", "Harbour Bakery")
-    .assert_json_path("result.structuredContent.description", Value::Null)
-    .assert_json_path("result.structuredContent.html", page.draft_html.as_str());
+    let page = Page::at(site.id, "/").await?.expect("a page");
+    call(&app, &token, "get_page", json!({ "site": site.slug, "path": "/" }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent.title", "Harbour Bakery")
+        .assert_json_path("result.structuredContent.description", Value::Null)
+        .assert_json_path("result.structuredContent.html", page.draft_html.as_str());
     assert_eq!(page.draft_html.matches("data-r2c2-id=").count(), 2);
 
-    mcp(&app, &token, call_tool_with("list_pages", json!({ "site": site.slug })))
+    call(&app, &token, "list_pages", json!({ "site": site.slug }))
         .await
         .assert_ok()
         .assert_json_path(
@@ -283,10 +281,11 @@ async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel:
     let (_, site, token) = member(Role::Owner).await?;
     let broken = HOME.replace("<h1>Fresh bread</h1>", r#"<img src="/assets/bread.jpg">"#);
 
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with("create_page", json!({ "site": site.slug, "path": "/", "html": broken })),
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": broken }),
     )
     .await
     .assert_ok()
@@ -300,10 +299,11 @@ async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel:
     assert_eq!(Page::query().count().await?, 0);
 
     let fixed = broken.replace("<img ", r#"<img alt="A loaf" "#);
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with("create_page", json!({ "site": site.slug, "path": "/", "html": fixed })),
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": fixed }),
     )
     .await
     .assert_ok()
@@ -317,26 +317,22 @@ async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel:
 async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> laravel::Result<()> {
     let _node = fake_node();
     let (_, site, token) = member(Role::Editor).await?;
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with(
-            "create_page",
-            json!({ "site": site.slug, "path": "/bakery", "html": HOME }),
-        ),
+        "create_page",
+        json!({ "site": site.slug, "path": "/bakery", "html": HOME }),
     )
     .await
     .assert_ok();
-    let page = Page::first_where(Page::site_id.eq(site.id)).await?.expect("a page");
+    let page = Page::at(site.id, "/bakery").await?.expect("a page");
     let edited = page.draft_html.replace("Harbour Bakery", "Harbour Bakehouse");
 
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with(
-            "update_page",
-            json!({ "site": site.slug, "path": "/bakery", "html": edited, "new_path": " /About " }),
-        ),
+        "update_page",
+        json!({ "site": site.slug, "path": "/bakery", "html": edited, "new_path": " /About " }),
     )
     .await
     .assert_ok()
@@ -347,22 +343,21 @@ async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> 
     assert_eq!(saved.path, "/about");
     assert_eq!(saved.draft_html, edited);
 
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with("update_page", json!({ "site": site.slug, "path": "/about" })),
+        "update_page",
+        json!({ "site": site.slug, "path": "/about" }),
     )
     .await
     .assert_ok()
     .assert_json_path("result.isError", true)
     .assert_json_path("result.content.0.text", "Give the page new html, a new_path, or both.");
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with(
-            "update_page",
-            json!({ "site": site.slug, "path": "/bakery", "new_path": "/x" }),
-        ),
+        "update_page",
+        json!({ "site": site.slug, "path": "/bakery", "new_path": "/x" }),
     )
     .await
     .assert_ok()
@@ -370,13 +365,11 @@ async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> 
         "result.content.0.text",
         "There's no page at /bakery. list_pages gives the site's pages.",
     );
-    mcp(
+    call(
         &app,
         &token,
-        call_tool_with(
-            "update_page",
-            json!({ "site": site.slug, "path": "/about", "new_path": "/about_us" }),
-        ),
+        "update_page",
+        json!({ "site": site.slug, "path": "/about", "new_path": "/about_us" }),
     )
     .await
     .assert_ok()
@@ -423,11 +416,7 @@ async fn check_page_reports_problems_without_saving(app: Application) -> laravel
     let (_, site, token) = member(Role::Editor).await?;
     let broken = HOME.replace("<title>Harbour Bakery</title>", "");
 
-    mcp(
-        &app,
-        &token,
-        call_tool_with("check_page", json!({ "site": site.slug, "html": broken })),
-    )
+    call(&app, &token, "check_page", json!({ "site": site.slug, "html": broken }))
     .await
     .assert_ok()
     .assert_json_path(

@@ -18,6 +18,11 @@ const HOME: &str = r#"<!doctype html>
 </body>
 </html>"#;
 
+/// Saves a new page that the checks pass.
+async fn saved(site: &Site, path: &str, html: &str, node: &Replay) -> laravel::Result<(Page, Vec<Problem>)> {
+    Ok(Page::create_draft(site, path, html, node).await?.expect("saved"))
+}
+
 #[test]
 fn a_path_is_slash_or_kebab_case_segments() {
     for (input, path) in [
@@ -52,9 +57,7 @@ fn a_path_is_slash_or_kebab_case_segments() {
 async fn a_new_draft_gets_element_ids_and_its_title_and_description(_app: Application) -> laravel::Result<()> {
     let site = Site::factory().create().await?;
 
-    let (page, warnings) = Page::create_draft(&site, "/", HOME, &Replay::default())
-        .await?
-        .expect("saved");
+    let (page, warnings) = saved(&site, "/", HOME, &Replay::default()).await?;
 
     assert_eq!(warnings, []);
     let page = Page::find_or_fail(page.id).await?;
@@ -98,7 +101,7 @@ async fn warnings_come_back_with_the_saved_draft(_app: Application) -> laravel::
         ..Replay::default()
     };
 
-    let (_, warnings) = Page::create_draft(&site, "/", HOME, &node).await?.expect("saved");
+    let (_, warnings) = saved(&site, "/", HOME, &node).await?;
 
     assert_eq!(
         warnings,
@@ -112,10 +115,10 @@ async fn warnings_come_back_with_the_saved_draft(_app: Application) -> laravel::
 }
 
 #[laravel::test]
-async fn a_taken_path_or_title_is_a_clash(_app: Application) -> laravel::Result<()> {
+async fn a_bad_or_taken_path_or_title_is_refused(_app: Application) -> laravel::Result<()> {
     let site = Site::factory().create().await?;
     let node = Replay::default();
-    Page::create_draft(&site, "/", HOME, &node).await?.expect("saved");
+    saved(&site, "/", HOME, &node).await?;
 
     let other = HOME.replace("Harbour Bakery", "Our Story");
     assert_eq!(
@@ -127,8 +130,13 @@ async fn a_taken_path_or_title_is_a_clash(_app: Application) -> laravel::Result<
         DraftError::SlugTaken
     );
 
+    assert_eq!(
+        Page::create_draft(&site, "/About Us", HOME, &node).await?.unwrap_err(),
+        DraftError::BadPath
+    );
+
     let another = Site::factory().create().await?;
-    Page::create_draft(&another, "/", HOME, &node).await?.expect("saved");
+    saved(&another, "/", HOME, &node).await?;
 
     Ok(())
 }
@@ -137,14 +145,14 @@ async fn a_taken_path_or_title_is_a_clash(_app: Application) -> laravel::Result<
 async fn saving_a_draft_keeps_its_ids_and_refreshes_its_title(_app: Application) -> laravel::Result<()> {
     let site = Site::factory().create().await?;
     let node = Replay::default();
-    let (mut page, _) = Page::create_draft(&site, "/", HOME, &node).await?.expect("saved");
+    let (mut page, _) = saved(&site, "/", HOME, &node).await?;
     let edited = page
         .draft_html
         .replace("Harbour Bakery", "Harbour Bakehouse")
         .replace("</main>", "<p>Open daily</p></main>");
 
     let warnings = page
-        .save_draft(&site, Some(&edited), None, &node)
+        .save_draft(&site.draft_css, Some(&edited), None, &node)
         .await?
         .expect("saved");
 
@@ -163,17 +171,17 @@ async fn saving_a_draft_keeps_its_ids_and_refreshes_its_title(_app: Application)
 async fn a_page_can_move_to_a_free_path(_app: Application) -> laravel::Result<()> {
     let site = Site::factory().create().await?;
     let node = Replay::default();
-    let (mut page, _) = Page::create_draft(&site, "/", HOME, &node).await?.expect("saved");
+    let (mut page, _) = saved(&site, "/", HOME, &node).await?;
     let other = HOME.replace("Harbour Bakery", "Our Story");
-    Page::create_draft(&site, "/story", &other, &node)
-        .await?
-        .expect("saved");
+    saved(&site, "/story", &other, &node).await?;
 
     assert_eq!(
-        page.save_draft(&site, None, Some("/story"), &node).await?.unwrap_err(),
+        page.save_draft(&site.draft_css, None, Some("/story"), &node)
+            .await?
+            .unwrap_err(),
         DraftError::PathTaken
     );
-    page.save_draft(&site, None, Some("/bakery"), &node)
+    page.save_draft(&site.draft_css, None, Some("/bakery"), &node)
         .await?
         .expect("moved");
 
@@ -187,9 +195,7 @@ async fn a_page_can_move_to_a_free_path(_app: Application) -> laravel::Result<()
 #[laravel::test]
 async fn a_refused_draft_leaves_the_page_alone(_app: Application) -> laravel::Result<()> {
     let site = Site::factory().create().await?;
-    let (mut page, _) = Page::create_draft(&site, "/", HOME, &Replay::default())
-        .await?
-        .expect("saved");
+    let (mut page, _) = saved(&site, "/", HOME, &Replay::default()).await?;
     let node = Replay {
         structure: vec![StructureIssue {
             line: 8,
@@ -200,7 +206,7 @@ async fn a_refused_draft_leaves_the_page_alone(_app: Application) -> laravel::Re
     };
 
     let error = page
-        .save_draft(&site, Some(HOME), Some("/home"), &node)
+        .save_draft(&site.draft_css, Some(HOME), Some("/home"), &node)
         .await?
         .unwrap_err();
 

@@ -1,6 +1,5 @@
 //! The MCP server: the tools an assistant uses to work on a user's sites (ADR-032, ADR-033).
 
-use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use laravel::axum::http::request::Parts;
@@ -16,7 +15,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{NodeProcess, Problem, Severity, check_page};
+use crate::html::{NodeProcess, Problem, check_page};
 use crate::models::{DraftError, MAX_PATH_LENGTH, Page, Role, Site, SiteSummary, User};
 
 /// The user whose access token authenticated the request, and the request's context, which the
@@ -40,13 +39,13 @@ impl Caller {
 pub enum ToolError {
     /// The arguments were wrong: a tool result, not a protocol error, so the assistant reads the
     /// message and can try again.
-    Invalid(Cow<'static, str>),
+    Invalid(String),
     /// Our fault: logged, with a message that doesn't leak our internals.
     Failed(laravel::Error),
 }
 
 impl ToolError {
-    fn invalid(message: impl Into<Cow<'static, str>>) -> Self {
+    fn invalid(message: impl Into<String>) -> Self {
         Self::Invalid(message.into())
     }
 }
@@ -58,6 +57,7 @@ impl From<DraftError> for ToolError {
                 "The page wasn't saved. Fix these and try again:\n{}",
                 lines(&problems).join("\n")
             ),
+            DraftError::BadPath => bad_path(),
             DraftError::PathTaken => "Another page on this site already has that path.".into(),
             DraftError::SlugTaken => {
                 "Another page on this site has the same <title>. Give this page a different one.".into()
@@ -75,7 +75,7 @@ impl From<laravel::Error> for ToolError {
 impl IntoCallToolResult for ToolError {
     fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
         match self {
-            Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message.into_owned())]).into()),
+            Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into()),
             Self::Failed(error) => {
                 tracing::error!(%error, "an MCP tool failed");
                 Err(ErrorData::internal_error(
@@ -196,7 +196,7 @@ pub struct PageDetail {
 #[derive(Serialize, JsonSchema)]
 pub struct SavedPage {
     #[serde(flatten)]
-    pub page: PageSummary,
+    pub summary: PageSummary,
     pub warnings: Vec<String>,
 }
 
@@ -224,17 +224,15 @@ async fn site(user: &User, slug: &str) -> Result<Site, ToolError> {
     })
 }
 
-fn path(input: &str) -> Result<String, ToolError> {
-    Page::parse_path(input).ok_or_else(|| {
-        ToolError::invalid(format!(
-            r#""{input}" isn't a page path. Use / or lowercase words joined by hyphens, like /about or /services/roofing, in at most {MAX_PATH_LENGTH} characters."#
-        ))
-    })
+fn bad_path() -> String {
+    format!(
+        "That isn't a page path. Use / or lowercase words joined by hyphens, like /about or /services/roofing, in at most {MAX_PATH_LENGTH} characters."
+    )
 }
 
 async fn page(site: &Site, input: &str) -> Result<Page, ToolError> {
-    let path = path(input)?;
-    Page::first_where(Page::site_id.eq(site.id) & Page::path.eq(&path))
+    let path = Page::parse_path(input).ok_or_else(|| ToolError::invalid(bad_path()))?;
+    Page::at(site.id, &path)
         .await?
         .ok_or_else(|| ToolError::invalid(format!("There's no page at {path}. list_pages gives the site's pages.")))
 }
@@ -318,19 +316,14 @@ impl Loft {
     async fn create_page(
         &self,
         Extension(user): Extension<User>,
-        Parameters(NewPage {
-            site: slug,
-            path: input,
-            html,
-        }): Parameters<NewPage>,
+        Parameters(NewPage { site: slug, path, html }): Parameters<NewPage>,
     ) -> Result<Json<SavedPage>, ToolError> {
         let site = site(&user, &slug).await?;
-        let path = path(&input)?;
 
         let (page, warnings) = Page::create_draft(&site, &path, &html, &NodeProcess::configured()).await??;
 
         Ok(Json(SavedPage {
-            page: PageSummary::from(&page),
+            summary: PageSummary::from(&page),
             warnings: lines(&warnings),
         }))
     }
@@ -354,14 +347,18 @@ impl Loft {
         }
         let site = site(&user, &slug).await?;
         let mut page = page(&site, &input).await?;
-        let new_path = new_path.as_deref().map(path).transpose()?;
 
         let warnings = page
-            .save_draft(&site, html.as_deref(), new_path.as_deref(), &NodeProcess::configured())
+            .save_draft(
+                &site.draft_css,
+                html.as_deref(),
+                new_path.as_deref(),
+                &NodeProcess::configured(),
+            )
             .await??;
 
         Ok(Json(SavedPage {
-            page: PageSummary::from(&page),
+            summary: PageSummary::from(&page),
             warnings: lines(&warnings),
         }))
     }
@@ -381,9 +378,7 @@ impl Loft {
             Ok(checked) => checked.warnings,
             Err(problems) => problems,
         };
-        let (errors, warnings): (Vec<Problem>, Vec<Problem>) = problems
-            .into_iter()
-            .partition(|problem| problem.kind.severity() == Severity::Error);
+        let (errors, warnings) = Problem::by_severity(problems);
 
         Ok(Json(CheckedPage {
             errors: lines(&errors),

@@ -14,6 +14,8 @@ pub const MAX_PATH_LENGTH: usize = 200;
 /// Why a draft wasn't saved.
 #[derive(Debug, PartialEq)]
 pub enum DraftError {
+    /// The path isn't `/` or kebab-case segments (`Page::parse_path`).
+    BadPath,
     /// The page broke the house rules: every problem, warnings included, in line order.
     Problems(Vec<Problem>),
     /// Another page on the site has the path.
@@ -74,6 +76,11 @@ impl Page {
         (path.len() <= MAX_PATH_LENGTH && segments.iter().all(|segment| is_kebab_case(segment))).then_some(path)
     }
 
+    /// The page on site `site_id` at `path`, already normalised.
+    pub async fn at(site_id: u64, path: &str) -> laravel::Result<Option<Self>> {
+        Page::first_where(Page::site_id.eq(site_id) & Page::path.eq(path)).await
+    }
+
     /// Saves a new page at `path` on `site` (spec 8.1), or says why not. Returns the page and
     /// the warnings that didn't block it.
     pub async fn create_draft(
@@ -82,6 +89,9 @@ impl Page {
         html: &str,
         node: &impl NodePipeline,
     ) -> laravel::Result<Result<(Self, Vec<Problem>), DraftError>> {
+        let Some(path) = Self::parse_path(path) else {
+            return Ok(Err(DraftError::BadPath));
+        };
         let CheckedDraft {
             draft_with_ids,
             outline,
@@ -95,34 +105,36 @@ impl Page {
             site: site,
             title: outline.title,
             description: outline.description,
-            path: path,
+            path: &path,
             draft_html: draft_with_ids,
         })
         .await;
 
         Ok(match created {
             Ok(page) => Ok((page, warnings)),
-            Err(error) => Err(Self::clash(site.id, path, error).await?),
+            Err(error) => Err(Self::clash(site.id, Some(&path), error).await?),
         })
     }
 
     /// Changes the page's draft to `html`, moves it to `path`, or both, in one write (spec 8.1).
-    /// `site` is the page's site, for its theme. Returns the warnings that didn't block it.
+    /// `theme_css` is the page's site's theme. Returns the warnings that didn't block it.
     pub async fn save_draft(
         &mut self,
-        site: &Site,
+        theme_css: &str,
         html: Option<&str>,
         path: Option<&str>,
         node: &impl NodePipeline,
     ) -> laravel::Result<Result<Vec<Problem>, DraftError>> {
-        if site.id != self.site_id {
-            return Err(laravel::Error::msg("the draft must be checked against the page's site"));
-        }
+        let path = match path.map(Self::parse_path) {
+            Some(None) => return Ok(Err(DraftError::BadPath)),
+            path => path.flatten(),
+        };
+        let site_id = self.site_id;
 
         let mut warnings = Vec::new();
         let mut update = self.update();
         if let Some(html) = html {
-            match check_draft(html, &site.draft_css, node).await? {
+            match check_draft(html, theme_css, node).await? {
                 Ok(checked) => {
                     update = update
                         .draft_html(checked.draft_with_ids)
@@ -133,25 +145,26 @@ impl Page {
                 Err(problems) => return Ok(Err(DraftError::Problems(problems))),
             }
         }
-        if let Some(path) = path {
+        if let Some(path) = &path {
             update = update.path(path);
         }
 
         Ok(match update.await {
             Ok(()) => Ok(warnings),
-            Err(error) => Err(Self::clash(site.id, path.unwrap_or_default(), error).await?),
+            Err(error) => Err(Self::clash(site_id, path.as_deref(), error).await?),
         })
     }
 
-    /// Which unique index a failed write hit: the path's, or else the slug's.
-    async fn clash(site_id: u64, path: &str, error: laravel::Error) -> laravel::Result<DraftError> {
+    /// Which unique index a failed write hit: the path's, when it wrote one another page has,
+    /// or else the slug's.
+    async fn clash(site_id: u64, path: Option<&str>, error: laravel::Error) -> laravel::Result<DraftError> {
         if !db::is_unique_violation(&error) {
             return Err(error);
         }
-        let path_taken = Page::query()
-            .filter(Page::site_id.eq(site_id) & Page::path.eq(path))
-            .exists()
-            .await?;
+        let path_taken = match path {
+            Some(path) => Self::at(site_id, path).await?.is_some(),
+            None => false,
+        };
 
         Ok(if path_taken {
             DraftError::PathTaken
@@ -173,11 +186,9 @@ impl Page {
     }
 }
 
-/// Lowercase letters and digits, in words joined by single hyphens.
+/// Lowercase letters and digits, in words joined by single hyphens: a slug as `Str::slug` makes one.
 fn is_kebab_case(segment: &str) -> bool {
-    segment
-        .split('-')
-        .all(|word| !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
+    segment.is_ascii() && segment.slug() == segment
 }
 
 #[factory(Page)]
