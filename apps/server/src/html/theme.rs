@@ -1,8 +1,11 @@
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
+use laravel::str::Str;
 use lightningcss::error::{Error, ParserError};
 use lightningcss::stylesheet::{ParserOptions, StyleSheet};
+use schemars::JsonSchema;
+use serde::Serialize;
 
 use super::allowlist::MAX_THEME_BYTES;
 use super::node::NodePipeline;
@@ -25,7 +28,7 @@ impl fmt::Display for ThemeProblem {
 }
 
 /// A design token a theme declares in `@theme`, such as `--color-brand: #2f3bff`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
 pub struct ThemeToken {
     pub name: String,
     pub value: String,
@@ -47,7 +50,7 @@ pub fn theme_tokens(theme_css: &str) -> Vec<ThemeToken> {
             let (name, value) = (name.trim(), value.trim());
             (name.starts_with("--") && !name.contains('*') && value != "initial").then(|| ThemeToken {
                 name: name.into(),
-                value: value.split_whitespace().collect::<Vec<_>>().join(" "),
+                value: value.squish(),
             })
         }));
         rest = &body[end..];

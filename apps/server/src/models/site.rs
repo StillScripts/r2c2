@@ -1,7 +1,7 @@
 use laravel::db;
 use laravel::model::{
-    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, joined, model,
-    update,
+    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, Joined, create, factory,
+    joined, model, update,
 };
 use laravel::str::Str;
 use laravel::time::Timestamp;
@@ -85,17 +85,12 @@ impl Site {
         .await
     }
 
-    /// The site with `slug`, if `user` is one of its members. Owners and editors both work on
-    /// pages (spec 8.6).
-    pub async fn for_member(user: &User, slug: &str) -> laravel::Result<Option<Self>> {
-        user.sites().query().filter(Site::slug.eq(slug)).first().await
-    }
-
-    /// The site with `slug`, if `user` owns it. Only owners change the theme.
-    pub async fn for_owner(user: &User, slug: &str) -> laravel::Result<Option<Self>> {
+    /// The site with `slug` and `user`'s membership of it, if they're one of its members. Owners
+    /// and editors both work on pages; only owners change settings such as the theme (spec 8.6).
+    pub async fn for_member(user: &User, slug: &str) -> laravel::Result<Option<Joined<Self, Membership>>> {
         user.sites()
-            .query()
-            .filter(Site::slug.eq(slug) & Membership::role.eq(Role::Owner))
+            .joined()
+            .query(|sites| sites.filter(Site::slug.eq(slug)))
             .first()
             .await
     }

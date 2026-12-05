@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 
 use laravel::axum::http::request::Parts;
 use laravel::context::Context;
+use laravel::model::Joined;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{Extension, IntoCallToolResult, ToolCallContext};
 use rmcp::handler::server::wrapper::{Json, Parameters};
@@ -18,8 +19,8 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{NodeProcess, Problem, check_page, check_theme, components, theme_tokens};
-use crate::models::{DraftError, MAX_PATH_LENGTH, Page, Role, Site, SiteSummary, User};
+use crate::html::{NodeProcess, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
+use crate::models::{DraftError, MAX_PATH_LENGTH, Membership, Page, Role, Site, SiteSummary, User};
 
 /// The user whose access token authenticated the request, and the request's context, which the
 /// MCP handler adds to it.
@@ -186,26 +187,14 @@ pub struct ThemeDetail {
     /// The component classes it declares with @utility, such as btn or card.
     pub components: Vec<String>,
     /// The tokens it declares in @theme, such as --color-brand, which make classes like bg-brand.
-    pub tokens: Vec<Token>,
-}
-
-#[derive(Serialize, JsonSchema)]
-pub struct Token {
-    pub name: String,
-    pub value: String,
+    pub tokens: Vec<ThemeToken>,
 }
 
 impl ThemeDetail {
     fn of(css: String) -> Self {
         Self {
             components: components(&css),
-            tokens: theme_tokens(&css)
-                .into_iter()
-                .map(|token| Token {
-                    name: token.name,
-                    value: token.value,
-                })
-                .collect(),
+            tokens: theme_tokens(&css),
             css,
         }
     }
@@ -271,7 +260,7 @@ fn lines(problems: &[Problem]) -> Vec<String> {
 }
 
 /// The caller's site with `slug`. A site they aren't on reads as one that doesn't exist.
-async fn site(user: &User, slug: &str) -> Result<Site, ToolError> {
+async fn site(user: &User, slug: &str) -> Result<Joined<Site, Membership>, ToolError> {
     Site::for_member(user, slug).await?.ok_or_else(|| {
         ToolError::invalid(format!(
             r#"You have no site "{slug}". list_sites gives the ones you can work on."#
@@ -339,7 +328,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
     ) -> Result<Json<ThemeDetail>, ToolError> {
-        Ok(Json(ThemeDetail::of(site(&user, &slug).await?.draft_css)))
+        Ok(Json(ThemeDetail::of(site(&user, &slug).await?.model.draft_css)))
     }
 
     #[tool(
@@ -351,10 +340,10 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(NewTheme { site: slug, css }): Parameters<NewTheme>,
     ) -> Result<Json<ThemeDetail>, ToolError> {
-        let Some(mut site) = Site::for_owner(&user, &slug).await? else {
-            site(&user, &slug).await?;
+        let Joined { model: mut site, join } = site(&user, &slug).await?;
+        if join.role != Role::Owner {
             return Err(ToolError::invalid("Only the site's owner can change its theme."));
-        };
+        }
 
         let problems = check_theme(&css, &NodeProcess::configured()).await?;
         if !problems.is_empty() {
@@ -393,7 +382,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
     ) -> Result<Json<PageDetail>, ToolError> {
-        let page = page(&site(&user, &slug).await?, &path).await?;
+        let page = page(&site(&user, &slug).await?.model, &path).await?;
 
         Ok(Json(PageDetail {
             summary: PageSummary::from(&page),

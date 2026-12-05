@@ -7,6 +7,7 @@ use app::models::{Page, Site};
 use common::html::css_url;
 use common::parity::FIXTURES;
 use laravel::model::create;
+use laravel::str::Str;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -84,10 +85,7 @@ async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Resu
 
 /// The fenced ```{lang} block in the MCP instructions.
 fn example(lang: &str) -> &'static str {
-    let fence = format!("```{lang}\n");
-    let start = app::mcp::INSTRUCTIONS.find(&fence).expect("an example") + fence.len();
-    let rest = &app::mcp::INSTRUCTIONS[start..];
-    &rest[..rest.find("```").expect("a closing fence")]
+    app::mcp::INSTRUCTIONS.between_first(&format!("```{lang}\n"), "```")
 }
 
 #[laravel::test]
