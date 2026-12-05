@@ -1,6 +1,7 @@
 ---
 title: Scaffold the Laravel Rust server app
 created: 2026-12-04
+completed: 2026-12-05
 plan: docs/plans/replace-convex-with-laravel-rust.md
 ---
 
