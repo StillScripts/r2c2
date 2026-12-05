@@ -1,4 +1,4 @@
-use app::html::{Change, FormDefinition, FormField, PageOutline, Problem, ProblemKind};
+use app::html::{Change, FormDefinition, FormField, PageOutline, ProblemKind};
 
 /// `body` with a title in front on the same line, so problem lines match the fixture's own.
 fn page(body: &str) -> String {
@@ -13,7 +13,7 @@ fn problems(html: &str) -> Vec<(u64, String)> {
     PageOutline::parse(html)
         .expect_err("problems")
         .iter()
-        .map(|problem| (problem.line, problem.message()))
+        .map(|problem| (problem.line, problem.kind.to_string()))
         .collect()
 }
 
@@ -135,6 +135,7 @@ fn reads_maxlength_like_javascripts_number() {
         ("12.5", None),
         ("ten", None),
         ("-5", None),
+        ("0x+10", None),
     ];
 
     for (value, expected) in cases {
@@ -158,12 +159,9 @@ fn reads_the_title_and_description() {
 
 #[test]
 fn the_description_is_optional() {
-    assert_eq!(
-        PageOutline::parse("<title>Home</title>")
-            .expect("no problems")
-            .description,
-        None
-    );
+    let outline = PageOutline::parse("<title>Home</title>").expect("no problems");
+
+    assert_eq!(outline.description, None);
 }
 
 #[test]
@@ -192,18 +190,20 @@ fn a_description_needs_content_and_only_one() {
 }
 
 #[test]
-fn returns_every_problem_in_line_order() {
+fn returns_every_problem_in_line_order_under_the_typescript_rules() {
     let problems = PageOutline::parse("<site-form>\n<input></site-form>").expect_err("problems");
 
-    let kinds: Vec<ProblemKind> = problems.into_iter().map(|Problem { kind, .. }| kind).collect();
+    let kinds: Vec<&ProblemKind> = problems.iter().map(|problem| &problem.kind).collect();
     assert_eq!(
         kinds,
         [
-            ProblemKind::PageTitle,
-            ProblemKind::FormWithoutName,
-            ProblemKind::FieldWithoutName
+            &ProblemKind::PageTitle,
+            &ProblemKind::FormWithoutName,
+            &ProblemKind::FieldWithoutName
         ]
     );
+    let rules: Vec<&str> = kinds.iter().map(|kind| kind.rule()).collect();
+    assert_eq!(rules, ["page-title", "site-form", "site-form"]);
 }
 
 #[test]

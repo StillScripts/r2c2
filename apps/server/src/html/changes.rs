@@ -1,10 +1,7 @@
-use serde::Serialize;
-
-use super::outline::{FormDefinition, PageOutline};
+use super::outline::{FormDefinition, FormField, PageOutline};
 
 /// One difference between neighbouring versions of a page, for the history view.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "change", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     TitleChanged { from: String, to: String },
     DescriptionChanged,
@@ -30,26 +27,23 @@ impl PageOutline {
         }
 
         for form in &self.forms {
-            let form_name = form.name.clone();
             let Some(before) = find(&previous.forms, &form.name) else {
-                changes.push(Change::FormAdded { form: form_name });
+                changes.push(Change::FormAdded {
+                    form: form.name.clone(),
+                });
                 continue;
             };
-            for field in &form.fields {
-                if !before.fields.iter().any(|old| old.name == field.name) {
-                    changes.push(Change::FieldAdded {
-                        form: form_name.clone(),
-                        field: field.name.clone(),
-                    });
-                }
+            for field in names_missing(&form.fields, &before.fields) {
+                changes.push(Change::FieldAdded {
+                    form: form.name.clone(),
+                    field,
+                });
             }
-            for field in &before.fields {
-                if !form.fields.iter().any(|new| new.name == field.name) {
-                    changes.push(Change::FieldRemoved {
-                        form: form_name.clone(),
-                        field: field.name.clone(),
-                    });
-                }
+            for field in names_missing(&before.fields, &form.fields) {
+                changes.push(Change::FieldRemoved {
+                    form: form.name.clone(),
+                    field,
+                });
             }
         }
         for form in &previous.forms {
@@ -62,6 +56,15 @@ impl PageOutline {
 
         changes
     }
+}
+
+/// Names of the fields in `fields` that `other` doesn't have.
+fn names_missing(fields: &[FormField], other: &[FormField]) -> Vec<String> {
+    fields
+        .iter()
+        .filter(|field| !other.iter().any(|old| old.name == field.name))
+        .map(|field| field.name.clone())
+        .collect()
 }
 
 fn find<'a>(forms: &'a [FormDefinition], name: &str) -> Option<&'a FormDefinition> {

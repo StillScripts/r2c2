@@ -50,10 +50,10 @@ impl PageOutline {
         let titles: Vec<String> = document
             .html
             .select(&TITLE)
-            .map(|title| title.text().collect())
+            .map(|title| title.text().collect::<String>().trim().to_owned())
             .collect();
         let title = match titles.as_slice() {
-            [title] if !title.trim().is_empty() => title.trim().to_owned(),
+            [title] if !title.is_empty() => title.clone(),
             _ => {
                 problems.push(Problem {
                     line: 1,
@@ -64,10 +64,9 @@ impl PageOutline {
         };
 
         let descriptions: Vec<ElementRef> = document.html.select(&DESCRIPTION).collect();
-        let content = |meta: &ElementRef| meta.attr("content").unwrap_or_default().trim().to_owned();
         let description = match descriptions.as_slice() {
             [] => None,
-            [meta] if !content(meta).is_empty() => Some(content(meta)),
+            [meta] if !content(meta).is_empty() => Some(content(meta).to_owned()),
             [meta] | [_, meta, ..] => {
                 problems.push(Problem {
                     line: document.line(*meta),
@@ -113,7 +112,7 @@ fn forms_in(document: &Document, problems: &mut Vec<Problem>) -> Vec<FormDefinit
         }
 
         let mut fields: Vec<FormField> = Vec::new();
-        for element in form.descendants().filter_map(ElementRef::wrap) {
+        for element in form.descendent_elements() {
             let Some(field) = field(element) else { continue };
             if field.name.is_empty() {
                 problem(element, ProblemKind::FieldWithoutName);
@@ -136,6 +135,10 @@ fn forms_in(document: &Document, problems: &mut Vec<Problem>) -> Vec<FormDefinit
     forms
 }
 
+fn content<'a>(meta: &ElementRef<'a>) -> &'a str {
+    meta.attr("content").unwrap_or_default().trim()
+}
+
 fn field(element: ElementRef) -> Option<FormField> {
     let tag = element.value().name();
     let kind = match tag {
@@ -155,12 +158,10 @@ fn field(element: ElementRef) -> Option<FormField> {
     })
 }
 
-/// `FORM_NAME` in `packages/core/src/enquiry.ts`.
+/// `FORM_NAME` in `packages/core/src/enquiry.ts`, for a name already known not to be empty.
 fn is_form_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    name.bytes()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// Reads `maxlength` the way forms.ts does with `Number()`: blank is 0, and anything that
@@ -170,12 +171,19 @@ fn max_length(value: &str) -> Option<u32> {
     if value.is_empty() {
         return Some(0);
     }
-    let number = match value.get(..2).map(str::to_ascii_lowercase).as_deref() {
-        Some("0x") => u32::from_str_radix(&value[2..], 16).ok()?.into(),
-        Some("0o") => u32::from_str_radix(&value[2..], 8).ok()?.into(),
-        Some("0b") => u32::from_str_radix(&value[2..], 2).ok()?.into(),
-        _ => value.parse::<f64>().ok().filter(|number| number.is_finite())?,
+    let radix = match value.as_bytes() {
+        [b'0', b'x' | b'X', ..] => 16,
+        [b'0', b'o' | b'O', ..] => 8,
+        [b'0', b'b' | b'B', ..] => 2,
+        _ => {
+            let number: f64 = value.parse().ok()?;
+            return (number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&number)).then_some(number as u32);
+        }
     };
-
-    (number.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&number)).then_some(number as u32)
+    // `from_str_radix` takes a sign, but `Number("0x+10")` is NaN.
+    let digits = &value[2..];
+    if digits.starts_with('+') {
+        return None;
+    }
+    u32::from_str_radix(digits, radix).ok()
 }

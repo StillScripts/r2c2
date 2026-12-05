@@ -744,7 +744,7 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 "Valid HTML" is not something a parser can decide, because browsers accept anything. The app enforces its own contract. A page's HTML must have:
 
 - exactly one `<title>` with non-empty text;
-- at most one `<meta name="description">` (optional, but if present it has content);
+- at most one `<meta name="description">` (optional, but if present it has content; `check.ts` requires one, so this differs on purpose);
 - for every `<site-form>`: a `name` attribute matching `FORM_NAME` (lowercase letters, numbers and hyphens), unique within the page, and at least one field with a name;
 - field names unique within their form;
 - no honeypot field written by hand, and a Turnstile site key on the site when the page has a form.
