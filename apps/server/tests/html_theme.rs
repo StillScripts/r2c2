@@ -5,16 +5,12 @@ use common::html::Replay;
 
 const R2C2_THEME: &str = include_str!("../../../sites/r2c2/theme.css");
 
-fn compiles() -> Replay {
-    Replay::default()
-}
-
 #[tokio::test]
 async fn tailwind_directives_are_not_syntax_errors() {
     let theme = "@theme { --color-*: initial; --color-ink: #111; }\n@custom-variant dark (&:where(.dark, .dark *));\n@utility btn { @apply px-4; }";
 
-    assert_eq!(check_theme(theme, &compiles()).await.expect("check"), []);
-    assert_eq!(check_theme(R2C2_THEME, &compiles()).await.expect("check"), []);
+    assert_eq!(check_theme(theme, &Replay::default()).await.expect("check"), []);
+    assert_eq!(check_theme(R2C2_THEME, &Replay::default()).await.expect("check"), []);
 }
 
 #[tokio::test]
@@ -34,12 +30,17 @@ async fn reports_every_syntax_error_with_its_line() {
             .iter()
             .all(|problem| problem.message.starts_with("The theme isn't valid CSS: "))
     );
+    assert_eq!(
+        problems[0].to_string(),
+        "Line 2: The theme isn't valid CSS: Unexpected end of input."
+    );
 }
 
 #[tokio::test]
 async fn passes_on_what_tailwind_says() {
+    let message = "The theme doesn't compile: Cannot apply unknown utility class `nope`";
     let node = Replay {
-        theme_problem: Some("The theme doesn't compile: Cannot apply unknown utility class `nope`".into()),
+        theme_problem: Some(message.into()),
         ..Replay::default()
     };
 
@@ -49,20 +50,17 @@ async fn passes_on_what_tailwind_says() {
         problems,
         [ThemeProblem {
             line: None,
-            message: "The theme doesn't compile: Cannot apply unknown utility class `nope`".into(),
+            message: message.into(),
         }]
     );
-    assert_eq!(
-        problems[0].to_string(),
-        "The theme doesn't compile: Cannot apply unknown utility class `nope`"
-    );
+    assert_eq!(problems[0].to_string(), message);
 }
 
 #[tokio::test]
 async fn refuses_a_theme_over_the_size_limit() {
     let theme = format!("/* {} */", "a".repeat(MAX_THEME_BYTES));
 
-    let problems = check_theme(&theme, &compiles()).await.expect("check");
+    let problems = check_theme(&theme, &Replay::default()).await.expect("check");
 
     assert_eq!(problems.len(), 1);
     assert_eq!(problems[0].to_string(), "The theme is over 100 KB.");

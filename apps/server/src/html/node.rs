@@ -5,6 +5,8 @@ use laravel::time::ToSpan;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::config::services::HtmlPipeline;
+
 /// The parts of the pipeline that stay in `packages/html` under Node (ADR-027): Tailwind, and
 /// the html-validate structure rules. The app calls them through [`NodeProcess`]; tests replay
 /// them.
@@ -33,20 +35,11 @@ pub struct StructureIssue {
     pub message: String,
 }
 
-/// The entry in `packages/html` that answers one request, relative to the app's base path.
-const PIPELINE_CLI: &str = "../../packages/html/src/pipeline-cli.ts";
-
 /// Runs `packages/html/src/pipeline-cli.ts` once per request, with the request as JSON on stdin
 /// and the answer as JSON on stdout. `vpx` runs the TypeScript directly.
 #[derive(Clone, Debug)]
 pub struct NodeProcess {
     command: Vec<String>,
-}
-
-impl Default for NodeProcess {
-    fn default() -> Self {
-        Self::new(["vpx", PIPELINE_CLI])
-    }
 }
 
 #[derive(Serialize)]
@@ -59,6 +52,11 @@ enum Request<'a> {
 }
 
 impl NodeProcess {
+    /// `vpx` running the script `HTML_PIPELINE_CLI` names (`config::services::HtmlPipeline`).
+    pub fn configured() -> Self {
+        Self::new(["vpx", laravel::config().section::<HtmlPipeline>().cli.as_str()])
+    }
+
     /// A process started with `command`, such as `["vpx", "path/to/pipeline-cli.ts"]`.
     pub fn new(command: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
@@ -67,7 +65,7 @@ impl NodeProcess {
     }
 
     async fn send<T: DeserializeOwned>(&self, request: Request<'_>) -> laravel::Result<T> {
-        let input = serde_json::to_vec(&request).map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let input = serde_json::to_vec(&request)?;
         let result = Process::new(&self.command)
             .input(input)
             .timeout(30.seconds())
@@ -75,7 +73,7 @@ impl NodeProcess {
             .await?
             .ensure_successful()
             .map_err(|failed| laravel::Error::msg(format!("packages/html failed: {failed}")))?;
-        serde_json::from_slice(result.output_bytes()).map_err(|error| laravel::Error::msg(error.to_string()))
+        Ok(serde_json::from_slice(result.output_bytes())?)
     }
 }
 

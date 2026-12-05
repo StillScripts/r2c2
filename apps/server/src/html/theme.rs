@@ -1,7 +1,7 @@
 use std::fmt;
 use std::sync::{Arc, RwLock};
 
-use lightningcss::error::ParserError;
+use lightningcss::error::{Error, ParserError};
 use lightningcss::stylesheet::{ParserOptions, StyleSheet};
 
 use super::allowlist::MAX_THEME_BYTES;
@@ -23,19 +23,6 @@ impl fmt::Display for ThemeProblem {
         }
     }
 }
-
-/// Tailwind's directives, which `lightningcss` doesn't know but Tailwind reads.
-const TAILWIND_AT_RULES: &[&str] = &[
-    "apply",
-    "config",
-    "custom-variant",
-    "plugin",
-    "reference",
-    "source",
-    "theme",
-    "utility",
-    "variant",
-];
 
 /// Every problem with a theme (`sites.draft_css`) before it's saved (spec 7.4): over the size
 /// limit, the CSS syntax errors `lightningcss` recovers from, and, when the syntax is clean,
@@ -61,6 +48,7 @@ pub async fn check_theme(theme_css: &str, node: &impl NodePipeline) -> laravel::
         .collect())
 }
 
+/// At-rules `lightningcss` doesn't know, such as `@theme` and `@utility`, are left to Tailwind.
 fn syntax_problems(theme_css: &str) -> Vec<ThemeProblem> {
     let warnings = Arc::new(RwLock::new(Vec::new()));
     let options = ParserOptions {
@@ -68,21 +56,22 @@ fn syntax_problems(theme_css: &str) -> Vec<ThemeProblem> {
         warnings: Some(Arc::clone(&warnings)),
         ..ParserOptions::default()
     };
-    let fatal = StyleSheet::parse(theme_css, options).err().map(|error| ThemeProblem {
-        line: error.loc.map(|loc| u64::from(loc.line) + 1),
-        message: format!("The theme isn't valid CSS: {}.", error.kind),
-    });
+    let fatal = StyleSheet::parse(theme_css, options).err();
 
     let warnings = warnings.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut problems: Vec<ThemeProblem> = warnings
         .iter()
-        .filter(|warning| !matches!(&warning.kind, ParserError::AtRuleInvalid(name) if TAILWIND_AT_RULES.contains(&name.as_ref())))
-        .map(|warning| ThemeProblem {
-            line: warning.loc.as_ref().map(|loc| u64::from(loc.line) + 1),
-            message: format!("The theme isn't valid CSS: {}.", warning.kind),
-        })
-        .chain(fatal)
+        .filter(|warning| !matches!(warning.kind, ParserError::AtRuleInvalid(_)))
+        .chain(fatal.as_ref())
+        .map(syntax_problem)
         .collect();
     problems.sort_by_key(|problem| problem.line);
     problems
+}
+
+fn syntax_problem(error: &Error<ParserError>) -> ThemeProblem {
+    ThemeProblem {
+        line: error.loc.as_ref().map(|loc| u64::from(loc.line) + 1),
+        message: format!("The theme isn't valid CSS: {}.", error.kind),
+    }
 }

@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod html;
+pub mod parity;
 
 use app::models::{Page, PageVersion, Site, Stylesheet, Theme};
 use laravel::model::create;
