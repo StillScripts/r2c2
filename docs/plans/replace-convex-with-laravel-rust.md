@@ -108,7 +108,7 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 - [x] `spike-laravel-rust-open-questions`: install the framework, read its shipped docs, and answer spec section 11 plus the questions this review adds.
 - [x] `decide-laravel-rust-architecture`: write the ADRs listed under Decisions.
-- [ ] `scaffold-laravel-rust-server`: `apps/server` from the official installer, on SQLite, in the pnpm workspace. It stays isolated from `vp check`, `vp test` and CI until cutover ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
+- [x] `scaffold-laravel-rust-server`: `apps/server` from the official installer, on SQLite, in the pnpm workspace. It stays isolated from `vp check`, `vp test` and CI until cutover ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
 
 ### Phase 1: data and parsing
 
