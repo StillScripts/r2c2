@@ -1,8 +1,57 @@
-use app::models::{AccessToken, Membership, Role, Site, User};
+use app::models::{AccessToken, Membership, Page, Role, Site, User};
 use laravel::model::{create, joined};
+use laravel::process::{self, Invocation, ProcessFake};
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+
+const HOME: &str = r#"<!doctype html>
+<html>
+<head>
+<title>Harbour Bakery</title>
+</head>
+<body>
+<main class="p-4 shadow-glow"><h1>Fresh bread</h1></main>
+</body>
+</html>"#;
+
+/// Calls `tool` with `arguments` as the holder of `token`.
+fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestRequest {
+    mcp(app, token, call_tool_with(tool, arguments))
+}
+
+/// Answers `packages/html` in place of Node: the theme compiles every class but `shadow-glow`,
+/// and the structure rules pass.
+fn fake_node() -> ProcessFake {
+    process::fake()
+        .with("vpx *", |process: &Invocation| {
+            let request: Value = serde_json::from_slice(process.input().unwrap_or_default()).expect("a JSON request");
+            let answer = match request["request"].as_str() {
+                Some("invalidClasses") => json!(
+                    request["classes"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|class| *class == "shadow-glow")
+                        .collect::<Vec<_>>()
+                ),
+                Some("validateStructure") => json!([]),
+                other => panic!("unexpected request {other:?}"),
+            };
+            answer.to_string()
+        })
+        .prevent_stray_processes()
+}
+
+/// A user on a new site with `role`, their site, and their token.
+async fn member(role: Role) -> laravel::Result<(User, Site, String)> {
+    let user = User::factory().create().await?;
+    let site = Site::factory().create().await?;
+    user.sites().attach((&site, joined!(Membership { role }))).await?;
+    let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
+
+    Ok((user, site, token))
+}
 
 /// An MCP request from an assistant holding `token`, which streamable HTTP has accept both
 /// JSON and an event stream.
@@ -62,15 +111,32 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
     .assert_ok()
     .assert_json_path("result.serverInfo.name", "loft");
 
-    mcp(
+    let tools = mcp(
         &app,
         &token,
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
     )
     .await
     .assert_ok()
-    .assert_json_path("result.tools.0.name", "create_site")
-    .assert_json_path("result.tools.1.name", "list_sites");
+    .json();
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "check_page",
+            "create_page",
+            "create_site",
+            "get_page",
+            "list_pages",
+            "list_sites",
+            "update_page",
+        ]
+    );
 
     Ok(())
 }
@@ -128,17 +194,13 @@ async fn create_site_makes_a_site_the_caller_owns(app: Application) -> laravel::
     let user = User::factory().create().await?;
     let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
 
-    mcp(
-        &app,
-        &token,
-        call_tool_with("create_site", json!({ "name": "  Harbour Bakery " })),
-    )
-    .await
-    .assert_ok()
-    .assert_json_path(
-        "result.structuredContent",
-        json!({ "name": "Harbour Bakery", "slug": "harbour-bakery", "role": "owner" }),
-    );
+    call(&app, &token, "create_site", json!({ "name": "  Harbour Bakery " }))
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.structuredContent",
+            json!({ "name": "Harbour Bakery", "slug": "harbour-bakery", "role": "owner" }),
+        );
 
     let sites = user.sites().joined().get().await?;
     assert_eq!(sites.len(), 1);
@@ -153,7 +215,7 @@ async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
 
-    mcp(&app, &token, call_tool_with("create_site", json!({ "name": "   " })))
+    call(&app, &token, "create_site", json!({ "name": "   " }))
         .await
         .assert_ok()
         .assert_json_path("result.isError", true)
@@ -164,6 +226,241 @@ async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
         .assert_json_path("result.isError", true);
 
     assert_eq!(Site::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Editor).await?;
+
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": HOME }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.structuredContent",
+        json!({
+            "path": "/",
+            "title": "Harbour Bakery",
+            "live": false,
+            "warnings": [
+                "Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)"
+            ],
+        }),
+    );
+
+    let page = Page::at(site.id, "/").await?.expect("a page");
+    call(&app, &token, "get_page", json!({ "site": site.slug, "path": "/" }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent.title", "Harbour Bakery")
+        .assert_json_path("result.structuredContent.description", Value::Null)
+        .assert_json_path("result.structuredContent.html", page.draft_html.as_str());
+    assert_eq!(page.draft_html.matches("data-r2c2-id=").count(), 2);
+
+    call(&app, &token, "list_pages", json!({ "site": site.slug }))
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.structuredContent.pages",
+            json!([{ "path": "/", "title": "Harbour Bakery", "live": false }]),
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Owner).await?;
+    let broken = HOME.replace("<h1>Fresh bread</h1>", r#"<img src="/assets/bread.jpg">"#);
+
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": broken }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", true)
+    .assert_json_path(
+        "result.content.0.text",
+        "The page wasn't saved. Fix these and try again:\n\
+         Line 7: Images need alt text describing them. (img-alt)\n\
+         Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)",
+    );
+    assert_eq!(Page::query().count().await?, 0);
+
+    let fixed = broken.replace("<img ", r#"<img alt="A loaf" "#);
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": fixed }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.path", "/");
+    assert_eq!(Page::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Editor).await?;
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/bakery", "html": HOME }),
+    )
+    .await
+    .assert_ok();
+    let page = Page::at(site.id, "/bakery").await?.expect("a page");
+    let edited = page.draft_html.replace("Harbour Bakery", "Harbour Bakehouse");
+
+    call(
+        &app,
+        &token,
+        "update_page",
+        json!({ "site": site.slug, "path": "/bakery", "html": edited, "new_path": " /About " }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.path", "/about")
+    .assert_json_path("result.structuredContent.title", "Harbour Bakehouse");
+
+    let saved = Page::find_or_fail(page.id).await?;
+    assert_eq!(saved.path, "/about");
+    assert_eq!(saved.draft_html, edited);
+
+    call(
+        &app,
+        &token,
+        "update_page",
+        json!({ "site": site.slug, "path": "/about" }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", true)
+    .assert_json_path("result.content.0.text", "Give the page new html, a new_path, or both.");
+    call(
+        &app,
+        &token,
+        "update_page",
+        json!({ "site": site.slug, "path": "/bakery", "new_path": "/x" }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.content.0.text",
+        "There's no page at /bakery. list_pages gives the site's pages.",
+    );
+    call(
+        &app,
+        &token,
+        "update_page",
+        json!({ "site": site.slug, "path": "/about", "new_path": "/about_us" }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_taken_path_is_refused(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Owner).await?;
+    let create = |path: &str, title: &str| {
+        call_tool_with(
+            "create_page",
+            json!({ "site": site.slug, "path": path, "html": HOME.replace("Harbour Bakery", title) }),
+        )
+    };
+    mcp(&app, &token, create("/", "Home")).await.assert_ok();
+
+    mcp(&app, &token, create("/", "Other"))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true)
+        .assert_json_path(
+            "result.content.0.text",
+            "Another page on this site already has that path.",
+        );
+    mcp(&app, &token, create("/home", "Home"))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true)
+        .assert_json_path(
+            "result.content.0.text",
+            "Another page on this site has the same <title>. Give this page a different one.",
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn check_page_reports_problems_without_saving(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Editor).await?;
+    let broken = HOME.replace("<title>Harbour Bakery</title>", "");
+
+    call(&app, &token, "check_page", json!({ "site": site.slug, "html": broken }))
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.structuredContent",
+        json!({
+            "errors": ["Line 1: The page needs one non-empty <title>. (page-title)"],
+            "warnings": [
+                "Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)"
+            ],
+        }),
+    );
+    assert_eq!(Page::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, _, token) = member(Role::Owner).await?;
+    let site = Site::factory().create().await?;
+    create!(Page::factory() { site: &site, path: "/" }).await?;
+    let refused = format!(
+        r#"You have no site "{}". list_sites gives the ones you can work on."#,
+        site.slug
+    );
+
+    for (tool, arguments) in [
+        ("list_pages", json!({ "site": site.slug })),
+        ("get_page", json!({ "site": site.slug, "path": "/" })),
+        (
+            "create_page",
+            json!({ "site": site.slug, "path": "/new", "html": HOME }),
+        ),
+        ("update_page", json!({ "site": site.slug, "path": "/", "html": HOME })),
+        ("check_page", json!({ "site": site.slug, "html": HOME })),
+    ] {
+        mcp(&app, &token, call_tool_with(tool, arguments))
+            .await
+            .assert_ok()
+            .assert_json_path("result.isError", true)
+            .assert_json_path("result.content.0.text", refused.as_str());
+    }
+    assert_eq!(Page::query().count().await?, 1);
 
     Ok(())
 }
