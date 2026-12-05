@@ -1,21 +1,16 @@
 use app::html::{FormDefinition, FormField};
-use app::models::{Page, PageVersion, Site, Stylesheet, Theme, User};
+use app::models::{Page, PageVersion, Site, Stylesheet, User};
 use laravel::db::{self, Json};
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
-async fn page_with_stylesheet() -> laravel::Result<(Page, Stylesheet)> {
-    let site = Site::factory().create().await?;
-    let page = create!(Page::factory() { site: &site }).await?;
-    let theme = create!(Theme::factory() { site: &site }).await?;
-    let stylesheet = Stylesheet::factory().for_theme(&theme).create().await?;
+mod common;
 
-    Ok((page, stylesheet))
-}
+use common::Fixture;
 
 #[laravel::test]
 async fn a_version_keeps_its_outline(_app: Application) -> laravel::Result<()> {
-    let (page, stylesheet) = page_with_stylesheet().await?;
+    let Fixture { page, stylesheet, .. } = Fixture::new().await?;
     let forms = vec![FormDefinition {
         name: "contact".into(),
         fields: vec![FormField {
@@ -40,7 +35,7 @@ async fn a_version_keeps_its_outline(_app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn a_page_stores_each_version_once(_app: Application) -> laravel::Result<()> {
-    let (page, stylesheet) = page_with_stylesheet().await?;
+    let Fixture { page, stylesheet, .. } = Fixture::new().await?;
     create!(PageVersion::factory().for_page(&page, &stylesheet) { hash: "abc123" }).await?;
 
     let error = create!(PageVersion::factory().for_page(&page, &stylesheet) { hash: "abc123" })
@@ -54,13 +49,12 @@ async fn a_page_stores_each_version_once(_app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn a_page_loads_its_versions_and_live_version(_app: Application) -> laravel::Result<()> {
-    let (mut page, stylesheet) = page_with_stylesheet().await?;
+    let Fixture {
+        mut page, stylesheet, ..
+    } = Fixture::new().await?;
     let live = PageVersion::factory().for_page(&page, &stylesheet).create().await?;
     PageVersion::factory().for_page(&page, &stylesheet).create().await?;
-    update!(page {
-        live_version_id: live.id
-    })
-    .await?;
+    page.set_live_version(Some(&live)).await?;
 
     page.load((Page::versions, Page::live_version)).await?;
 
@@ -72,7 +66,7 @@ async fn a_page_loads_its_versions_and_live_version(_app: Application) -> larave
 
 #[laravel::test]
 async fn a_stylesheet_in_use_cannot_be_deleted(_app: Application) -> laravel::Result<()> {
-    let (page, stylesheet) = page_with_stylesheet().await?;
+    let Fixture { page, stylesheet, .. } = Fixture::new().await?;
     PageVersion::factory().for_page(&page, &stylesheet).create().await?;
 
     let id = stylesheet.id;
@@ -84,7 +78,7 @@ async fn a_stylesheet_in_use_cannot_be_deleted(_app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn deleting_the_publisher_keeps_the_version(_app: Application) -> laravel::Result<()> {
-    let (page, stylesheet) = page_with_stylesheet().await?;
+    let Fixture { page, stylesheet, .. } = Fixture::new().await?;
     let user = User::factory().create().await?;
     let version = create!(PageVersion::factory().for_page(&page, &stylesheet) {
         user_id: user.id,
@@ -101,7 +95,7 @@ async fn deleting_the_publisher_keeps_the_version(_app: Application) -> laravel:
 
 #[laravel::test]
 async fn deleting_a_page_removes_its_versions(_app: Application) -> laravel::Result<()> {
-    let (page, stylesheet) = page_with_stylesheet().await?;
+    let Fixture { page, stylesheet, .. } = Fixture::new().await?;
     PageVersion::factory().for_page(&page, &stylesheet).create().await?;
 
     page.delete().await?;

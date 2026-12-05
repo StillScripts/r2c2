@@ -1,8 +1,10 @@
-use laravel::model::{BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{
+    BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update,
+};
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site};
+use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site, fill_slug};
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.
 #[model(hooks)]
@@ -34,13 +36,23 @@ pub struct Page {
 
 impl Hooks for Page {
     async fn creating(page: &mut Draft<Self>) -> laravel::Result<()> {
-        if page.get(Page::slug).is_none()
-            && let Some(slug) = page.get(Page::title).map(|title| title.slug())
-        {
-            page.set(Page::slug, slug);
-        }
+        fill_slug(page, Page::slug, Page::title);
 
         Ok(())
+    }
+}
+
+impl Page {
+    /// The only place that sets `live_version_id`: refuses a version of another page.
+    pub async fn set_live_version(&mut self, version: Option<&PageVersion>) -> laravel::Result<()> {
+        if version.is_some_and(|version| version.page_id != self.id) {
+            return Err(laravel::Error::msg("the live version must belong to the page"));
+        }
+
+        update!(self {
+            live_version_id: version.map(|version| version.id)
+        })
+        .await
     }
 }
 
@@ -50,15 +62,13 @@ pub struct PageFactory;
 impl PageFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Page> {
         let slug = fake.unique().slug();
+        let title = slug.headline();
 
         create!(Page {
             site: Site::factory(),
-            title: slug.headline(),
+            title: title.clone(),
             path: format!("/{slug}"),
-            draft_html: format!(
-                "<!doctype html><html><head><title>{}</title></head><body></body></html>",
-                slug.headline()
-            ),
+            draft_html: format!("<!doctype html><html><head><title>{title}</title></head><body></body></html>"),
         })
     }
 }

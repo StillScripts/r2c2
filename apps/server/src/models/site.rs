@@ -1,10 +1,9 @@
 use laravel::model::{
-    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, model,
+    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, model, update,
 };
-use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Theme, User};
+use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Theme, User, fill_slug};
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -43,13 +42,28 @@ pub struct Site {
 
 impl Hooks for Site {
     async fn creating(site: &mut Draft<Self>) -> laravel::Result<()> {
-        if site.get(Site::slug).is_none()
-            && let Some(slug) = site.get(Site::name).map(|name| name.slug())
-        {
-            site.set(Site::slug, slug);
-        }
+        fill_slug(site, Site::slug, Site::name);
 
         Ok(())
+    }
+}
+
+impl Site {
+    /// The only place that sets `primary_domain_id`: refuses a domain that is unverified or on another site.
+    pub async fn set_primary_domain(&mut self, domain: Option<&Domain>) -> laravel::Result<()> {
+        if let Some(domain) = domain {
+            if domain.site_id != self.id {
+                return Err(laravel::Error::msg("the primary domain must belong to the site"));
+            }
+            if domain.verified_at.is_none() {
+                return Err(laravel::Error::msg("the primary domain must be verified"));
+            }
+        }
+
+        update!(self {
+            primary_domain_id: domain.map(|domain| domain.id)
+        })
+        .await
     }
 }
 
