@@ -1,3 +1,4 @@
+mod access_token;
 mod audit_log;
 mod domain;
 mod enquiry;
@@ -11,6 +12,7 @@ mod stylesheet;
 mod theme;
 mod user;
 
+pub use access_token::{AccessToken, AccessTokenFactory, AccessTokenPolicy};
 pub use audit_log::{AuditLog, AuditLogFactory};
 pub use domain::{Domain, DomainFactory};
 pub use enquiry::{Enquiry, EnquiryFactory};
