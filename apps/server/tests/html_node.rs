@@ -1,0 +1,58 @@
+//! Runs the real `packages/html` entry under Node (ADR-027), so it needs `vp install` first.
+
+mod common;
+
+use app::html::{NodePipeline, NodeProcess, ReleaseOptions, build_release, check_theme};
+use common::html::css_url;
+use common::parity::FIXTURES;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn compiles_the_r2c2_pages_to_the_same_css_as_packages_html(_app: Application) -> laravel::Result<()> {
+    let node = NodeProcess::configured();
+
+    let pages: Vec<_> = FIXTURES.releases.iter().filter(|case| case.theme == "r2c2").collect();
+    assert!(!pages.is_empty());
+    for case in pages {
+        let options = ReleaseOptions {
+            theme_css: &FIXTURES.themes[&case.theme],
+            canonical_url: case.canonical_url.as_deref(),
+            sitekey: case.sitekey.as_deref(),
+            elements_url: &case.elements_url,
+            css_url: &css_url,
+        };
+
+        let release = build_release(&case.draft, &options, &node).await?.expect("no problems");
+
+        assert_eq!(Some(&release.css_hash), case.css_hash.as_ref());
+        assert_eq!(Some(&release.hash), case.hash.as_ref());
+        assert_eq!(Some(&release.html), case.html.as_ref());
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn checks_themes_through_tailwind(_app: Application) -> laravel::Result<()> {
+    let node = NodeProcess::configured();
+
+    assert_eq!(
+        check_theme(include_str!("../../../sites/r2c2/theme.css"), &node).await?,
+        []
+    );
+
+    let problems = check_theme(".a { @apply nope; }", &node).await?;
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].message.starts_with("The theme doesn't compile: "));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_request_is_an_error(_app: Application) -> laravel::Result<()> {
+    let node = NodeProcess::new(["node", "-e", "process.exit(3)"]);
+
+    assert!(node.theme_problem("").await.is_err());
+
+    Ok(())
+}

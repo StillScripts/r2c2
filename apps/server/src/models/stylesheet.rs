@@ -1,6 +1,7 @@
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
+use crate::html::hash_content;
 use crate::models::{Site, Theme};
 
 /// The CSS Tailwind compiled for one page from a theme, named by its hash.
@@ -18,6 +19,22 @@ pub struct Stylesheet {
     pub site: BelongsTo<Site>,
     #[belongs_to]
     pub theme: BelongsTo<Theme>,
+}
+
+impl Stylesheet {
+    /// The site's stored copy of `css`, compiled from `theme`, made the first time a page
+    /// publishes with it (spec 8.2). The same CSS from another theme reuses the first row.
+    pub async fn snapshot(theme: &Theme, css: &str) -> laravel::Result<Stylesheet> {
+        Stylesheet::first_or_create(
+            Stylesheet::site_id.eq(theme.site_id) & Stylesheet::hash.eq(hash_content(css)),
+            create!(Stylesheet {
+                theme_id: theme.id,
+                css,
+                ..
+            }),
+        )
+        .await
+    }
 }
 
 #[factory(Stylesheet)]

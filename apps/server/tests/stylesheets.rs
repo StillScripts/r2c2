@@ -54,3 +54,21 @@ async fn deleting_a_site_removes_its_stylesheets(_app: Application) -> laravel::
 
     Ok(())
 }
+
+#[laravel::test]
+async fn compiling_the_same_css_reuses_its_stylesheet(_app: Application) -> laravel::Result<()> {
+    let theme = Theme::factory().create().await?;
+    let later = Theme::snapshot(theme.site_id, "@theme { --color-ink: #222; }").await?;
+
+    let stylesheet = Stylesheet::snapshot(&theme, ".p-4{padding:1rem}").await?;
+    let again = Stylesheet::snapshot(&later, ".p-4{padding:1rem}").await?;
+    let other = Stylesheet::snapshot(&theme, ".p-2{padding:.5rem}").await?;
+
+    assert_eq!(again.id, stylesheet.id);
+    assert_eq!(again.theme_id, theme.id);
+    assert_eq!(stylesheet.site_id, theme.site_id);
+    assert_eq!(stylesheet.hash, app::html::hash_content(".p-4{padding:1rem}"));
+    assert_ne!(other.id, stylesheet.id);
+
+    Ok(())
+}

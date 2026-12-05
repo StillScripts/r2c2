@@ -9,6 +9,8 @@ pub struct Replay {
     /// When set, the classes the CSS compile must be sent, in order.
     pub classes: Option<Vec<String>>,
     pub css: String,
+    /// What Tailwind says about the theme.
+    pub theme_problem: Option<String>,
 }
 
 impl NodePipeline for Replay {
@@ -29,6 +31,10 @@ impl NodePipeline for Replay {
 
     async fn validate_structure(&self, _html: &str) -> laravel::Result<Vec<StructureIssue>> {
         Ok(self.structure.clone())
+    }
+
+    async fn theme_problem(&self, _theme_css: &str) -> laravel::Result<Option<String>> {
+        Ok(self.theme_problem.clone())
     }
 }
 

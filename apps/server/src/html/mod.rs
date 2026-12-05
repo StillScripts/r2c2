@@ -8,16 +8,18 @@ mod outline;
 mod problem;
 mod release;
 mod sanitise;
+mod theme;
 
-pub use allowlist::MAX_PAGE_BYTES;
+pub use allowlist::{MAX_PAGE_BYTES, MAX_THEME_BYTES};
 pub use changes::Change;
 pub use check::{CheckedDraft, CheckedPage, check_draft, check_page, components};
 pub use ids::{assign_element_ids, assign_element_ids_with};
-pub use node::{NodePipeline, StructureIssue};
+pub use node::{NodePipeline, NodeProcess, StructureIssue};
 pub use outline::{FormDefinition, FormField, PageOutline};
 pub use problem::{Problem, ProblemKind, Severity};
 pub use release::{Release, ReleaseOptions, build_release, hash_content};
 pub use sanitise::survives_sanitiser;
+pub use theme::{ThemeProblem, check_theme};
 
 use std::cell::Cell;
 

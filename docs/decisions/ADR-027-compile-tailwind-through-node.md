@@ -49,6 +49,7 @@ Keep Tailwind in `packages/html`, and add a small command-line entry there that 
 - The CSS hashes stay identical to today's, so parity checks compare like with like.
 - Each call starts a Node process (under a second). That's fine for publish and saves. If the editor's live checks feel slow, move to one long-running Node worker that takes requests over stdin.
 - Production needs Node on the VM, which the frontend build already requires.
+- Node is there only for Tailwind's compiler and html-validate's structure rules; everything else is Rust. Tailwind stays first-party because AI agents write it well and each page carries its own styling (decided 2026-12-05). If a way to compile Tailwind in Rust appears, port the structure rules and drop Node from the server: the `NodePipeline` trait is the only seam to replace.
 - `packages/html` keeps its Tailwind code after Convex goes. Its other parts (sanitiser, IDs, forms) move to Rust and can be deleted then.
 
 ## Related

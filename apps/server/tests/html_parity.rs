@@ -3,114 +3,12 @@
 
 mod common;
 
-use std::collections::HashMap;
-use std::sync::LazyLock;
-
 use app::html::{
-    FormDefinition, FormField, Problem, ReleaseOptions, Severity, StructureIssue, assign_element_ids_with,
-    build_release, check_page, survives_sanitiser,
+    FormDefinition, Problem, ReleaseOptions, Severity, assign_element_ids_with, build_release, check_page,
+    survives_sanitiser,
 };
 use common::html::{Replay, counter, css_url};
-use serde::Deserialize;
-
-#[derive(Deserialize)]
-struct Fixtures {
-    themes: HashMap<String, String>,
-    sanitise: Vec<SanitiseCase>,
-    ids: Vec<IdsCase>,
-    checks: Vec<CheckCase>,
-    releases: Vec<ReleaseCase>,
-}
-
-#[derive(Deserialize)]
-struct SanitiseCase {
-    html: String,
-    refused: bool,
-}
-
-#[derive(Deserialize)]
-struct IdsCase {
-    html: String,
-    ids: Option<Vec<String>>,
-    expected: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CheckCase {
-    html: String,
-    theme: String,
-    invalid_classes: Vec<String>,
-    structure: Vec<StructureIssue>,
-    errors: Vec<Issue>,
-    warnings: Vec<Issue>,
-    forms: Vec<Form>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ReleaseCase {
-    draft: String,
-    theme: String,
-    canonical_url: Option<String>,
-    sitekey: Option<String>,
-    elements_url: String,
-    invalid_classes: Vec<String>,
-    structure: Vec<StructureIssue>,
-    classes: Vec<String>,
-    css: String,
-    html: Option<String>,
-    hash: Option<String>,
-    css_hash: Option<String>,
-    uses_elements: Option<bool>,
-    #[serde(default)]
-    errors: Vec<Issue>,
-    warnings: Vec<Issue>,
-}
-
-#[derive(Deserialize)]
-struct Issue {
-    line: u64,
-    rule: String,
-    message: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Form {
-    name: String,
-    fields: Vec<Field>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Field {
-    name: String,
-    r#type: String,
-    required: bool,
-    max_length: Option<u32>,
-}
-
-impl Form {
-    fn definition(&self) -> FormDefinition {
-        FormDefinition {
-            name: self.name.clone(),
-            fields: self
-                .fields
-                .iter()
-                .map(|field| FormField {
-                    name: field.name.clone(),
-                    kind: field.r#type.clone(),
-                    required: field.required,
-                    max_length: field.max_length,
-                })
-                .collect(),
-        }
-    }
-}
-
-static FIXTURES: LazyLock<Fixtures> =
-    LazyLock::new(|| serde_json::from_str(include_str!("fixtures/html-parity.json")).expect("valid fixtures"));
+use common::parity::{FIXTURES, Issue};
 
 type Comparable = Vec<(u64, String, String)>;
 
@@ -163,7 +61,7 @@ async fn reports_the_same_issues_and_forms() {
         let theme = &FIXTURES.themes[&case.theme];
         let problems = match check_page(&case.html, theme, &node).await.expect("check") {
             Ok(checked) => {
-                let expected: Vec<FormDefinition> = case.forms.iter().map(Form::definition).collect();
+                let expected: Vec<FormDefinition> = case.forms.iter().map(|form| form.definition()).collect();
                 assert_eq!(checked.outline.forms, expected, "{}", case.html);
                 checked.warnings
             }
@@ -193,6 +91,7 @@ async fn builds_the_same_release() {
             structure: case.structure.clone(),
             classes: Some(case.classes.clone()),
             css: case.css.clone(),
+            ..Replay::default()
         };
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
