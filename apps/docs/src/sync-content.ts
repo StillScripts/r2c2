@@ -15,7 +15,12 @@ function routeFor(repoPath: string) {
     return `/${sub}/${file.replace(/\.md$/, "").toLowerCase()}/`
   }
   if (dir === "tasks" && file) {
-    const page = sub === "done" ? "/roadmap/completed/" : "/roadmap/"
+    const page =
+      sub === "done"
+        ? "/roadmap/completed/"
+        : sub === "wont-do"
+          ? "/roadmap/wont-do/"
+          : "/roadmap/"
     return `${page}#${file.replace(/\.md$/, "")}`
   }
   return `${githubUrl}/blob/master/${repoPath}`

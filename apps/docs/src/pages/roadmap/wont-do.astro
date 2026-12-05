@@ -1,0 +1,37 @@
+---
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import TaskCard from "../../components/TaskCard.astro"
+import { tasksIn } from "../../tasks"
+
+const dropped = await tasksIn("wont-do")
+---
+
+<StarlightPage
+  frontmatter={{
+    title: "Won't do",
+    description: "Tasks that were decided against, with the reason, read from tasks/wont-do/.",
+  }}
+>
+  <p>
+    {dropped.length} tasks were decided against. Each one says why, and what replaced it.
+    See what's planned on the <a href="/roadmap/">Roadmap</a>.
+  </p>
+  <div class="cards not-content">
+    {dropped.map((task) => <TaskCard task={task} />)}
+  </div>
+</StarlightPage>
+
+<style>
+  .cards {
+    display: grid;
+    align-items: start;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+
+  @media (min-width: 50rem) {
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

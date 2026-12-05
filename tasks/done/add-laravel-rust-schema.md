@@ -8,4 +8,4 @@ Migrations, models, relationships and factories for every table in the spec's se
 
 Done when the spec's section 10 holds, and tests show each unique index refuses a duplicate and each cascade or null-on-delete behaves.
 
-Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: scaffold-laravel-rust-server. Read: [spec §3–6, §10](../../docs/laravel-rust-spec.md#6-models-and-migrations).
+Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: scaffold-laravel-rust-server. Read: [spec §3–6, §10](../../docs/laravel-rust-spec.md#6-models-and-migrations).

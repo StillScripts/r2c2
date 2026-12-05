@@ -7,4 +7,4 @@ The app has no users or data to import, so production starts from a seeder. Crea
 
 Done when a fresh production database plus the seeder and one publish gives a site the local Worker serves.
 
-Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: deploy-laravel-to-production, port-auth-and-access-to-laravel, build-loft-html-escape-hatch, build-loft-site-menu.
+Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: deploy-laravel-to-production, port-auth-and-access-to-laravel, port-publishing-to-laravel.

@@ -3,6 +3,8 @@ title: Clean up the Convex schema
 created: 2026-10-25
 ---
 
+**Won't do (2026-12-05):** Convex is being replaced ([replace-convex-with-laravel-rust](../someday/replace-convex-with-laravel-rust.md)). The Laravel schema already has one source for the page title, separate dev storage and a seed that passes the house rules.
+
 Collect schema and backend tidy-ups here and do them together once there's enough to justify a pass.
 
 - **One source for the page title:** `pages.title` duplicates the `<title>` in `draftHtml`, where T11 put page metadata. Either fill `title` from the draft's `<title>` on every save and treat it as a list label only, or drop the field.

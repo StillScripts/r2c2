@@ -11,3 +11,5 @@ Design the full sign-up and sign-in experience on top of the MVP's email and pas
 - One polished sign-up/sign-in form that covers all of the above
 
 Related: [ADR-009](../../docs/decisions/ADR-009-email-password-sign-in-for-mvp.md), `add-staff-sign-in`, `send-enquiry-email-notifications`
+
+Build it on `apps/server`'s auth, not Better Auth, which goes with Convex ([replace-convex-with-laravel-rust](replace-convex-with-laravel-rust.md)).

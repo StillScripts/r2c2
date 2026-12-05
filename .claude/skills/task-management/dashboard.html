@@ -1415,7 +1415,7 @@
       // ============================================================
 
       // Tasks are one markdown file per task under a `tasks/` folder; the task's
-      // STATUS is its parent subfolder (active / waiting-on / someday / done).
+      // STATUS is its parent subfolder (active / waiting-on / someday / done / wont-do).
       // This tab opens that folder and renders each subfolder as a column; moving
       // a card between columns moves the file between subfolders.
 
@@ -1425,6 +1425,7 @@
         { id: "waiting-on", name: "Waiting On" },
         { id: "someday", name: "Someday" },
         { id: DONE_COL, name: "Done" },
+        { id: "wont-do", name: "Won't Do" },
       ]
 
       let taskDirHandle = null // the `tasks/` directory

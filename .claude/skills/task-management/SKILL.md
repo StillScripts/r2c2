@@ -18,11 +18,12 @@ tasks/
 ├── active/        work in progress (at most one task at a time)
 ├── waiting-on/    blocked on someone/something else
 ├── someday/       backlog, not started
-└── done/          shipped (archive)
+├── done/          shipped (archive)
+└── wont-do/       decided against, with the reason (archive)
 ```
 
 - Always use the `tasks/` folder at the repo root.
-- If it doesn't exist, create the four subfolders (each with a `.gitkeep` so the
+- If it doesn't exist, create the five subfolders (each with a `.gitkeep` so the
   structure survives an empty queue) and a `tasks/README.md` describing the model.
 - See `tasks/README.md` for the on-disk contract.
 
@@ -66,7 +67,14 @@ file that isn't tracked yet):
 git mv tasks/someday/foo.md tasks/active/foo.md      # promote to active
 git mv tasks/active/foo.md tasks/waiting-on/foo.md   # park
 git mv tasks/active/foo.md tasks/done/foo.md         # finish, then add `completed: YYYY-MM-DD`
+git mv tasks/someday/foo.md tasks/wont-do/foo.md     # drop, then add the reason line
 ```
+
+**Won't do.** A task that was decided against moves to `wont-do/`, and its body starts
+with `**Won't do (YYYY-MM-DD):** <reason>`, naming the ADR or task that replaced it when
+there is one. Leave the rest of the body as it was, and never add `completed:`. A task
+that's only paused stays in `someday/` with a line saying what it waits for. Moving a
+task back out of `wont-do/` drops the reason line. See ADR-034.
 
 **One Active task at a time.** Before promoting a task into `active/`, check that
 `active/` holds no other task file (ignoring `.gitkeep`). If it does, ask the user
@@ -83,7 +91,7 @@ A visual dashboard is available. **On first interaction with tasks:**
 
 The task board:
 
-- Reads the `tasks/` folder (one card per file; columns are the four subfolders).
+- Reads the `tasks/` folder (one card per file; columns are the five subfolders).
 - Dragging a card to another column moves the file between subfolders.
 - Adding a task creates a file; clicking a card edits its body.
 
@@ -103,6 +111,10 @@ The task board:
 
 - Move the file to `tasks/done/` and add `completed: YYYY-MM-DD` to its frontmatter.
 
+**"drop X" / "we won't do X":**
+
+- Move the file to `tasks/wont-do/` and start its body with the reason line above.
+
 **"what am I waiting on":**
 
 - List `tasks/waiting-on/`; note how long each has been waiting (from `created:`).
@@ -113,7 +125,7 @@ The task board:
 - `title` is the human-readable line; the **filename slug** is the canonical id, shared
   by the task, its plan, and its branch.
 - Use "for [person]" in the body for commitments; "due [date]" for deadlines.
-- Keep `done/` as the archive. It is the historical log, so there's no need to prune it.
+- Keep `done/` and `wont-do/` as the archive. They are the historical log, so there's no need to prune them.
 
 ## Extracting Tasks
 

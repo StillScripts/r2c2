@@ -8,7 +8,8 @@ tasks/
 ├── active/        work in progress (at most one task at a time)
 ├── waiting-on/    blocked on someone/something else
 ├── someday/       backlog, not started
-└── done/          shipped (archive)
+├── done/          shipped (archive)
+└── wont-do/       decided against, with the reason (archive)
 ```
 
 ## Task file
@@ -37,13 +38,16 @@ source of truth for a transition.
 git mv tasks/someday/foo.md tasks/active/foo.md     # promote
 git mv tasks/active/foo.md tasks/waiting-on/foo.md  # park
 git mv tasks/active/foo.md tasks/done/foo.md        # finish (then add `completed:`)
+git mv tasks/someday/foo.md tasks/wont-do/foo.md    # drop (then add the reason line)
 ```
+
+A task in `wont-do/` starts its body with `**Won't do (YYYY-MM-DD):** <reason>`, naming the ADR or task that replaced it when there is one ([ADR-034](../docs/decisions/ADR-034-add-a-wont-do-task-status.md)). It never gets `completed:`. A task that's paused but still wanted stays in `someday/`, with a line saying what it waits for.
 
 Each folder keeps a `.gitkeep` so the structure survives an empty queue.
 
 ## Dashboard
 
 `dashboard.html` is a browser view of this folder: open it and pick the `tasks/`
-directory. It renders the four folders as columns, and dragging a card between columns
+directory. It renders the five folders as columns, and dragging a card between columns
 moves the file. The `task-management` skill (`.claude/skills/task-management/`) owns the
 format and the dashboard.
