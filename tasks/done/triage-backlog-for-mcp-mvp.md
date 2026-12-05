@@ -1,6 +1,7 @@
 ---
 title: Triage the backlog and re-plan around the MCP-first MVP
 created: 2026-12-05
+completed: 2026-12-05
 plan: docs/plans/replace-convex-with-laravel-rust.md
 ---
 
