@@ -1,8 +1,10 @@
-use laravel::model::{BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{
+    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, model,
+};
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Domain, Membership, Page, Theme, User};
+use crate::models::{Domain, Membership, Page, Release, Theme, User};
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -29,6 +31,8 @@ pub struct Site {
     pub themes: HasMany<Theme>,
     #[has_many]
     pub pages: HasMany<Page>,
+    #[has_many_through(Site::pages, Page::releases)]
+    pub releases: HasManyThrough<Release>,
 }
 
 impl Hooks for Site {

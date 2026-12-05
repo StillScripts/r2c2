@@ -2,7 +2,7 @@ use laravel::model::{BelongsTo, Draft, Faker, HasMany, Hooks, IntoCreate, create
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{PageVersion, Site};
+use crate::models::{PageVersion, Release, Site};
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.
 #[model(hooks)]
@@ -24,6 +24,8 @@ pub struct Page {
     pub live_version: BelongsTo<Option<PageVersion>>,
     #[has_many]
     pub versions: HasMany<PageVersion>,
+    #[has_many]
+    pub releases: HasMany<Release>,
 }
 
 impl Hooks for Page {
