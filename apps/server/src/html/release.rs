@@ -7,13 +7,12 @@ use lol_html::{RewriteStrSettings, doc_comments, doctype, element, end_tag};
 use sha2::{Digest, Sha256};
 
 use super::allowlist::HONEYPOT_FIELD;
-use super::check::{CheckedPage, check_page};
+use super::check::{CheckedDraft, check_draft};
 use super::document::Document;
-use super::ids::assign_element_ids;
 use super::node::NodePipeline;
 use super::outline::{PageOutline, SITE_FORM};
 use super::problem::{Problem, ProblemKind};
-use super::rewrite;
+use super::{rewrite, rewrite_failed};
 
 const HASH_LENGTH: usize = 16;
 
@@ -58,12 +57,15 @@ pub async fn build_release(
     options: &ReleaseOptions<'_>,
     node: &impl NodePipeline,
 ) -> laravel::Result<Result<Release, Vec<Problem>>> {
-    let draft_with_ids = assign_element_ids(draft)?;
-    let checked = check_page(&draft_with_ids, options.theme_css, node).await?;
-    let mut sitekey = sitekey_problems(&draft_with_ids, options.sitekey);
-    let CheckedPage { outline, warnings } = match checked {
+    let checked = check_draft(draft, options.theme_css, node).await?;
+    let mut sitekey = sitekey_problems(draft, options.sitekey);
+    let CheckedDraft {
+        draft_with_ids,
+        outline,
+        warnings,
+    } = match checked {
         Ok(checked) if sitekey.is_empty() => checked,
-        Ok(CheckedPage { mut warnings, .. }) | Err(mut warnings) => {
+        Ok(CheckedDraft { mut warnings, .. }) | Err(mut warnings) => {
             sitekey.append(&mut warnings);
             Problem::sort(&mut sitekey);
             return Ok(Err(sitekey));
@@ -162,7 +164,8 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
                 comment.remove();
                 Ok(())
             })),
-    )?;
+    )
+    .map_err(rewrite_failed)?;
 
     Ok(Body {
         html,
@@ -219,6 +222,7 @@ fn add_to_head(html: &str, tags: &str) -> laravel::Result<String> {
                 Ok(())
             })),
     )
+    .map_err(rewrite_failed)
 }
 
 /// Escapes an attribute value the way `dom-serializer` does.

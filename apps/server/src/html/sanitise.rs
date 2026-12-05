@@ -38,8 +38,13 @@ const SHELL: [&str; 3] = ["html", "head", "body"];
 /// attribute of `html`. Like `packages/html`'s `sanitise`, the app refuses a page the sanitiser
 /// would change rather than publishing a silently different one.
 pub fn survives_sanitiser(html: &str) -> bool {
+    survives(html, &Html::parse_document(html))
+}
+
+/// `survives_sanitiser`, given the page already parsed.
+pub(super) fn survives(html: &str, document: &Html) -> bool {
     let clean = SANITISER.clean(html).to_string();
-    structure(&Html::parse_document(html)) == structure(&Html::parse_fragment(&clean))
+    structure(document) == structure(&Html::parse_fragment(&clean))
 }
 
 type Structure = Vec<(String, Vec<(String, String)>)>;

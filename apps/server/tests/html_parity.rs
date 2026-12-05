@@ -1,13 +1,16 @@
 //! Replays `packages/html` on the pages in `fixtures/html-parity.json`, written by
 //! `packages/html/src/parity.test.ts`, and checks the Rust pipeline does the same.
 
+mod common;
+
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use app::html::{
-    FormDefinition, FormField, NodePipeline, Problem, ReleaseOptions, Severity, StructureIssue,
-    assign_element_ids_with, build_release, check_page, survives_sanitiser,
+    FormDefinition, FormField, Problem, ReleaseOptions, Severity, StructureIssue, assign_element_ids_with,
+    build_release, check_page, survives_sanitiser,
 };
+use common::html::{Replay, counter, css_url};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -109,33 +112,6 @@ impl Form {
 static FIXTURES: LazyLock<Fixtures> =
     LazyLock::new(|| serde_json::from_str(include_str!("fixtures/html-parity.json")).expect("valid fixtures"));
 
-/// Gives the Rust pipeline the answers Node gave the TypeScript one.
-struct Replay<'a> {
-    invalid_classes: &'a [String],
-    structure: &'a [StructureIssue],
-    classes: &'a [String],
-    css: &'a str,
-}
-
-impl NodePipeline for Replay<'_> {
-    async fn invalid_classes(&self, _theme_css: &str, classes: &[String]) -> laravel::Result<Vec<String>> {
-        Ok(classes
-            .iter()
-            .filter(|class| self.invalid_classes.contains(class))
-            .cloned()
-            .collect())
-    }
-
-    async fn compile_css(&self, _theme_css: &str, classes: &[String]) -> laravel::Result<String> {
-        assert_eq!(classes, self.classes, "the classes sent to Tailwind");
-        Ok(self.css.to_owned())
-    }
-
-    async fn validate_structure(&self, _html: &str) -> laravel::Result<Vec<StructureIssue>> {
-        Ok(self.structure.to_vec())
-    }
-}
-
 type Comparable = Vec<(u64, String, String)>;
 
 /// Issues as (line, rule, message), in a fixed order: Rust reports lines but not columns.
@@ -180,10 +156,9 @@ fn assigns_the_same_ids() {
 async fn reports_the_same_issues_and_forms() {
     for case in &FIXTURES.checks {
         let node = Replay {
-            invalid_classes: &case.invalid_classes,
-            structure: &case.structure,
-            classes: &[],
-            css: "",
+            invalid_classes: case.invalid_classes.clone(),
+            structure: case.structure.clone(),
+            ..Replay::default()
         };
         let theme = &FIXTURES.themes[&case.theme];
         let problems = match check_page(&case.html, theme, &node).await.expect("check") {
@@ -214,12 +189,11 @@ async fn reports_the_same_issues_and_forms() {
 async fn builds_the_same_release() {
     for case in &FIXTURES.releases {
         let node = Replay {
-            invalid_classes: &case.invalid_classes,
-            structure: &case.structure,
-            classes: &case.classes,
-            css: &case.css,
+            invalid_classes: case.invalid_classes.clone(),
+            structure: case.structure.clone(),
+            classes: Some(case.classes.clone()),
+            css: case.css.clone(),
         };
-        let css_url = |hash: &str| format!("/assets/{hash}.css");
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
             canonical_url: case.canonical_url.as_deref(),
@@ -250,17 +224,5 @@ async fn builds_the_same_release() {
                 );
             }
         }
-    }
-}
-
-fn counter(ids: Option<Vec<String>>) -> impl FnMut() -> String {
-    let mut n = 0;
-    move || {
-        let id = match &ids {
-            Some(ids) => ids[n].clone(),
-            None => format!("id{n}"),
-        };
-        n += 1;
-        id
     }
 }

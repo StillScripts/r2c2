@@ -5,8 +5,11 @@ use super::document::Document;
 use super::node::NodePipeline;
 use super::outline::PageOutline;
 use super::problem::{Problem, ProblemKind, Severity};
-use super::sanitise::survives_sanitiser;
-use super::{has_tag, unique};
+use lol_html::errors::RewritingError;
+
+use super::ids::assign_element_ids;
+use super::sanitise::survives;
+use super::{has_tag, rewrite_failed, unique};
 
 /// More utility classes than this on one element, with no component class, gets a warning.
 const UTILITY_WARNING_THRESHOLD: usize = 8;
@@ -20,11 +23,35 @@ pub struct CheckedPage {
     pub warnings: Vec<Problem>,
 }
 
+/// A draft that passed the house rules, with its element ids assigned (ADR-005), ready to save.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedDraft {
+    pub draft_with_ids: String,
+    pub outline: PageOutline,
+    pub warnings: Vec<Problem>,
+}
+
+/// Saving a draft (spec 8.1): the house rules, then element ids for a page that passed.
+pub async fn check_draft(
+    html: &str,
+    theme_css: &str,
+    node: &impl NodePipeline,
+) -> laravel::Result<Result<CheckedDraft, Vec<Problem>>> {
+    Ok(match check_page(html, theme_css, node).await? {
+        Ok(CheckedPage { outline, warnings }) => Ok(CheckedDraft {
+            draft_with_ids: assign_element_ids(html)?,
+            outline,
+            warnings,
+        }),
+        Err(problems) => Err(problems),
+    })
+}
+
 /// Runs the house rules in `packages/html/src/check.ts` on a draft against its site's theme.
 /// A page with any error comes back as every problem, warnings included, in line order.
 ///
-/// Unlike `check.ts`, the description is optional (spec 7.1), and a page that passed gets the
-/// sanitiser check here too, so one call answers "can this be saved".
+/// Unlike `check.ts`, the description is optional (spec 7.1), the honeypot's field name is refused
+/// here rather than at publish, and a page the house rules pass gets the sanitiser check too.
 pub async fn check_page(
     html: &str,
     theme_css: &str,
@@ -63,9 +90,6 @@ pub async fn check_page(
         },
     }));
 
-    if !has_errors(&problems) && !survives_sanitiser(html) {
-        problems.push(page_problem(ProblemKind::Sanitiser));
-    }
     Problem::sort(&mut problems);
 
     Ok(if has_errors(&problems) {
@@ -155,11 +179,17 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
     }
 
     // Publish adds the canonical URL, CSS and script to the head, so it must be written.
-    if !has_tag(html, "head")? {
-        problems.push(page_problem(ProblemKind::PageHead));
+    match has_tag(html, "head") {
+        Ok(true) => {}
+        Ok(false) => problems.push(page_problem(ProblemKind::PageHead)),
+        Err(RewritingError::ParsingAmbiguity(_)) => problems.push(page_problem(ProblemKind::AmbiguousMarkup)),
+        Err(error) => return Err(rewrite_failed(error)),
     }
 
     let outline = PageOutline::read(&document, &mut problems);
+    if !has_errors(&problems) && !survives(html, &document.html) {
+        problems.push(page_problem(ProblemKind::Sanitiser));
+    }
     Ok(HouseRules {
         outline,
         problems,

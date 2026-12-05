@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use lol_html::{RewriteStrSettings, element, end_tag};
 
-use super::{has_tag, rewrite};
+use super::{has_tag, rewrite, rewrite_failed};
 
 pub const ID_ATTRIBUTE: &str = "data-r2c2-id";
 
@@ -29,7 +29,7 @@ pub fn assign_element_ids(html: &str) -> laravel::Result<String> {
 }
 
 pub fn assign_element_ids_with(html: &str, mut new_id: impl FnMut() -> String) -> laravel::Result<String> {
-    let in_body = Rc::new(Cell::new(!has_tag(html, "body")?));
+    let in_body = Rc::new(Cell::new(!has_tag(html, "body").map_err(rewrite_failed)?));
     let mut seen = HashSet::new();
 
     let body = {
@@ -65,4 +65,5 @@ pub fn assign_element_ids_with(html: &str, mut new_id: impl FnMut() -> String) -
             .append_element_content_handler(body)
             .append_element_content_handler(ids),
     )
+    .map_err(rewrite_failed)
 }

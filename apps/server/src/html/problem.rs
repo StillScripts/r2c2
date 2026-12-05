@@ -68,6 +68,9 @@ pub enum ProblemKind {
         rule: String,
         message: String,
     },
+    /// Markup a streaming parser can't read one way only, such as a `<title>` in a `<select>`,
+    /// so `lol_html` can't rewrite it safely.
+    AmbiguousMarkup,
     /// Defence in depth: the allowlist sanitiser would have changed a page the house rules passed.
     Sanitiser,
     Sitekey,
@@ -105,6 +108,7 @@ impl ProblemKind {
             Self::LinkText => "link-text",
             Self::ClassUrl { .. } => "no-url",
             Self::Structure { rule, .. } => rule,
+            Self::AmbiguousMarkup => "ambiguous-markup",
             Self::Sanitiser => "sanitiser",
             Self::Sitekey => "sitekey",
             Self::Honeypot => "honeypot",
@@ -153,6 +157,9 @@ impl fmt::Display for ProblemKind {
             Self::LinkText => f.write_str("Link text should say where the link goes."),
             Self::ClassUrl { class } => write!(f, "{class} isn't allowed. Images come from the site's media."),
             Self::Structure { message, .. } => f.write_str(message),
+            Self::AmbiguousMarkup => f.write_str(
+                "Part of the page can be read two ways, like a <title> inside a <select>. Fix the nesting so the page can be published.",
+            ),
             Self::Sanitiser => f.write_str("The sanitiser changed a page that passed the house rules."),
             Self::Sitekey => f.write_str("Forms can't be published yet: the site has no Turnstile site key."),
             Self::Honeypot => write!(f, r#""{HONEYPOT_FIELD}" is reserved; give this field another name."#),
