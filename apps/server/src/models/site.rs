@@ -1,6 +1,8 @@
-use laravel::model::{Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Str;
 use laravel::time::Timestamp;
+
+use crate::models::{Membership, User};
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -16,6 +18,9 @@ pub struct Site {
     pub synced_revision: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[belongs_to_many]
+    pub users: BelongsToMany<User, Membership>,
 }
 
 impl Hooks for Site {
