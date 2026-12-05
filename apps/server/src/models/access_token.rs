@@ -1,5 +1,6 @@
 use laravel::auth::{Access, policy};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model, update};
+use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
@@ -45,10 +46,16 @@ impl AccessToken {
             return Ok(None);
         };
 
-        update!(access_token {
-            last_used_at: laravel::now()
-        })
-        .await?;
+        // A display hint, not an audit log: write it at most once a minute, not on every request.
+        if access_token
+            .last_used_at
+            .is_none_or(|used| used.plus(1.minutes()).is_past())
+        {
+            update!(access_token {
+                last_used_at: laravel::now()
+            })
+            .await?;
+        }
         User::find(access_token.user_id).await
     }
 }

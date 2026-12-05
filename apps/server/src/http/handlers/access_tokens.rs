@@ -1,7 +1,6 @@
 use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
-use serde::Serialize;
 
 use crate::http::handlers::home;
 use crate::models::{AccessToken, AccessTokenPolicy, User};
@@ -13,17 +12,11 @@ pub struct NewAccessToken {
     name: String,
 }
 
-/// A token just made, which Home shows once.
-#[derive(Serialize)]
-struct Issued {
-    name: String,
-    token: String,
-}
-
 pub async fn store(user: Authenticated<User>, Valid(form): Valid<NewAccessToken>) -> laravel::Result<Redirect> {
-    let (access_token, token) = AccessToken::issue(&user, &form.name).await?;
+    let (_, token) = AccessToken::issue(&user, &form.name).await?;
 
-    inertia::flash("issued", Issued { name: access_token.name, token })?;
+    // Shown once: only the token's hash is kept.
+    inertia::flash("issued_token", token)?;
 
     Ok(redirect!(home::show))
 }

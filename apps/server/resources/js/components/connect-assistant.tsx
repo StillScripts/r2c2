@@ -12,16 +12,6 @@ export type AccessToken = {
   created_at: string
 }
 
-type Issued = { name: string; token: string }
-
-function isIssued(value: unknown): value is Issued {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as Issued).token === "string"
-  )
-}
-
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
 
 function CopyButton({ text }: { text: string }) {
@@ -51,10 +41,11 @@ export function ConnectAssistant({
   mcpUrl: string
   accessTokens: AccessToken[]
 }) {
-  const { issued } = usePage().flash
-  const command = isIssued(issued)
-    ? `claude mcp add --transport http loft ${mcpUrl} --header "Authorization: Bearer ${issued.token}"`
-    : null
+  const { issued_token } = usePage().flash
+  const command =
+    typeof issued_token === "string"
+      ? `claude mcp add --transport http loft ${mcpUrl} --header "Authorization: Bearer ${issued_token}"`
+      : null
 
   return (
     <section

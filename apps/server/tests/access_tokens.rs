@@ -43,10 +43,12 @@ async fn a_user_can_make_a_token_and_sees_it_once(app: Application) -> laravel::
         .with_cookies_from(&response)
         .await
         .assert_inertia();
-    page.flash("issued.name", "Claude Code");
-    let token = page.page().flash["issued"]["token"].as_str().expect("a token");
+    let token = page.page().flash["issued_token"].as_str().expect("a token");
     assert!(token.starts_with("loft_"));
-    assert_eq!(AccessToken::authenticate(token).await?.map(|user| user.id), Some(user.id));
+    assert_eq!(
+        AccessToken::authenticate(token).await?.map(|user| user.id),
+        Some(user.id)
+    );
 
     Ok(())
 }

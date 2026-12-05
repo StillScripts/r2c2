@@ -17,7 +17,7 @@ Accepted
 - **Transport:** the official Rust SDK, [`rmcp`](https://crates.io/crates/rmcp), serves streamable HTTP at `/api/mcp`. A Laravel handler passes the request to rmcp's tower service, so routing, middleware and errors stay Laravel's.
 - **Stateless:** no MCP sessions (`NeverSessionManager`, JSON responses). Each request carries its token and stands alone, so any server instance can answer it, and nothing is kept between requests.
 - **Auth:** a personal access token, made and revoked on Home, sent as `Authorization: Bearer loft_…`. Only its SHA-256 hash is stored. A `RequestGuard` (`AccessTokens`) turns it into the user, so tools act as that user and go through the same checks as the Loft.
-- **Context:** rmcp runs tools on its own tasks, which start without Laravel's context. The handler captures the request's context with the user (`Caller`), and each tool runs its work through it. A tool is a thin wrapper around a plain function that takes the user.
+- **Context:** rmcp runs tools on its own tasks, which start without Laravel's context. The handler captures the request's context with the user (`Caller`), and the server's `call_tool` runs every tool inside that context, handing it the user as `Extension<User>`. Tools return `ToolError` for failures, which logs them and gives the assistant a message without our internals.
 
 ## Alternatives Considered
 
@@ -42,8 +42,8 @@ Accepted
 ## Consequences
 
 - Claude Code connects with `claude mcp add --transport http loft <url>/api/mcp --header "Authorization: Bearer <token>"`, which Home shows when a token is made.
-- rmcp's own `Host` check is off, since the app's host is known only at runtime and the bearer token already stops DNS-rebinding pages. The 401 has no `WWW-Authenticate` header yet; OAuth discovery adds one.
-- Every new tool needs a plain function for its work and runs it through `Caller::run`; a tool that skips it loses the database.
+- rmcp's own `Host` check is off: Laravel's `TrustHosts` middleware already checks the Host header against `APP_URL` for the whole app. The 401 has no `WWW-Authenticate` header yet; OAuth discovery adds one.
+- A token's `last_used_at` is written at most once a minute, since every MCP message is its own request.
 
 ## Related
 
