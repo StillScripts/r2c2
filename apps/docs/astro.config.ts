@@ -26,6 +26,7 @@ export default defineConfig({
           items: [
             { label: "Up next", link: "/roadmap/" },
             { label: "Completed", link: "/roadmap/completed/" },
+            { label: "Won't do", link: "/roadmap/wont-do/" },
           ],
         },
         {

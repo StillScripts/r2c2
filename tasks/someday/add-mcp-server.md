@@ -1,14 +1,10 @@
 ---
-title: Add an MCP server
+title: Add OAuth to the MCP server
 created: 2026-10-24
 ---
 
-Add a `/mcp` route on the Loft that calls the same Convex functions as the Loft, with OAuth through Better Auth's MCP plugin.
+The MCP server is how people work on their sites ([ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)). The endpoint and personal access tokens landed in [add-mcp-endpoint-with-access-tokens](../done/add-mcp-endpoint-with-access-tokens.md) ([ADR-033](../../docs/decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md)), which covers Claude Code. What's left is OAuth 2.1 with dynamic client registration beside the tokens, so claude.ai and ChatGPT connectors can connect, plus the `WWW-Authenticate` header that points them to it.
 
-Blocked until `@convex-dev/better-auth` supports Better Auth 1.7.
+Later, once Claude Code is working well end to end. The tools themselves are their own tasks, such as [add-page-drafts-and-mcp-tools](add-page-drafts-and-mcp-tools.md).
 
 Related: [SPEC §11](../../SPEC.md#11-later-specs-outlines)
-
-Moved to the main path by [ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md): the MCP server is how people work on their sites. Build it on `apps/server` rather than Convex.
-
-The endpoint, access tokens and `list_sites` landed in [add-mcp-endpoint-with-access-tokens](../done/add-mcp-endpoint-with-access-tokens.md) ([ADR-033](../../docs/decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md)). What is left here: OAuth 2.1 with dynamic client registration for claude.ai and ChatGPT connectors, and the rest of the tools.

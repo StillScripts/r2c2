@@ -8,6 +8,6 @@ Create a throwaway app with the official installer, read the agent instructions 
 
 Needs `laravel.com` reachable: run it locally, or add the host to this cloud environment first.
 
-Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Read: [spec §2, §11](../../docs/laravel-rust-spec.md#11-open-questions-to-resolve-first).
+Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Read: [spec §2, §11](../../docs/laravel-rust-spec.md#11-open-questions-to-resolve-first).
 
 Resolved in the spec's section 11. The framework was read from the `laravel-rust` 0.2.0 crate on crates.io, because `laravel.com` wasn't reachable. The spec's models and migrations compile unchanged and run on SQLite, and Tailwind compiles from Rust through `packages/html` as a Node process.

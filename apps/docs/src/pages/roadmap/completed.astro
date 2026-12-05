@@ -1,6 +1,6 @@
 ---
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
-import TaskCard from "../../components/TaskCard.astro"
+import TaskGrid from "../../components/TaskGrid.astro"
 import { formatDate, tasksIn } from "../../tasks"
 
 const done = (await tasksIn("done")).sort(
@@ -32,9 +32,7 @@ const headings = [...days.keys()].map((day) => ({ depth: 2, slug: day, text: day
         <h2 id={day}>
           {day} <span class="count">{tasks.length}</span>
         </h2>
-        <div class="cards not-content">
-          {tasks.map((task) => <TaskCard task={task} />)}
-        </div>
+        <TaskGrid tasks={tasks} />
       </section>
     ))
   }
@@ -50,18 +48,5 @@ const headings = [...days.keys()].map((day) => ({ depth: 2, slug: day, text: day
     font-weight: 500;
     vertical-align: middle;
     color: var(--sl-color-gray-4);
-  }
-
-  .cards {
-    display: grid;
-    align-items: start;
-    gap: 0.75rem;
-    margin-top: 1rem;
-  }
-
-  @media (min-width: 50rem) {
-    .cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 </style>

@@ -12,11 +12,14 @@ decisions:
   - docs/decisions/ADR-029-register-forms-per-site-with-a-pivot.md
   - docs/decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md
   - docs/decisions/ADR-031-isolate-server-until-cutover.md
+  - docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md
+  - docs/decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md
+  - docs/decisions/ADR-034-add-a-wont-do-task-status.md
 ---
 
 # Replace Convex with Laravel Rust
 
-Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside the Convex backend, then build a new Loft from the [design spec](../design/loft.md) on it, move the edge Worker over and delete Convex. The design is [the Laravel Rust spec](../laravel-rust-spec.md). This plan reviews that spec against the app as it is today, amends it where they disagree, and splits the work into tasks that each end in one PR.
+Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside the Convex backend, make it the MCP server people use to build their sites, move the edge Worker over and delete Convex. The design is [the Laravel Rust spec](../laravel-rust-spec.md). This plan reviews that spec against the app as it is today, amends it where they disagree, and splits the work into tasks that each end in one PR.
 
 ## Context
 
@@ -27,7 +30,7 @@ Rebuild r2c2's backend as a Laravel Rust app with a relational schema, alongside
   - `laravel.com` is not on this cloud environment's network allowlist, so the spike has to run where it is reachable (locally, or here after adding the host).
   - SPEC.md §2 says "TypeScript everywhere. No Rust." This epic overturns that, so [ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md) records it.
   - Nothing is deleted until the cutover. Convex keeps serving production until the last phase.
-  - The Loft is rebuilt from the [Loft design spec](../design/loft.md), not ported. Today's screens are not a target; the design's conversation-first Loft is.
+  - The Loft is rebuilt, not ported. Since [ADR-032](../decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md) it has no AI of its own: people work through their own assistant over MCP, starting with Claude Code, and the Loft is for signing up, connecting an assistant and seeing what happened. The [Loft design spec](../design/loft.md)'s views and glass still apply; its conversation screens don't get built.
   - The app has never launched: there are no users, no enquiries and no Loft data to keep. Only the domain set-up in Cloudflare exists. So there is no data import, no backfill and no password migration; the r2c2 marketing site is seeded from `sites/r2c2`.
 
 ## Spec review
@@ -58,7 +61,7 @@ These win over the spec where they disagree. They were folded into `docs/laravel
 - **CSS (fix 1):** `themes` keeps the source snapshot. Compiled CSS becomes content-addressed rows too: a `stylesheets` table (`site_id`, `theme_id`, `css`, `hash`, unique `(site_id, hash)`) with `page_versions.stylesheet_id`. The Tailwind compile strategy is a decision for the architecture task (see Decisions). `lightningcss` still checks and minifies the output.
 - **HTML pipeline (fixes 4, 5, 6):** the save path is sanitise check → element IDs → outline and house rules. Errors refuse the save; warnings are returned. Publish runs the same checks strictly, then the release rewrites in `release.ts`.
 - **Version hash:** a version is the served page, so `page_versions.html` holds the release HTML and `hash` covers it, CSS link included. Republishing an unchanged draft with an unchanged theme reuses the version; a theme change makes a new version, because visitors get different bytes. Element IDs on save are what keep the draft stable between publishes.
-- **Editor checks:** the drafts task adds a check route (errors, warnings and preview HTML without saving), replacing `preview.ts`, for the editor's live checks.
+- **Checks without saving:** the drafts task adds a `check_page` MCP tool (errors and warnings without saving), replacing `preview.ts`, so an assistant can check a page before it saves.
 - **Elements bundle:** the Rust app embeds the committed bundle that `packages/elements` builds (ADR-012), and CI keeps checking it is current.
 - **Edge (fixes 7, 8):** keep today's Worker, KV entries and R2 key layout for the first cutover, so the Worker doesn't change. A routes manifest can follow later as its own task. Section 8.4's "accepted forms" row is dropped: intake stays in the backend.
 - **Intake (fix 9):** the Laravel intake route takes the Worker's existing signed request unchanged (same headers, same `R2C2_SIGNING_SECRET`), rate-limits per site and queues the notification email. Pointing the Worker at it is one variable, `CONVEX_SITE_URL`, which the cutover renames.
@@ -72,37 +75,37 @@ Five phases. Each task is one PR that ends with passing tests. The Rust app live
 ```mermaid
 flowchart LR
   P0[0 Decide and scaffold] --> P1[1 Data and parsing]
-  P1 --> P2[2 Behaviour]
-  P2 --> P3[3 Loft from the design spec]
-  P2 --> P4[4 Cutover]
-  P3 --> P4
-  P4 --> P5[5 Conversation]
+  P1 --> P2[2 Accounts and MCP]
+  P2 --> P3[3 MCP-first MVP]
+  P3 --> P4[4 The rest of the backend]
+  P4 --> P5[5 Cutover]
 ```
 
 - **Phase 0, decide and scaffold:** settle the framework's real syntax and the big choices before writing app code.
 - **Phase 1, data and parsing:** schema and the pure HTML and CSS modules, with no HTTP and no edge.
-- **Phase 2, behaviour:** save, publish, edge sync, intake and auth as services and routes, tested against SQLite with a fake edge.
-- **Phase 3, the Loft:** build a new Loft from the design spec as Inertia pages served by the Rust app: the views shell, "Open the HTML", the site menu and Home. These are what the r2c2 site needs to be published and its enquiries read. Today's screens aren't ported; `packages/ui`'s glass tokens and the view SVGs carry over as assets.
-- **Phase 4, cutover:** deploy to the Oracle VM, seed the r2c2 site, point the Worker and the Loft's domain at the new app, then delete Convex.
-- **Phase 5, the conversation:** the conversation-first Loft and background jobs from the design spec, on the new stack. They come after the cutover because the Loft works without them, and they're the largest new pieces.
+- **Phase 2, accounts and MCP:** sign-up and sign-in, the MCP endpoint with access tokens, and the first tools.
+- **Phase 3, the MCP-first MVP:** an assistant connected with a token makes a site and its pages, checks and saves drafts, publishes them, and the site serves from the dev bucket through the local Worker. The Loft shows sites and pages read-only, in the glass style. Writing good pages depends on what the assistant is told, so authoring guidance is its own task, improved from real use.
+- **Phase 4, the rest of the backend:** enquiry intake and roles, so the r2c2 site can run on it.
+- **Phase 5, cutover:** wire the app into the repo's checks, deploy to the Oracle VM, seed the r2c2 site, point the Worker and the Loft's domain at the new app, then delete Convex.
 
 ## Alternatives considered
 
-- **Keep Convex and clean up the schema** (`tasks/someday/clean-up-convex-schema.md`): fixes the string keys and locks only partly, and leaves relational data in a document store. That task is superseded by this epic.
+- **Keep Convex and clean up the schema** (`tasks/wont-do/clean-up-convex-schema.md`): fixes the string keys and locks only partly, and leaves relational data in a document store. That task is superseded by this epic.
 - **Port the schema to a TypeScript stack (Drizzle and SQLite):** keeps one language, but gives up the reason for the move: Rust parsing and Laravel's conventions.
 - **Big-bang rewrite:** too risky on a beta framework. Building in parallel keeps the Convex code as the working reference until the new stack has matched it.
 - **Paid hosting (Laravel Cloud, Fly.io):** Laravel Cloud has no SQLite, and both cost money; the Always Free VM costs nothing.
 - **Keep the TanStack Loft and add a JSON API:** keeps two apps, two auth stacks and a client data layer, for screens the design spec replaces anyway.
 - **Port today's screens first, then redesign:** builds every screen twice. The design spec is the target, so build it once.
+- **Build the designed Loft (Home, site menu, "Open the HTML") before the MCP tools:** the original order. Since ADR-032 the assistant does the editing, so the tools come first and the Loft only needs read-only views.
 
 ## Scope
 
-- In: everything in the spec's sections 3 to 9 with the amendments above; a new Loft from the design spec (the views shell, Home, "Open the HTML" with publish, history and rollback, the site menu with pages, enquiries, theme, domains and launch, the conversation and background jobs); seeding the r2c2 site; production deploy; removing Convex and Better Auth.
-- Out: app sites and app builds (spec section 1). Their someday tasks (`add-app-builds-to-loft`, `add-app-deploy-command`, `add-loft-build-upload`, `document-app-deploys-from-ci`) wait until after this epic. Also out: a routes manifest at the edge, purge, and the later parts of the design spec: voice, the phone screens, MCP and the Connect screen, element-level AI editing, team members and undo/redo. Their someday tasks move onto the new stack when they're picked up.
+- In: everything in the spec's sections 3 to 9 with the amendments above; the MCP server with access tokens and the tools to make sites and pages, check, save, publish and roll back; guidance that teaches an assistant the house rules and the site's theme; read-only Loft views of sites and pages; seeding the r2c2 site; production deploy; removing Convex and Better Auth.
+- Out: app sites and app builds (spec section 1). Their someday tasks (`add-app-builds-to-loft`, `add-app-deploy-command`, `add-loft-build-upload`, `document-app-deploys-from-ci`) wait until after this epic. Also out: OAuth for claude.ai and ChatGPT connectors (`add-mcp-server`), an HTML editor in the Loft, a routes manifest at the edge, purge, and team members. The conversation-first Loft, voice, phone screens, background jobs and undo/redo are won't do ([ADR-034](../decisions/ADR-034-add-a-wont-do-task-status.md)).
 
 ## Action items
 
-Each line is a task in `tasks/someday/` with the same slug. Order is the dependency order; tasks in the same phase marked "parallel" can run side by side.
+Each line is a task in `tasks/` with the same slug, in `done/` once checked. Order is the dependency order; tasks in the same phase marked "parallel" can run side by side.
 
 ### Phase 0: decide and scaffold
 
@@ -112,27 +115,31 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ### Phase 1: data and parsing
 
-- [ ] `add-laravel-rust-schema`: migrations, models, factories and the spec's section 10 checks, with the amendments.
+- [x] `add-laravel-rust-schema`: migrations, models, factories and the spec's section 10 checks, with the amendments.
 - [x] `port-page-outline-parser` (parallel with the schema): `PageOutline::parse` and `changes_since` for the `<site-form>` contract, with fixtures from `packages/html`.
 - [x] `port-sanitiser-and-element-ids` (after the parser, parallel with the schema): the allowlist sanitiser, ADR-005 IDs and the house-rule checks, as pure Rust.
 - [x] `add-theme-and-stylesheet-snapshots`: CSS checks, the chosen Tailwind compile, `themes` and `stylesheets`.
 
-### Phase 2: behaviour
+### Phase 2: accounts and MCP
 
-- [ ] `port-drafts-and-publishing-to-laravel`: save, the check route, publish, rollback and unpublish with the edge behind a trait.
-- [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload.
-- [ ] `port-enquiry-intake-to-laravel` (parallel with edge sync): signed intake, per-site rate limit, dedupe and email.
 - [x] `add-sign-up-and-sign-in-pages`: sign-up, sign-in and sign-out pages over the Harbour view, with rate-limited sign-in.
-- [ ] `port-auth-and-access-to-laravel`: memberships, policies, audit log, staff commands.
+- [x] `add-mcp-endpoint-with-access-tokens`: `/api/mcp` on rmcp, personal access tokens made on Home, and `list_sites` ([ADR-033](../decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md)).
+- [x] `add-create-site-mcp-tool`: `create_site`, with free DNS-label slugs, and the user's sites on Home.
 
-### Phase 3: the Loft from the design spec
+### Phase 3: the MCP-first MVP
 
-- [ ] `build-loft-shell-on-inertia`: Inertia and React, the glass tokens, the views with the window frame, the header and the view switcher.
-- [ ] `build-loft-html-escape-hatch`: "Open the HTML": the editor with live checks and preview, the publish sheet, history, rollback and unpublish.
-- [ ] `build-loft-site-menu` (parallel): the site switcher's menu with pages, enquiries, the theme, and domains and launch.
-- [ ] `build-loft-home-screen`: the greeting, the summary since your last visit, suggestion chips, "Lately" and your sites.
+- [ ] `add-page-drafts-and-mcp-tools`: the draft service (house rules, element IDs, errors refuse and warnings return) and the `list_pages`, `get_page`, `create_page`, `update_page` and `check_page` tools.
+- [ ] `add-page-authoring-guidance` (after the page tools): server instructions with the house rules, `get_theme` and `update_theme`, with `sites/r2c2` as the example.
+- [ ] `add-site-pages-view` (parallel with the guidance): a site's pages on a glass list, read-only.
+- [ ] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.
+- [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload, writing to the dev bucket in development.
 
-### Phase 4: cutover
+### Phase 4: the rest of the backend
+
+- [ ] `port-enquiry-intake-to-laravel`: signed intake, per-site rate limit, dedupe and email.
+- [ ] `port-auth-and-access-to-laravel` (parallel): roles and policies, audit log, staff commands.
+
+### Phase 5: cutover
 
 - [ ] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, a Rust CI job with the toolchain and cache, and the root AGENTS.md link to the app's agent docs ([ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
 - [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`.
@@ -140,17 +147,13 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
 
-### Phase 5: the conversation
-
-On hold: the Loft has no AI of its own, and people work through the MCP server instead ([ADR-032](../decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)).
-
-- [ ] `build-conversation-first-loft`: conversations that create and change pages as drafts, with result cards, plans and placeholders. Starts with an ADR on calling the model and streaming replies.
-- [ ] `add-loft-background-jobs`: long requests as jobs with progress in the header pill and the background panel.
+Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-hatch`, `build-loft-site-menu`, `build-loft-home-screen`, `build-conversation-first-loft` and `add-loft-background-jobs`. Each says why in `tasks/wont-do/`.
 
 ## Testing
 
 - Rust: `cargo test` inside `apps/server`. It runs by hand until `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
 - Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
+- MCP: feature tests call each tool through `/api/mcp` with a real token, including a caller who isn't a member of the site and arguments the tool refuses.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.
 - Intake: a request signed by the current Worker code is accepted, a bad or old signature is refused, dedupe works within 10 minutes, and the rate limit applies.
 - Cutover: the seeded r2c2 site serves the same HTML from the edge as the Convex-published copy, before KV flips.
@@ -175,7 +178,12 @@ On hold: the Loft has no AI of its own, and people work through the MCP server i
 - [ADR-029](../decisions/ADR-029-register-forms-per-site-with-a-pivot.md): Register forms per site, with a pivot to the pages that declare them (Accepted)
 - [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Accepted, partly paused by ADR-031)
 - [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md): Keep the server app isolated from Vite+ until cutover (Accepted)
+- [ADR-032](../decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md): Run the Loft through MCP, not built-in AI (Accepted)
+- [ADR-033](../decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md): Serve MCP with rmcp and personal access tokens (Accepted)
+- [ADR-034](../decisions/ADR-034-add-a-wont-do-task-status.md): Add a won't do task status (Accepted)
 
 ## Open questions
 
 - Does the sanitiser keep refusing a page it would change, or start fixing pages silently? The plan keeps today's behaviour.
+- May an assistant publish on its own, or only ask for a publish the user approves in the Loft? `port-publishing-to-laravel` decides it with an ADR.
+- Does Laravel share the dev bucket and KV namespace with the Convex dev deployment until cutover, or get its own? A shared namespace lets a Laravel site replace a Convex dev site's host entry with the same slug. `port-edge-sync-to-laravel` decides it.

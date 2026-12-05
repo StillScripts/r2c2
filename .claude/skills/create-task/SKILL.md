@@ -41,6 +41,9 @@ Choose the folder from context. When nothing points elsewhere, use `someday/`.
 | `waiting-on/` | It can't start until someone or something else acts (a review, an answer, an upstream fix) |
 | `someday/`    | Everything else: an idea, a follow-up, a backlog item                                      |
 
+A new task never starts in `done/` or `wont-do/`; those are for tasks that were
+worked on or decided against.
+
 **One active task at a time.** Before creating in `active/`, check `tasks/active/` for
 another task file (ignore `.gitkeep`). If there is one, ask the user whether to park it
 in `waiting-on/`, finish it, or create the new task in `someday/` instead.
