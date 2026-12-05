@@ -10,7 +10,7 @@ mod release;
 mod sanitise;
 mod theme;
 
-pub use allowlist::{MAX_PAGE_BYTES, MAX_THEME_BYTES};
+pub use allowlist::{ASSETS_PREFIX, MAX_PAGE_BYTES, MAX_THEME_BYTES};
 pub use changes::Change;
 pub use check::{CheckedDraft, CheckedPage, check_draft, check_page, components};
 pub use ids::{assign_element_ids, assign_element_ids_with};

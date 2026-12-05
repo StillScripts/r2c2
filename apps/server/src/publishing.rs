@@ -8,7 +8,7 @@ use laravel::model::create;
 use laravel::storage;
 
 use crate::config::services::Turnstile;
-use crate::html::{FormDefinition, NodePipeline, Problem, ReleaseOptions, build_release, hash_content};
+use crate::html::{ASSETS_PREFIX, FormDefinition, NodePipeline, Problem, ReleaseOptions, build_release, hash_content};
 use crate::models::{Domain, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
 
 /// The shared custom elements published pages load (`packages/elements`, ADR-012).
@@ -60,7 +60,7 @@ pub async fn publish(
         canonical_url: canonical_url.as_deref(),
         sitekey: sitekey.as_deref(),
         elements_url: &elements_url,
-        css_url: &|hash| format!("/assets/{hash}.css"),
+        css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
     };
 
     let release = match build_release(&page.draft_html, &options, node).await? {
@@ -77,20 +77,24 @@ pub async fn publish(
     }
 
     let edge = storage::disk(EDGE)?;
-    edge.put(&version_key(site.id, &release.hash), release.html.as_str())
-        .await?;
-    edge.put(
-        &format!("sites/{}/assets/{}.css", site.id, release.css_hash),
-        release.css.as_str(),
-    )
-    .await?;
-    if release.uses_elements {
-        edge.put(&format!("shared/elements/{}.js", *ELEMENTS_HASH), ELEMENTS_JS)
-            .await?;
-    }
+    let elements = async {
+        if release.uses_elements {
+            edge.put(&elements_key(), ELEMENTS_JS).await?;
+        }
+        laravel::Result::Ok(())
+    };
+    let (version_key, css_key) = (
+        version_key(site.id, &release.hash),
+        asset_key(site.id, &release.css_hash, "css"),
+    );
+    tokio::try_join!(
+        edge.put(&version_key, release.html.as_str()),
+        edge.put(&css_key, release.css.as_str()),
+        elements,
+    )?;
 
     let outline = &release.outline;
-    let version = db::transaction(async |_| {
+    let (version, live) = db::transaction_with_attempts(3, async |_| {
         let theme = Theme::snapshot(site.id, &site.draft_css).await?;
         let stylesheet = Stylesheet::snapshot(&theme, &release.css).await?;
         let version = PageVersion::first_or_create(
@@ -107,12 +111,12 @@ pub async fn publish(
             }),
         )
         .await?;
-        go_live(page, Some(&version), user).await?;
-        Ok(version)
+        let live = go_live(page, Some(&version), user).await?;
+        Ok((version, live))
     })
     .await?;
 
-    page.refresh().await?;
+    *page = live;
     Ok(Ok(Published {
         version,
         warnings: release.warnings,
@@ -141,9 +145,8 @@ pub async fn rollback(
         return Ok(Err(clash));
     }
 
-    db::transaction(async |_| go_live(page, Some(&version), user).await).await?;
+    *page = db::transaction_with_attempts(3, async |_| go_live(page, Some(&version), user).await).await?;
 
-    page.refresh().await?;
     Ok(Ok(version))
 }
 
@@ -153,9 +156,8 @@ pub async fn unpublish(page: &mut Page, user: &User) -> laravel::Result<Result<(
         return Ok(Err(PublishError::NotLive));
     }
 
-    db::transaction(async |_| go_live(page, None, user).await).await?;
+    *page = db::transaction_with_attempts(3, async |_| go_live(page, None, user).await).await?;
 
-    page.refresh().await?;
     Ok(Ok(()))
 }
 
@@ -164,18 +166,29 @@ pub fn version_key(site_id: u64, hash: &str) -> String {
     format!("sites/{site_id}/versions/{hash}.html")
 }
 
+/// Where the edge keeps a site's asset, such as a page's CSS.
+pub fn asset_key(site_id: u64, hash: &str, extension: &str) -> String {
+    format!("sites/{site_id}/assets/{hash}.{extension}")
+}
+
+/// Where the edge keeps the shared elements script.
+pub fn elements_key() -> String {
+    format!("shared/elements/{}.js", *ELEMENTS_HASH)
+}
+
 /// The newest version in the page's releases that isn't the live one.
 async fn previous_version(page: &Page) -> laravel::Result<Option<PageVersion>> {
-    let releases = Release::query()
-        .filter(Release::page_id.eq(page.id) & Release::page_version_id.is_not_null())
+    let mut earlier = Release::page_id.eq(page.id) & Release::page_version_id.is_not_null();
+    if let Some(live) = page.live_version_id {
+        earlier &= Release::page_version_id.ne(live);
+    }
+    let release = Release::query()
+        .filter(earlier)
         .order_by(Release::id.desc())
-        .get()
+        .first()
         .await?;
 
-    match releases
-        .iter()
-        .find_map(|release| release.page_version_id.filter(|id| Some(*id) != page.live_version_id))
-    {
+    match release.and_then(|release| release.page_version_id) {
         Some(id) => PageVersion::find(id).await,
         None => Ok(None),
     }
@@ -195,7 +208,7 @@ async fn form_clash(page: &Page, forms: &[FormDefinition]) -> laravel::Result<Op
         if let Some(other) = other {
             return Ok(Some(PublishError::FormClash {
                 form: definition.name.clone(),
-                path: other.live_path.clone().unwrap_or_else(|| other.path.clone()),
+                path: other.served_path().to_owned(),
             }));
         }
     }
@@ -204,11 +217,12 @@ async fn form_clash(page: &Page, forms: &[FormDefinition]) -> laravel::Result<Op
 }
 
 /// Moves `page`'s live pointer to `version`, or takes it offline, inside the caller's transaction:
-/// the release, the pointer, the forms registry and the site's revision, together.
-async fn go_live(page: &Page, version: Option<&PageVersion>, user: &User) -> laravel::Result<()> {
+/// the release, the pointer, the forms registry and the site's revision, together. Returns the
+/// page as it now is.
+async fn go_live(page: &Page, version: Option<&PageVersion>, user: &User) -> laravel::Result<Page> {
     let path = match version {
-        Some(_) => page.path.clone(),
-        None => page.live_path.clone().unwrap_or_else(|| page.path.clone()),
+        Some(_) => page.path.as_str(),
+        None => page.served_path(),
     };
     create!(Release {
         page_id: page.id,
@@ -241,5 +255,5 @@ async fn go_live(page: &Page, version: Option<&PageVersion>, user: &User) -> lar
         .increment(Site::revision, 1)
         .await?;
 
-    Ok(())
+    Ok(page)
 }

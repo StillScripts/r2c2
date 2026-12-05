@@ -46,6 +46,15 @@ async fn published(site: &Site, page: &mut Page, user: &User) -> laravel::Result
     Ok(publish(site, page, user, &node()).await?.expect("published").version)
 }
 
+async fn last_release(page: &Page) -> laravel::Result<Release> {
+    Ok(Release::query()
+        .filter(Release::page_id.eq(page.id))
+        .order_by(Release::id.desc())
+        .first()
+        .await?
+        .expect("a release"))
+}
+
 async fn revision(site: &Site) -> laravel::Result<i64> {
     Ok(Site::find(site.id).await?.expect("site").revision)
 }
@@ -215,12 +224,7 @@ async fn unpublishing_records_an_offline_release(_app: Application) -> laravel::
 
     assert_eq!(page.live_version_id, None);
     assert_eq!(page.live_path, None);
-    let last = Release::query()
-        .filter(Release::page_id.eq(page.id))
-        .order_by(Release::id.desc())
-        .first()
-        .await?
-        .expect("release");
+    let last = last_release(&page).await?;
     assert_eq!((last.page_version_id, last.path.as_str()), (None, "/"));
     assert_eq!(revision(&site).await?, 2);
     assert_eq!(unpublish(&mut page, &user).await?, Err(PublishError::NotLive));
@@ -317,12 +321,7 @@ async fn a_move_goes_live_at_the_next_publish(_app: Application) -> laravel::Res
 
     published(&site, &mut page, &user).await?;
     assert_eq!(page.live_path.as_deref(), Some("/about-us"));
-    let last = Release::query()
-        .filter(Release::page_id.eq(page.id))
-        .order_by(Release::id.desc())
-        .first()
-        .await?
-        .expect("release");
+    let last = last_release(&page).await?;
     assert_eq!(last.path, "/about-us");
     draft(&site, "/about", &document("Other", "")).await?;
 

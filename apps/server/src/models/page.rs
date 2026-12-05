@@ -218,6 +218,12 @@ impl Page {
         Ok(slug)
     }
 
+    /// Where the page is served now: its live path, which lags `path` after a move until the next
+    /// release, or its path when it isn't live.
+    pub fn served_path(&self) -> &str {
+        self.live_path.as_deref().unwrap_or(&self.path)
+    }
+
     /// The only place that sets `live_version_id`: refuses a version of another page. The version
     /// goes live at the page's current path, which applies any move since the last release.
     pub async fn set_live_version(&mut self, version: Option<&PageVersion>) -> laravel::Result<()> {
