@@ -18,8 +18,6 @@ impl inertia::Middleware for HandleInertiaRequests {
         let user: Option<User> = request.user().await?;
 
         Ok(props! {
-            name => laravel::config().app.name.clone(),
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
             user => user.map(|user| SignedIn { name: user.name, email: user.email }),
         })
     }

@@ -1,16 +1,18 @@
-import { Head, Link } from "@inertiajs/react"
+import { Form, Link } from "@inertiajs/react"
+import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 import type { ReactNode } from "react"
 
-import { LoftView } from "@/components/loft-view"
-import { Wordmark } from "@/components/wordmark"
+import { PageShell } from "@/layouts/page-shell"
 
 interface AuthLayoutProps {
   title: string
   heading: string
   summary: string
   current: "sign-in" | "sign-up"
-  children: ReactNode
+  submit: string
+  submitting: string
+  children: (errors: Partial<Record<string, string>>) => ReactNode
 }
 
 const tabs = [
@@ -24,58 +26,69 @@ export function AuthLayout({
   heading,
   summary,
   current,
+  submit,
+  submitting,
   children,
 }: AuthLayoutProps) {
   return (
-    <>
-      <Head title={title} />
-      <LoftView dim="rgb(8 22 34 / 0.2)" />
-
-      <div className="flex min-h-dvh flex-col px-4 pt-5 pb-6 md:px-6 md:pt-[22px]">
-        <header>
-          <Wordmark />
-        </header>
-
-        <main className="flex flex-1 flex-col items-center justify-center gap-7 py-10">
-          <div className="text-on-view flex max-w-xl flex-col items-center gap-3 text-center">
-            <h1 className="font-serif text-[44px] leading-[0.95] tracking-[-0.01em] md:text-[64px]">
-              {heading}
-            </h1>
-            <p className="text-base leading-[1.45] text-balance text-foreground/90 md:text-lg">
-              {summary}
-            </p>
-          </div>
-
-          <div className="w-full max-w-[420px] rounded-[26px] p-5 glass md:p-6">
-            <nav
-              aria-label="Account"
-              className="mb-6 grid grid-cols-2 gap-1 rounded-full bg-fill-1 p-1"
-            >
-              {tabs.map((tab) => (
-                <Link
-                  key={tab.id}
-                  href={tab.href}
-                  aria-current={tab.id === current ? "page" : undefined}
-                  className={cn(
-                    "grid h-10 place-items-center rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                    tab.id === current
-                      ? "bg-fill-selected text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {tab.label}
-                </Link>
-              ))}
-            </nav>
-            {children}
-          </div>
-
-          <p className="text-on-view max-w-sm text-center text-[13px] leading-normal text-balance text-foreground/85">
-            Your loft keeps your sites, pages and enquiries. Build them by
-            asking Claude or ChatGPT.
-          </p>
-        </main>
+    <PageShell title={title}>
+      <div className="flex max-w-xl flex-col items-center gap-3 text-on-view">
+        <h1 className="font-serif text-[44px] leading-[0.95] tracking-[-0.01em] md:text-[64px]">
+          {heading}
+        </h1>
+        <p className="text-base leading-[1.45] text-balance text-foreground/90 md:text-lg">
+          {summary}
+        </p>
       </div>
-    </>
+
+      <div className="w-full max-w-[420px] rounded-[26px] p-5 text-left glass md:p-6">
+        <nav
+          aria-label="Account"
+          className="mb-6 grid grid-cols-2 gap-1 rounded-full bg-fill-1 p-1"
+        >
+          {tabs.map((tab) => (
+            <Link
+              key={tab.id}
+              href={tab.href}
+              aria-current={tab.id === current ? "page" : undefined}
+              className={cn(
+                "grid h-10 place-items-center rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                tab.id === current
+                  ? "bg-fill-selected text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {tab.label}
+            </Link>
+          ))}
+        </nav>
+        <Form
+          action={`/${current}`}
+          method="post"
+          resetOnError={["password"]}
+          className="flex flex-col gap-5"
+        >
+          {({ errors, processing }) => (
+            <>
+              {children(errors)}
+              <Button
+                type="submit"
+                variant="lamp"
+                size="pill-lg"
+                disabled={processing}
+                className="mt-1 w-full"
+              >
+                {processing ? submitting : submit}
+              </Button>
+            </>
+          )}
+        </Form>
+      </div>
+
+      <p className="max-w-sm text-[13px] leading-normal text-balance text-foreground/85 text-on-view">
+        Your loft keeps your sites, pages and enquiries. Build them by asking
+        Claude or ChatGPT.
+      </p>
+    </PageShell>
   )
 }

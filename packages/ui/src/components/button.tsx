@@ -31,6 +31,8 @@ const buttonVariants = cva(
         "icon-sm": "size-7",
         "icon-lg": "size-9",
         pill: "h-11 gap-2 rounded-full px-4 [&_svg:not([class*='size-'])]:size-4.5",
+        "pill-lg":
+          "h-12 gap-2 rounded-full px-6 text-base [&_svg:not([class*='size-'])]:size-5",
         mic: "size-16 rounded-full [&_svg:not([class*='size-'])]:size-6",
       },
     },

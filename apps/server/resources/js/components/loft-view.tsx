@@ -8,10 +8,10 @@ const art: Record<View, string> = { harbour, coast, alps }
 
 const frame = "absolute bg-[#0b0e18]"
 
-/** The view out the window behind every page (docs/design/loft.md §5), with an optional dim. */
+/** The view out the window behind every page (docs/design/loft.md §5), under a dim: Home's (§4.2) unless the page asks for another. */
 export function LoftView({
   view = "harbour",
-  dim,
+  dim = "rgb(8 22 34 / 0.2)",
 }: {
   view?: View
   dim?: string
@@ -42,7 +42,7 @@ export function LoftView({
           style={{ backgroundImage: `url(${plant})` }}
         />
       </div>
-      {dim && <div className="absolute inset-0" style={{ background: dim }} />}
+      <div className="absolute inset-0" style={{ background: dim }} />
     </div>
   )
 }

@@ -1,4 +1,6 @@
 import { Link } from "@inertiajs/react"
+import { buttonVariants } from "@workspace/ui/components/button"
+import { cn } from "@workspace/ui/lib/utils"
 
 /** The Loft mark: a roof, walls and a four-pane window, in lamp. */
 export function LoftMark({ className }: { className?: string }) {
@@ -25,7 +27,10 @@ export function Wordmark() {
   return (
     <Link
       href="/"
-      className="inline-flex h-11 items-center gap-2.5 rounded-full pr-4 pl-3 glass outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className={cn(
+        buttonVariants({ variant: "glass", size: "pill" }),
+        "gap-2.5 pl-3"
+      )}
     >
       <LoftMark className="size-6 text-lamp" />
       <span className="font-serif text-2xl leading-none">The Loft</span>

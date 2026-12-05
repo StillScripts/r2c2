@@ -1,4 +1,6 @@
 import { Input } from "@workspace/ui/components/input"
+import { Label } from "@workspace/ui/components/label"
+import { cn } from "@workspace/ui/lib/utils"
 import { Eye, EyeOff } from "lucide-react"
 import { useId, useState, type ComponentProps } from "react"
 
@@ -17,19 +19,16 @@ export function Field({ label, error, hint, type, ...props }: FieldProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <label
-        htmlFor={id}
-        className="text-[13px] font-medium text-muted-foreground"
-      >
+      <Label htmlFor={id} className="text-[13px] text-muted-foreground">
         {label}
-      </label>
+      </Label>
       <div className="relative">
         <Input
           id={id}
           type={password && revealed ? "text" : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={note ? `${id}-note` : undefined}
-          className="h-12 rounded-2xl border-white/14 bg-fill-1 px-4 text-[15px] placeholder:text-placeholder autofill:shadow-[inset_0_0_0_100px_#1b2032] autofill:[-webkit-text-fill-color:var(--foreground)] hover:border-white/25 md:text-[15px]"
+          className="h-12 rounded-2xl border-white/14 bg-fill-1 px-4 text-[15px] placeholder:text-placeholder hover:border-white/25 md:text-[15px]"
           {...props}
         />
         {password && (
@@ -51,11 +50,10 @@ export function Field({ label, error, hint, type, ...props }: FieldProps) {
       {note && (
         <p
           id={`${id}-note`}
-          className={
-            error
-              ? "text-[13px] text-removed-text"
-              : "text-[13px] text-muted-foreground"
-          }
+          className={cn(
+            "text-[13px]",
+            error ? "text-removed-text" : "text-muted-foreground"
+          )}
         >
           {note}
         </p>

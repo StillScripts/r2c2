@@ -5,8 +5,3 @@
 @source not '../../src';
 @source not '../../storage';
 @source not '../../target';
-
-/* Text placed straight on the view (docs/design/loft.md §4.2). */
-@utility text-on-view {
-  text-shadow: 0 2px 24px rgb(6 20 30 / 0.6);
-}
