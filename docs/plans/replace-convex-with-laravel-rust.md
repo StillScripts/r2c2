@@ -11,6 +11,7 @@ decisions:
   - docs/decisions/ADR-028-use-database-ids-as-site-ids.md
   - docs/decisions/ADR-029-register-forms-per-site-with-a-pivot.md
   - docs/decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md
+  - docs/decisions/ADR-031-isolate-server-until-cutover.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -107,7 +108,7 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 - [x] `spike-laravel-rust-open-questions`: install the framework, read its shipped docs, and answer spec section 11 plus the questions this review adds.
 - [x] `decide-laravel-rust-architecture`: write the ADRs listed under Decisions.
-- [ ] `scaffold-laravel-rust-server`: `apps/server` from the official installer, SQLite, Rust checks in CI, `vp run` wrappers.
+- [ ] `scaffold-laravel-rust-server`: `apps/server` from the official installer, on SQLite, in the pnpm workspace. It stays isolated from `vp check`, `vp test` and CI until cutover ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
 
 ### Phase 1: data and parsing
 
@@ -132,6 +133,7 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ### Phase 4: cutover
 
+- [ ] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, a Rust CI job with the toolchain and cache, and the root AGENTS.md link to the app's agent docs ([ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
 - [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`.
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
@@ -144,7 +146,7 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 
 ## Testing
 
-- Rust: `cargo test` inside `apps/server`, wrapped as a `vp run` task so `vp test` stays the one command. SQLite everywhere, with `refresh_database` giving each test its own copy.
+- Rust: `cargo test` inside `apps/server`. It runs by hand until `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
 - Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.
 - Intake: a request signed by the current Worker code is accepted, a bad or old signature is refused, dedupe works within 10 minutes, and the rate limit applies.
@@ -168,7 +170,8 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Accepted)
 - [ADR-028](../decisions/ADR-028-use-database-ids-as-site-ids.md): Use the sites table's integer IDs as site IDs (Accepted)
 - [ADR-029](../decisions/ADR-029-register-forms-per-site-with-a-pivot.md): Register forms per site, with a pivot to the pages that declare them (Accepted)
-- [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Accepted)
+- [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Accepted, partly paused by ADR-031)
+- [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md): Keep the server app isolated from Vite+ until cutover (Accepted)
 
 ## Open questions
 

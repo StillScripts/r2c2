@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The Commands, CI and Agent docs points are paused until cutover by [ADR-031](ADR-031-isolate-server-until-cutover.md).
 
 ## Date
 
