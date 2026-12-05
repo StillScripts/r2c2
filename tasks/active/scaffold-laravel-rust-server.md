@@ -8,3 +8,5 @@ Create `apps/server` with the official installer and keep its shipped agent docs
 Done when a fresh clone can run the server, migrate an empty database and pass CI.
 
 Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: decide-laravel-rust-architecture.
+
+For now `apps/server` stays isolated: run it with `cargo` and its own scripts, and leave the `vp run` wrappers and the root AGENTS.md link until the user is ready.
