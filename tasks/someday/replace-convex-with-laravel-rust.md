@@ -18,10 +18,10 @@ Done so far:
 8. [add-sign-up-and-sign-in-pages](../done/add-sign-up-and-sign-in-pages.md)
 9. [add-mcp-endpoint-with-access-tokens](../done/add-mcp-endpoint-with-access-tokens.md)
 10. [add-create-site-mcp-tool](../done/add-create-site-mcp-tool.md)
+11. [add-page-drafts-and-mcp-tools](../done/add-page-drafts-and-mcp-tools.md)
 
 The MCP-first MVP:
 
-11. [add-page-drafts-and-mcp-tools](add-page-drafts-and-mcp-tools.md)
 12. [add-page-authoring-guidance](add-page-authoring-guidance.md)
 13. [add-site-pages-view](add-site-pages-view.md)
 14. [port-publishing-to-laravel](port-publishing-to-laravel.md)
