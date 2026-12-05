@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use scraper::{ElementRef, Selector};
 use serde::{Deserialize, Serialize};
 
+use super::allowlist::HONEYPOT_FIELD;
 use super::document::Document;
 use super::problem::{Problem, ProblemKind};
 
@@ -31,7 +32,7 @@ pub struct FormField {
 
 static TITLE: LazyLock<Selector> = LazyLock::new(|| selector("title"));
 static DESCRIPTION: LazyLock<Selector> = LazyLock::new(|| selector(r#"meta[name="description"]"#));
-static SITE_FORM: LazyLock<Selector> = LazyLock::new(|| selector("site-form"));
+pub(super) static SITE_FORM: LazyLock<Selector> = LazyLock::new(|| selector("site-form"));
 
 const IGNORED_INPUTS: [&str; 5] = ["submit", "reset", "button", "image", "hidden"];
 
@@ -49,7 +50,7 @@ impl PageOutline {
         if problems.is_empty() {
             Ok(outline)
         } else {
-            problems.sort_by_key(|problem| problem.line);
+            Problem::sort(&mut problems);
             Err(problems)
         }
     }
@@ -114,7 +115,11 @@ fn forms_in(document: &Document, problems: &mut Vec<Problem>) -> Vec<FormDefinit
         }
 
         let mut fields: Vec<FormField> = Vec::new();
-        for element in form.descendent_elements() {
+        for element in form.descendent_elements().skip(1) {
+            // Publish adds a field by this name to catch bots.
+            if element.attr("name") == Some(HONEYPOT_FIELD) {
+                problem(element, ProblemKind::Honeypot);
+            }
             let Some(field) = field(element) else { continue };
             if field.name.is_empty() {
                 problem(element, ProblemKind::FieldWithoutName);

@@ -1,20 +1,15 @@
-use std::cell::Cell;
+use std::collections::HashSet;
 
-use lol_html::{RewriteStrSettings, element};
-use scraper::ElementRef;
-
-use super::allowlist::{ALLOWED_TAGS, attribute_problem};
+use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, attribute_problem};
 use super::document::Document;
 use super::node::NodePipeline;
 use super::outline::PageOutline;
 use super::problem::{Problem, ProblemKind, Severity};
-use super::rewrite;
 use super::sanitise::survives_sanitiser;
-
-pub const MAX_PAGE_BYTES: usize = 500 * 1024;
+use super::{has_tag, unique};
 
 /// More utility classes than this on one element, with no component class, gets a warning.
-pub const UTILITY_WARNING_THRESHOLD: usize = 8;
+const UTILITY_WARNING_THRESHOLD: usize = 8;
 
 const GENERIC_LINK_TEXT: [&str; 4] = ["click here", "here", "read more", "link"];
 
@@ -45,14 +40,10 @@ pub async fn check_page(
         classes,
     } = house_rules(html, &components(theme_css))?;
 
-    let mut unique: Vec<String> = Vec::new();
-    for (_, class) in &classes {
-        if !unique.contains(class) {
-            unique.push(class.clone());
-        }
-    }
+    let unique = unique(classes.iter().map(|(_, class)| class.as_str()));
     let (invalid, structure) =
         tokio::try_join!(node.invalid_classes(theme_css, &unique), node.validate_structure(html))?;
+    let invalid: HashSet<String> = invalid.into_iter().collect();
 
     // A class the theme can't compile makes no CSS, so it can't break the page.
     problems.extend(
@@ -75,7 +66,7 @@ pub async fn check_page(
     if !has_errors(&problems) && !survives_sanitiser(html) {
         problems.push(page_problem(ProblemKind::Sanitiser));
     }
-    problems.sort_by_key(|problem| problem.line);
+    Problem::sort(&mut problems);
 
     Ok(if has_errors(&problems) {
         Err(problems)
@@ -87,7 +78,7 @@ pub async fn check_page(
     })
 }
 
-pub(super) fn has_errors(problems: &[Problem]) -> bool {
+fn has_errors(problems: &[Problem]) -> bool {
     problems
         .iter()
         .any(|problem| problem.kind.severity() == Severity::Error)
@@ -99,22 +90,14 @@ pub(super) fn page_problem(kind: ProblemKind) -> Problem {
 
 /// The component classes a theme declares with `@utility`, in order.
 pub fn components(theme_css: &str) -> Vec<String> {
-    let mut components: Vec<String> = Vec::new();
-    for (index, _) in theme_css.match_indices("@utility") {
+    unique(theme_css.match_indices("@utility").filter_map(|(index, _)| {
         let rest = &theme_css[index + "@utility".len()..];
-        let name_start = rest.trim_start();
-        if name_start.len() == rest.len() {
-            continue;
-        }
-        let name: String = name_start
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
-            .collect();
-        if !name.is_empty() && !components.contains(&name) {
-            components.push(name);
-        }
-    }
-    components
+        let name = rest.trim_start();
+        let end = name
+            .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-')))
+            .unwrap_or(name.len());
+        (name.len() < rest.len() && end > 0).then(|| &name[..end])
+    }))
 }
 
 struct HouseRules {
@@ -147,7 +130,8 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
         if tag == "img" && element.attr("alt").is_none_or(|alt| alt.trim().is_empty()) {
             problem(ProblemKind::ImageAlt);
         }
-        if tag == "a" && GENERIC_LINK_TEXT.contains(&text(element).trim().to_lowercase().as_str()) {
+        if tag == "a" && GENERIC_LINK_TEXT.contains(&element.text().collect::<String>().trim().to_lowercase().as_str())
+        {
             problem(ProblemKind::LinkText);
         }
 
@@ -171,7 +155,7 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
     }
 
     // Publish adds the canonical URL, CSS and script to the head, so it must be written.
-    if !has_head(html)? {
+    if !has_tag(html, "head")? {
         problems.push(page_problem(ProblemKind::PageHead));
     }
 
@@ -181,21 +165,4 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
         problems,
         classes,
     })
-}
-
-fn text(element: ElementRef) -> String {
-    element.text().collect()
-}
-
-/// Whether the source has a `<head>` tag. html5ever adds one to every tree, so the tree can't say.
-fn has_head(html: &str) -> laravel::Result<bool> {
-    let found = Cell::new(false);
-    rewrite(
-        html,
-        RewriteStrSettings::new().append_element_content_handler(element!("head", |_| {
-            found.set(true);
-            Ok(())
-        })),
-    )?;
-    Ok(found.get())
 }

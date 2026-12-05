@@ -13,7 +13,7 @@ static SANITISER: LazyLock<Builder<'static>> = LazyLock::new(|| {
     let mut builder = Builder::empty();
     builder
         .tags(ALLOWED_TAGS.iter().copied().collect())
-        .generic_attributes(GLOBAL_ATTRIBUTES.into_iter().collect())
+        .generic_attributes(GLOBAL_ATTRIBUTES.iter().copied().collect())
         .generic_attribute_prefixes(HashSet::from([GLOBAL_ATTRIBUTE_PREFIX]))
         .tag_attributes(
             TAG_ATTRIBUTES
@@ -21,7 +21,7 @@ static SANITISER: LazyLock<Builder<'static>> = LazyLock::new(|| {
                 .map(|(tag, attributes)| (*tag, attributes.iter().copied().collect()))
                 .collect::<HashMap<_, _>>(),
         )
-        .url_schemes(ALLOWED_SCHEMES.into_iter().collect())
+        .url_schemes(ALLOWED_SCHEMES.iter().copied().collect())
         .link_rel(None)
         .attribute_filter(|tag, name, value| {
             attribute_problem(tag, name, value)

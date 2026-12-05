@@ -1,17 +1,17 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
 use lol_html::{RewriteStrSettings, element, end_tag};
 
-use super::rewrite;
+use super::{has_tag, rewrite};
 
 pub const ID_ATTRIBUTE: &str = "data-r2c2-id";
 
 const ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 /// An 8-character base36 id, as `packages/html` makes them.
-pub fn random_id() -> String {
+fn random_id() -> String {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).expect("the system's random source");
     bytes
@@ -28,10 +28,9 @@ pub fn assign_element_ids(html: &str) -> laravel::Result<String> {
     assign_element_ids_with(html, random_id)
 }
 
-pub fn assign_element_ids_with(html: &str, new_id: impl FnMut() -> String) -> laravel::Result<String> {
-    let in_body = Rc::new(Cell::new(!has_body(html)?));
-    let seen = RefCell::new(HashSet::new());
-    let new_id = RefCell::new(new_id);
+pub fn assign_element_ids_with(html: &str, mut new_id: impl FnMut() -> String) -> laravel::Result<String> {
+    let in_body = Rc::new(Cell::new(!has_tag(html, "body")?));
+    let mut seen = HashSet::new();
 
     let body = {
         let in_body = in_body.clone();
@@ -44,17 +43,16 @@ pub fn assign_element_ids_with(html: &str, new_id: impl FnMut() -> String) -> la
             }))
         })
     };
-    let ids = element!("*", |el| {
+    let ids = element!("*", move |el| {
         if !in_body.get() || el.tag_name() == "body" {
             return Ok(());
         }
-        let mut seen = seen.borrow_mut();
         let current = el.get_attribute(ID_ATTRIBUTE);
-        let mut id = current.clone().unwrap_or_default();
+        let mut id = current.as_deref().unwrap_or_default().to_owned();
         while id.is_empty() || seen.contains(&id) {
-            id = (new_id.borrow_mut())();
+            id = new_id();
         }
-        if current.as_ref() != Some(&id) {
+        if current.as_deref() != Some(id.as_str()) {
             el.set_attribute(ID_ATTRIBUTE, &id)?;
         }
         seen.insert(id);
@@ -67,16 +65,4 @@ pub fn assign_element_ids_with(html: &str, new_id: impl FnMut() -> String) -> la
             .append_element_content_handler(body)
             .append_element_content_handler(ids),
     )
-}
-
-fn has_body(html: &str) -> laravel::Result<bool> {
-    let found = Cell::new(false);
-    rewrite(
-        html,
-        RewriteStrSettings::new().append_element_content_handler(element!("body", |_| {
-            found.set(true);
-            Ok(())
-        })),
-    )?;
-    Ok(found.get())
 }

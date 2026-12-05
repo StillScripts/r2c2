@@ -1,13 +1,19 @@
 use std::fmt;
 
-use super::check::MAX_PAGE_BYTES;
-use super::release::HONEYPOT_FIELD;
+use super::allowlist::{ASSETS_PREFIX, HONEYPOT_FIELD, MAX_PAGE_BYTES};
 
 /// Something wrong with a page's HTML, at the line where it starts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
     pub line: u64,
     pub kind: ProblemKind,
+}
+
+impl Problem {
+    /// Line order, keeping the order problems were found in within a line.
+    pub fn sort(problems: &mut [Problem]) {
+        problems.sort_by_key(|problem| problem.line);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,7 +147,7 @@ impl fmt::Display for ProblemKind {
             Self::SiteMedia { url } => write!(
                 f,
                 "{url} isn't site media. Upload it and use its {} path.",
-                super::allowlist::ASSETS_PREFIX
+                ASSETS_PREFIX
             ),
             Self::ImageAlt => f.write_str("Images need alt text describing them."),
             Self::LinkText => f.write_str("Link text should say where the link goes."),

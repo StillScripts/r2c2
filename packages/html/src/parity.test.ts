@@ -139,6 +139,7 @@ const CHECKS: { html: string; theme: string }[] = [
 ]
 
 const RELEASE_OPTIONS = {
+  theme: "fixture",
   canonicalUrl: "https://clinic.example/",
   sitekey: "1x00000000000000000000AA",
   elementsUrl: "/_elements/abc.js",
@@ -153,34 +154,29 @@ const RELEASES: {
 }[] = [
   {
     draft: page(`<h1 class="text-ink">Welcome</h1>`),
-    theme: "fixture",
     ...RELEASE_OPTIONS,
   },
   {
     draft: page(`<h1 class="text-ink">Welcome</h1>`),
-    theme: "fixture",
     ...RELEASE_OPTIONS,
     canonicalUrl: undefined,
   },
-  { draft: page(CLEAN_BODY), theme: "fixture", ...RELEASE_OPTIONS },
+  { draft: page(CLEAN_BODY), ...RELEASE_OPTIONS },
   {
     draft: page(CLEAN_BODY),
-    theme: "fixture",
     ...RELEASE_OPTIONS,
     sitekey: undefined,
   },
   {
     draft: page(CLEAN_BODY.replace('name="email"', `name="${HONEYPOT_FIELD}"`)),
-    theme: "fixture",
     ...RELEASE_OPTIONS,
   },
   {
     draft: page(`<h1 class="text-ink eyebrow bg-[#1f5b8a]">Welcome</h1>`),
-    theme: "fixture",
     ...RELEASE_OPTIONS,
   },
-  { draft: page(`<p hidden>x</p>`), theme: "fixture", ...RELEASE_OPTIONS },
-  { draft: r2c2.page, theme: "r2c2", ...RELEASE_OPTIONS },
+  { draft: page(`<p hidden>x</p>`), ...RELEASE_OPTIONS },
+  { draft: r2c2.page, ...RELEASE_OPTIONS, theme: "r2c2" },
 ]
 
 async function fixtures() {

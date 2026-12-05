@@ -1,10 +1,14 @@
 //! The tags, attributes and URLs a page may use, from `packages/html/src/allowlist.ts`.
 
+use super::ids::ID_ATTRIBUTE;
 use super::problem::ProblemKind;
 
 pub const ASSETS_PREFIX: &str = "/assets/";
 
-pub const PLATFORM_TAGS: [&str; 1] = ["site-form"];
+pub const MAX_PAGE_BYTES: usize = 500 * 1024;
+
+/// The field name the honeypot input takes, so a page can't use it (`packages/core`).
+pub const HONEYPOT_FIELD: &str = "website";
 
 pub const ALLOWED_TAGS: &[&str] = &[
     "html",
@@ -72,11 +76,11 @@ pub const ALLOWED_TAGS: &[&str] = &[
     "site-form",
 ];
 
-pub const GLOBAL_ATTRIBUTES: [&str; 7] = ["class", "id", "data-r2c2-id", "role", "lang", "dir", "title"];
+pub const GLOBAL_ATTRIBUTES: &[&str] = &["class", "id", ID_ATTRIBUTE, "role", "lang", "dir", "title"];
 
 pub const GLOBAL_ATTRIBUTE_PREFIX: &str = "aria-";
 
-pub const TAG_ATTRIBUTES: [(&str, &[&str]); 16] = [
+pub const TAG_ATTRIBUTES: &[(&str, &[&str])] = &[
     ("html", &["lang"]),
     ("meta", &["charset", "name", "content"]),
     ("a", &["href", "target", "rel"]),
@@ -111,10 +115,10 @@ pub const TAG_ATTRIBUTES: [(&str, &[&str]); 16] = [
     ("site-form", &["name"]),
 ];
 
-pub const ALLOWED_SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
-const URL_ATTRIBUTES: [&str; 4] = ["href", "src", "srcset", "action"];
-const REQUEST_ATTRIBUTES: [&str; 2] = ["src", "srcset"];
-const META_NAMES: [&str; 2] = ["description", "viewport"];
+pub const ALLOWED_SCHEMES: &[&str] = &["http", "https", "mailto", "tel"];
+const URL_ATTRIBUTES: &[&str] = &["href", "src", "srcset", "action"];
+const REQUEST_ATTRIBUTES: &[&str] = &["src", "srcset"];
+const META_NAMES: &[&str] = &["description", "viewport"];
 
 pub fn tag_attributes(tag: &str) -> &'static [&'static str] {
     TAG_ATTRIBUTES

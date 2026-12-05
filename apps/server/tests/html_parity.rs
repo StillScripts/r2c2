@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use app::html::{
-    NodePipeline, Problem, ReleaseOptions, Severity, StructureIssue, assign_element_ids_with, build_release,
-    check_page, survives_sanitiser,
+    FormDefinition, FormField, NodePipeline, Problem, ReleaseOptions, Severity, StructureIssue,
+    assign_element_ids_with, build_release, check_page, survives_sanitiser,
 };
 use serde::Deserialize;
 
@@ -88,6 +88,24 @@ struct Field {
     max_length: Option<u32>,
 }
 
+impl Form {
+    fn definition(&self) -> FormDefinition {
+        FormDefinition {
+            name: self.name.clone(),
+            fields: self
+                .fields
+                .iter()
+                .map(|field| FormField {
+                    name: field.name.clone(),
+                    kind: field.r#type.clone(),
+                    required: field.required,
+                    max_length: field.max_length,
+                })
+                .collect(),
+        }
+    }
+}
+
 static FIXTURES: LazyLock<Fixtures> =
     LazyLock::new(|| serde_json::from_str(include_str!("fixtures/html-parity.json")).expect("valid fixtures"));
 
@@ -117,9 +135,6 @@ impl NodePipeline for Replay<'_> {
         Ok(self.structure.to_vec())
     }
 }
-
-/// Forms as (name, fields), each field as (name, type, required, max length).
-type Forms = Vec<(String, Vec<(String, String, bool, Option<u32>)>)>;
 
 type Comparable = Vec<(u64, String, String)>;
 
@@ -173,32 +188,8 @@ async fn reports_the_same_issues_and_forms() {
         let theme = &FIXTURES.themes[&case.theme];
         let problems = match check_page(&case.html, theme, &node).await.expect("check") {
             Ok(checked) => {
-                let expected: Forms = case
-                    .forms
-                    .iter()
-                    .map(|form| {
-                        let fields = form
-                            .fields
-                            .iter()
-                            .map(|f| (f.name.clone(), f.r#type.clone(), f.required, f.max_length))
-                            .collect();
-                        (form.name.clone(), fields)
-                    })
-                    .collect();
-                let actual: Forms = checked
-                    .outline
-                    .forms
-                    .iter()
-                    .map(|form| {
-                        let fields = form
-                            .fields
-                            .iter()
-                            .map(|f| (f.name.clone(), f.kind.clone(), f.required, f.max_length))
-                            .collect();
-                        (form.name.clone(), fields)
-                    })
-                    .collect();
-                assert_eq!(actual, expected, "{}", case.html);
+                let expected: Vec<FormDefinition> = case.forms.iter().map(Form::definition).collect();
+                assert_eq!(checked.outline.forms, expected, "{}", case.html);
                 checked.warnings
             }
             Err(problems) => problems,

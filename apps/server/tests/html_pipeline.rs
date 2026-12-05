@@ -79,7 +79,7 @@ async fn refuses_a_page_over_the_size_limit_without_parsing_it() {
 
 #[tokio::test]
 async fn a_head_without_an_end_tag_ends_where_the_body_starts() {
-    let draft = "<html><head><title>Home</title>\n<body><h1 class=\"lead\">Hi</h1></body></html>";
+    let draft = "<html><head><title>Home</title>\n<body><h1 class=\"lead\" data-r2c2-id=\"h\">Hi</h1></body></html>";
     let css_url = |hash: &str| format!("/assets/{hash}.css");
     let options = ReleaseOptions {
         theme_css: "",
@@ -98,9 +98,22 @@ async fn a_head_without_an_end_tag_ends_where_the_body_starts() {
     assert_eq!(
         release.html,
         format!(
-            "<!doctype html>\n<html><head><title>Home</title>\n<link rel=\"stylesheet\" href=\"/assets/{}.css\"><body><h1 class=\"lead\" data-r2c2-id=\"{}\">Hi</h1></body></html>",
-            release.css_hash,
-            release.draft_with_ids.split('"').nth(3).expect("the h1's id")
+            "<!doctype html>\n<html><head><title>Home</title>\n<link rel=\"stylesheet\" href=\"/assets/{}.css\"><body><h1 class=\"lead\" data-r2c2-id=\"h\">Hi</h1></body></html>",
+            release.css_hash
         )
+    );
+}
+
+#[tokio::test]
+async fn the_honeypot_field_name_is_refused_on_save() {
+    let html =
+        "<head><title>T</title></head>\n<site-form name=\"c\"><form>\n<input name=\"website\"></form></site-form>";
+
+    let problems = check_page(html, "", &Node).await.expect("check").expect_err("refused");
+
+    let messages: Vec<String> = problems.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        messages,
+        [r#"Line 3: "website" is reserved; give this field another name."#]
     );
 }

@@ -1,21 +1,19 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use lol_html::html_content::ContentType;
 use lol_html::{RewriteStrSettings, doc_comments, doctype, element, end_tag};
 use sha2::{Digest, Sha256};
 
-use super::allowlist::PLATFORM_TAGS;
-use super::check::{CheckedPage, check_page, has_errors};
+use super::allowlist::HONEYPOT_FIELD;
+use super::check::{CheckedPage, check_page};
 use super::document::Document;
 use super::ids::assign_element_ids;
 use super::node::NodePipeline;
-use super::outline::PageOutline;
+use super::outline::{PageOutline, SITE_FORM};
 use super::problem::{Problem, ProblemKind};
 use super::rewrite;
-
-/// The field name the honeypot input takes, so a page can't use it (`packages/core`).
-pub const HONEYPOT_FIELD: &str = "website";
 
 const HASH_LENGTH: usize = 16;
 
@@ -62,13 +60,15 @@ pub async fn build_release(
 ) -> laravel::Result<Result<Release, Vec<Problem>>> {
     let draft_with_ids = assign_element_ids(draft)?;
     let checked = check_page(&draft_with_ids, options.theme_css, node).await?;
-    let forms = form_problems(&draft_with_ids, options.sitekey);
+    let mut sitekey = sitekey_problems(&draft_with_ids, options.sitekey);
     let CheckedPage { outline, warnings } = match checked {
-        Ok(checked) if forms.is_empty() => checked,
-        Ok(checked) => return Ok(Err(sorted([forms, checked.warnings].concat()))),
-        Err(problems) => return Ok(Err(sorted([problems, forms].concat()))),
+        Ok(checked) if sitekey.is_empty() => checked,
+        Ok(CheckedPage { mut warnings, .. }) | Err(mut warnings) => {
+            sitekey.append(&mut warnings);
+            Problem::sort(&mut sitekey);
+            return Ok(Err(sitekey));
+        }
     };
-    debug_assert!(!has_errors(&warnings));
 
     let Body {
         html: body,
@@ -94,35 +94,20 @@ pub async fn build_release(
     }))
 }
 
-fn sorted(mut problems: Vec<Problem>) -> Vec<Problem> {
-    problems.sort_by_key(|problem| problem.line);
-    problems
-}
-
-/// Forms need a Turnstile site key to publish, and can't use the honeypot's field name.
-fn form_problems(html: &str, sitekey: Option<&str>) -> Vec<Problem> {
-    let document = Document::parse(html);
-    let mut problems = Vec::new();
-    for form in document.html.root_element().descendent_elements() {
-        if form.value().name() != "site-form" {
-            continue;
-        }
-        if sitekey.is_none() {
-            problems.push(Problem {
-                line: document.line(form),
-                kind: ProblemKind::Sitekey,
-            });
-        }
-        for field in form.descendent_elements().skip(1) {
-            if field.attr("name") == Some(HONEYPOT_FIELD) {
-                problems.push(Problem {
-                    line: document.line(field),
-                    kind: ProblemKind::Honeypot,
-                });
-            }
-        }
+/// Forms need a Turnstile site key to publish.
+fn sitekey_problems(html: &str, sitekey: Option<&str>) -> Vec<Problem> {
+    if sitekey.is_some() || !html.contains("<site-form") {
+        return vec![];
     }
-    problems
+    let document = Document::parse(html);
+    document
+        .html
+        .select(&SITE_FORM)
+        .map(|form| Problem {
+            line: document.line(form),
+            kind: ProblemKind::Sitekey,
+        })
+        .collect()
 }
 
 struct Body {
@@ -134,12 +119,12 @@ struct Body {
 
 /// Drops the doctype and comments, and gives each form its site key and honeypot.
 fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
-    let classes = RefCell::new(Vec::<String>::new());
+    let classes = RefCell::new((Vec::<String>::new(), HashSet::<String>::new()));
     let uses_elements = Cell::new(false);
     let add_classes = |class: &str| {
-        let mut classes = classes.borrow_mut();
+        let (classes, seen) = &mut *classes.borrow_mut();
         for token in class.split_whitespace() {
-            if !classes.iter().any(|existing| existing == token) {
+            if seen.insert(token.to_owned()) {
                 classes.push(token.to_owned());
             }
         }
@@ -152,13 +137,11 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
         html,
         RewriteStrSettings::new()
             .append_element_content_handler(element!("*", |el| {
-                if PLATFORM_TAGS.contains(&el.tag_name().as_str()) {
-                    uses_elements.set(true);
-                }
                 add_classes(&el.get_attribute("class").unwrap_or_default());
                 Ok(())
             }))
             .append_element_content_handler(element!("site-form", |el| {
+                uses_elements.set(true);
                 if let Some(sitekey) = sitekey {
                     el.set_attribute("sitekey", sitekey)?;
                 }
@@ -183,7 +166,7 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
 
     Ok(Body {
         html,
-        classes: classes.into_inner(),
+        classes: classes.into_inner().0,
         uses_elements: uses_elements.get(),
     })
 }
@@ -212,7 +195,6 @@ fn head_tags(options: &ReleaseOptions, css_hash: &str, uses_elements: bool) -> S
 fn add_to_head(html: &str, tags: &str) -> laravel::Result<String> {
     let opened = Cell::new(false);
     let added = Rc::new(Cell::new(false));
-    let tags = Rc::new(tags.to_owned());
 
     rewrite(
         html,
@@ -222,7 +204,7 @@ fn add_to_head(html: &str, tags: &str) -> laravel::Result<String> {
                     return Ok(());
                 }
                 let added = added.clone();
-                let tags = tags.clone();
+                let tags = tags.to_owned();
                 el.on_end_tag(end_tag!(move |end| {
                     if !added.replace(true) {
                         end.before(&tags, ContentType::Html);
@@ -232,7 +214,7 @@ fn add_to_head(html: &str, tags: &str) -> laravel::Result<String> {
             }))
             .append_element_content_handler(element!("body", |el| {
                 if opened.get() && !added.replace(true) {
-                    el.before(&tags, ContentType::Html);
+                    el.before(tags, ContentType::Html);
                 }
                 Ok(())
             })),
