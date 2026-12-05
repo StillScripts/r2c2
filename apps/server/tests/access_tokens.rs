@@ -70,11 +70,11 @@ async fn a_user_can_revoke_only_their_own_tokens(app: Application) -> laravel::R
     let (mine, token) = AccessToken::issue(&user, "Claude Code").await?;
     let theirs = AccessToken::factory().create().await?;
 
-    app.delete(&format!("/access-tokens/{}", theirs.id))
+    app.delete(format!("/access-tokens/{}", theirs.id))
         .acting_as(&user)
         .await
         .assert_not_found();
-    app.delete(&format!("/access-tokens/{}", mine.id))
+    app.delete(format!("/access-tokens/{}", mine.id))
         .acting_as(&user)
         .await
         .assert_redirect_to("/");
