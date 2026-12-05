@@ -47,10 +47,10 @@ jobs:
         with:
           workspaces: apps/server
           cache-on-failure: true
+      - run: cargo clippy --all-targets --locked -- -D warnings
       # The theme and parity tests run packages/html's Tailwind pipeline through vpx
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
       - run: vp install --frozen-lockfile
-      - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
