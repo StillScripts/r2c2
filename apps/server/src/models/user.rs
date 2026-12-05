@@ -1,7 +1,18 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+/// The backdrop behind the editor.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum View {
+    Harbour,
+    Coast,
+    Alps,
+}
 
 #[model]
 #[derive(Authenticatable)]
@@ -14,6 +25,8 @@ pub struct User {
     pub password: PasswordHash,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[default]
+    pub view: View,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
