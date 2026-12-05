@@ -12,3 +12,5 @@ Done when you can ask for a new page and for a change to an existing one, previe
 Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-home-screen, build-loft-html-escape-hatch.
 
 Related: [Loft design spec §7](../../docs/design/loft.md#7-components), [§9](../../docs/design/loft.md#9-behaviour), [SPEC §11](../../SPEC.md#11-later-specs-outlines), [add-loft-ai-editing](add-loft-ai-editing.md), [build-loft-home-screen](build-loft-home-screen.md)
+
+On hold: the Loft has no AI of its own ([ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)).

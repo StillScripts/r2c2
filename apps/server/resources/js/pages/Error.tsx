@@ -1,3 +1,7 @@
+import { Head, Link } from "@inertiajs/react"
+
+import { LoftView } from "@/components/loft-view"
+
 interface Props {
   error: {
     status: number
@@ -8,14 +12,22 @@ interface Props {
 export default function Error({ error }: Props) {
   return (
     <>
-      <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-        <main className="flex items-center gap-4 text-[#706f6c]">
-          <span className="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
-            {error.status}
-          </span>
-          <p className="text-sm">{error.message}</p>
-        </main>
-      </div>
+      <Head title={error.message} />
+      <LoftView dim="rgb(6 9 20 / 0.5)" />
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
+        <div className="text-on-view flex flex-col items-center gap-3">
+          <p className="font-mono text-sm text-lamp-text">{error.status}</p>
+          <h1 className="font-serif text-5xl leading-none md:text-[64px]">
+            {error.message}
+          </h1>
+        </div>
+        <Link
+          href="/"
+          className="inline-flex h-11 items-center rounded-full px-5 text-sm font-medium glass outline-none hover:border-white/30 focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          Back to your loft
+        </Link>
+      </main>
     </>
   )
 }

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "@workspace/ui/globals.css";
 
 @source '../js';
 
@@ -6,9 +6,7 @@
 @source not '../../storage';
 @source not '../../target';
 
-@theme {
-  --font-sans:
-    "Instrument Sans", ui-sans-serif, system-ui, sans-serif,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+/* Text placed straight on the view (docs/design/loft.md §4.2). */
+@utility text-on-view {
+  text-shadow: 0 2px 24px rgb(6 20 30 / 0.6);
 }

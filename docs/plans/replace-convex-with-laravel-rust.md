@@ -122,11 +122,12 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - [ ] `port-drafts-and-publishing-to-laravel`: save, the check route, publish, rollback and unpublish with the edge behind a trait.
 - [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload.
 - [ ] `port-enquiry-intake-to-laravel` (parallel with edge sync): signed intake, per-site rate limit, dedupe and email.
-- [ ] `port-auth-and-access-to-laravel`: sign-in, memberships, policies, audit log, staff commands.
+- [x] `add-sign-up-and-sign-in-pages`: sign-up, sign-in and sign-out pages over the Harbour view, with rate-limited sign-in.
+- [ ] `port-auth-and-access-to-laravel`: memberships, policies, audit log, staff commands.
 
 ### Phase 3: the Loft from the design spec
 
-- [ ] `build-loft-shell-on-inertia`: Inertia and React, the glass tokens, the views with the window frame, the header and the view switcher, and sign-in.
+- [ ] `build-loft-shell-on-inertia`: Inertia and React, the glass tokens, the views with the window frame, the header and the view switcher.
 - [ ] `build-loft-html-escape-hatch`: "Open the HTML": the editor with live checks and preview, the publish sheet, history, rollback and unpublish.
 - [ ] `build-loft-site-menu` (parallel): the site switcher's menu with pages, enquiries, the theme, and domains and launch.
 - [ ] `build-loft-home-screen`: the greeting, the summary since your last visit, suggestion chips, "Lately" and your sites.
@@ -140,6 +141,8 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
 
 ### Phase 5: the conversation
+
+On hold: the Loft has no AI of its own, and people work through the MCP server instead ([ADR-032](../decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)).
 
 - [ ] `build-conversation-first-loft`: conversations that create and change pages as drafts, with result cards, plans and placeholders. Starts with an ADR on calling the model and streaming replies.
 - [ ] `add-loft-background-jobs`: long requests as jobs with progress in the header pill and the background panel.
