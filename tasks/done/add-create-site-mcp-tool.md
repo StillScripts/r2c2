@@ -1,6 +1,7 @@
 ---
 title: Add a create_site MCP tool and list sites on Home
 created: 2026-12-05
+completed: 2026-12-05
 ---
 
 The first MCP tool that changes something: `create_site` makes a site from a name, with the caller as its owner, and returns it as `list_sites` does. Home lists the user's sites, so a site made from an assistant shows up there, with an empty state that points to connecting one.
