@@ -736,6 +736,7 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 | Parse, check and minify CSS                    | `lightningcss`             | Error recovery collects every problem in one pass                                                      |
 | Sanitise against the allowlist                 | `ammonia` (on `html5ever`) | The same parser as the outline, so both see one tree                                                   |
 | Compile Tailwind, check classes and themes     | `packages/html` in Node    | No Rust compiler exists; called as a process (ADR-027)                                                 |
+| html-validate's structure rules                | `packages/html` in Node    | Accessibility logic with no Rust equivalent; the same process (ADR-027)                                |
 
 ### 7.1 The contract
 
@@ -750,6 +751,10 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 Fields are `input`, `textarea` and `select` elements inside the `<site-form>`. Inputs of type `submit`, `reset`, `button`, `image` and `hidden` don't count. An input's `kind` is its `type` (default `text`); a `textarea` or `select` uses its tag name. `required` is the attribute's presence, and `max_length` is `maxlength` when it's an integer. `packages/html/src/forms.ts` is the reference, and its tests are the fixtures.
 
 The house rules in `packages/html/src/check.ts` also apply: classes must compile to something in the site's theme (through Tailwind, ADR-027), the page must survive the sanitiser unchanged, and some rules give warnings rather than errors (for example `UTILITY_WARNING_THRESHOLD`).
+
+`src/html/check.rs` ports them as `check_page`. Two parts stay in Node behind the `NodePipeline` trait: Tailwind's class check and html-validate's four structure rules (`heading-level`, `empty-heading`, `input-missing-label`, `wcag/h30`). `ammonia` runs as a second opinion once the rules pass: a page it would change is refused (rule `sanitiser`).
+
+IDs and release rewrites use `lol_html`, which changes only the tags it touches. `packages/html` re-serialises the whole page, normalising quotes, entities and self-closing tags. So output matches TypeScript byte for byte only on pages already in that form, such as everything `packages/html` has saved. A hand-formatted page keeps its formatting, and its hash differs from the one TypeScript would give. `packages/html/src/parity.test.ts` writes `apps/server/tests/fixtures/html-parity.json`, and `tests/html_parity.rs` replays it to check sanitise decisions, IDs, issues and release HTML.
 
 ### 7.2 One function
 

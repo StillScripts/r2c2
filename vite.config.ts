@@ -29,6 +29,8 @@ export default defineConfig({
       "packages/backend/{AGENTS,CLAUDE}.md",
       "docs/design/loft/**",
       "apps/loft/public/views/**",
+      // Written by packages/html/src/parity.test.ts, which compares it byte for byte
+      "apps/server/tests/fixtures/html-parity.json",
     ],
   },
   test: {

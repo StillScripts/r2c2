@@ -44,9 +44,18 @@ impl PageOutline {
     ///
     /// Forms follow `packages/html/src/forms.ts`, so both pipelines agree on what a page declares.
     pub fn parse(html: &str) -> Result<Self, Vec<Problem>> {
-        let document = Document::parse(html);
         let mut problems = Vec::new();
+        let outline = Self::read(&Document::parse(html), &mut problems);
+        if problems.is_empty() {
+            Ok(outline)
+        } else {
+            problems.sort_by_key(|problem| problem.line);
+            Err(problems)
+        }
+    }
 
+    /// The outline of `document`, adding what's wrong with it to `problems`.
+    pub(super) fn read(document: &Document, problems: &mut Vec<Problem>) -> Self {
         let titles: Vec<String> = document
             .html
             .select(&TITLE)
@@ -76,17 +85,10 @@ impl PageOutline {
             }
         };
 
-        let forms = forms_in(&document, &mut problems);
-
-        if problems.is_empty() {
-            Ok(Self {
-                title,
-                description,
-                forms,
-            })
-        } else {
-            problems.sort_by_key(|problem| problem.line);
-            Err(problems)
+        Self {
+            title,
+            description,
+            forms: forms_in(document, problems),
         }
     }
 }

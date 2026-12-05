@@ -18,6 +18,8 @@ The Laravel Rust app already needs Node, to build its frontend. In the spike, Ru
 
 Keep Tailwind in `packages/html`, and add a small command-line entry there that reads a JSON request on stdin (compile a page, list invalid classes, or check a theme) and writes JSON on stdout. The Rust app calls it with `Process::new` and a timeout. Rust handles everything else in the pipeline: parsing, sanitising, element IDs and release rewrites.
 
+**Amended 2026-12-05:** the entry also runs html-validate's structure rules (`validateStructure`), the fourth request. They rest on html-validate's accessibility logic, so porting them would drift, and a save already calls Node for the class check. In Rust, the `NodePipeline` trait in `src/html/node.rs` covers all four requests.
+
 ## Alternatives Considered
 
 ### The Tailwind standalone CLI
