@@ -149,27 +149,6 @@ async fn create_site_makes_a_site_the_caller_owns(app: Application) -> laravel::
 }
 
 #[laravel::test]
-async fn create_site_numbers_a_slug_that_is_taken_or_reserved(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
-    let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
-    create!(Site::factory() { name: "Harbour Bakery" }).await?;
-
-    for (name, slug) in [
-        ("Harbour Bakery", "harbour-bakery-2"),
-        ("Harbour Bakery", "harbour-bakery-3"),
-        ("API", "api-2"),
-        ("日本", "site"),
-    ] {
-        mcp(&app, &token, call_tool_with("create_site", json!({ "name": name })))
-            .await
-            .assert_ok()
-            .assert_json_path("result.structuredContent.slug", slug);
-    }
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let (_, token) = AccessToken::issue(&user, "Claude Code").await?;

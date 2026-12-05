@@ -15,7 +15,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Role, Site, User};
+use crate::models::{Role, Site, SiteSummary, User};
 
 /// The user whose access token authenticated the request, and the request's context, which the
 /// MCP handler adds to it.
@@ -67,36 +67,6 @@ impl IntoCallToolResult for ToolError {
 #[derive(Clone)]
 pub struct Loft {
     tool_router: ToolRouter<Self>,
-}
-
-/// A site the caller belongs to.
-#[derive(Serialize, JsonSchema)]
-pub struct SiteSummary {
-    pub name: String,
-    pub slug: String,
-    #[schemars(with = "String")]
-    pub role: Role,
-}
-
-impl SiteSummary {
-    /// Every site `user` belongs to, by name.
-    pub async fn all_for(user: &User) -> laravel::Result<Vec<Self>> {
-        let sites = user
-            .sites()
-            .joined()
-            .query(|sites| sites.order_by(Site::name))
-            .get()
-            .await?;
-
-        Ok(sites
-            .into_iter()
-            .map(|site| Self {
-                role: site.join.role,
-                name: site.name.clone(),
-                slug: site.slug.clone(),
-            })
-            .collect())
-    }
 }
 
 /// What `create_site` needs.

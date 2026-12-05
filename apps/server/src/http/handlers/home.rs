@@ -1,8 +1,7 @@
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 
-use crate::mcp::SiteSummary;
-use crate::models::{AccessToken, User};
+use crate::models::{AccessToken, SiteSummary, User};
 
 #[laravel::auth::page(home)]
 pub async fn show(user: Authenticated<User>) -> laravel::Result<Page> {

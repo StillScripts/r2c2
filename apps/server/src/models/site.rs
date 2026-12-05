@@ -5,12 +5,16 @@ use laravel::model::{
 };
 use laravel::str::Str;
 use laravel::time::Timestamp;
+use schemars::JsonSchema;
+use serde::Serialize;
 
-use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Role, Theme, User, fill_slug};
+use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Role, Theme, User};
 
 /// Slugs a site can't have, because its address (`<slug>.<SITES_DOMAIN>`, ADR-015) would clash
-/// with a hostname of our own.
-const RESERVED_SLUGS: &[&str] = &["www", "app", "api", "admin", "mail", "docs", "status", "loft"];
+/// with a hostname of our own. Kept in step with `RESERVED_SLUGS` in `packages/core/src/sites.ts`.
+const RESERVED_SLUGS: &[&str] = &[
+    "www", "app", "api", "loft", "docs", "admin", "mail", "status", "help", "blog", "cdn", "assets",
+];
 
 /// A slug is one DNS label, so at most 63 characters; `free_slug` leaves room for a number.
 const MAX_SLUG_LENGTH: usize = 63;
@@ -52,21 +56,22 @@ pub struct Site {
 
 impl Hooks for Site {
     async fn creating(site: &mut Draft<Self>) -> laravel::Result<()> {
-        fill_slug(site, Site::slug, Site::name);
+        if site.get(Site::slug).is_none()
+            && let Some(name) = site.get(Site::name).cloned()
+        {
+            site.set(Site::slug, Self::free_slug(&name).await?);
+        }
 
         Ok(())
     }
 }
 
 impl Site {
-    /// Makes a site called `name`, with `owner` as its owner and a slug no other site has.
+    /// Makes a site called `name`, with `owner` as its owner.
     pub async fn create_for(owner: &User, name: &str) -> laravel::Result<Self> {
-        let name = name.trim();
-
         db::transaction(async |_| {
             let site = create!(Site {
                 name: name,
-                slug: Self::free_slug(name).await?,
                 draft_css: "",
             })
             .await?;
@@ -80,21 +85,11 @@ impl Site {
         .await
     }
 
-    /// The slug for `name`, numbered (`bakery-2`) when another site, or one of our own
-    /// hostnames, already has it.
+    /// The slug for `name`: a DNS label, numbered (`bakery-2`) when another site, or one of our
+    /// own hostnames, already has it.
     async fn free_slug(name: &str) -> laravel::Result<String> {
-        // `slug` keeps letters outside ASCII, which a DNS label can't hold.
-        let ascii: String = name
-            .slug()
-            .chars()
-            .map(|char| if char.is_ascii_alphanumeric() { char } else { '-' })
-            .take(MAX_SLUG_LENGTH - 4)
-            .collect();
-        let mut base = ascii
-            .split('-')
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join("-");
+        let mut base: String = name.ascii().slug().chars().take(MAX_SLUG_LENGTH - 4).collect();
+        base.truncate(base.trim_end_matches('-').len());
         if base.is_empty() {
             base = "site".into();
         }
@@ -127,6 +122,36 @@ impl Site {
             primary_domain_id: domain.map(|domain| domain.id)
         })
         .await
+    }
+}
+
+/// A site someone belongs to, with their role on it: what Home and the MCP server list.
+#[derive(Serialize, JsonSchema)]
+pub struct SiteSummary {
+    pub name: String,
+    pub slug: String,
+    #[schemars(with = "String")]
+    pub role: Role,
+}
+
+impl SiteSummary {
+    /// Every site `user` belongs to, by name.
+    pub async fn all_for(user: &User) -> laravel::Result<Vec<Self>> {
+        let sites = user
+            .sites()
+            .joined()
+            .query(|sites| sites.order_by(Site::name))
+            .get()
+            .await?;
+
+        Ok(sites
+            .into_iter()
+            .map(|site| Self {
+                role: site.join.role,
+                name: site.name.clone(),
+                slug: site.slug.clone(),
+            })
+            .collect())
     }
 }
 
