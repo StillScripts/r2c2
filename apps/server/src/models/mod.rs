@@ -14,7 +14,7 @@ mod user;
 pub use audit_log::{AuditLog, AuditLogFactory};
 pub use domain::{Domain, DomainFactory};
 pub use enquiry::{Enquiry, EnquiryFactory};
-pub use form::{Form, FormFactory};
+pub use form::{Declaration, Form, FormFactory};
 pub use membership::{Membership, Role};
 pub use page::{Page, PageFactory};
 pub use page_version::{PageVersion, PageVersionFactory};

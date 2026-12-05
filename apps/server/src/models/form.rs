@@ -1,5 +1,5 @@
 use laravel::db::Json;
-use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, join_row, model};
 use laravel::time::Timestamp;
 
 use crate::html::FormField;
@@ -19,9 +19,16 @@ pub struct Form {
     pub site: BelongsTo<Site>,
     /// The live pages that declare this form. None means the form is retired.
     #[belongs_to_many]
-    pub pages: BelongsToMany<Page>,
+    pub pages: BelongsToMany<Page, Declaration>,
     #[has_many]
     pub enquiries: HasMany<Enquiry>,
+}
+
+/// A live page declaring a form, in `form_page`.
+#[join_row(table = "form_page")]
+pub struct Declaration {
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[factory(Form)]

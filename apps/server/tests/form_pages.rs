@@ -14,6 +14,11 @@ async fn a_form_can_sit_on_several_pages(_app: Application) -> laravel::Result<(
     form.load(Form::pages).await?;
 
     assert_eq!(form.pages.len(), 2);
+    assert!(
+        form.pages
+            .iter()
+            .all(|page| page.join.created_at <= laravel::now().into())
+    );
     assert_eq!(home.forms().count().await?, 1);
 
     Ok(())
