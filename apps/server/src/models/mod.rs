@@ -20,7 +20,7 @@ pub use form::{Declaration, Form, FormFactory};
 pub use membership::{Membership, Role};
 pub use page::{DraftError, MAX_PATH_LENGTH, Page, PageFactory, PageSummary};
 pub use page_version::{PageVersion, PageVersionFactory};
-pub use release::{Release, ReleaseFactory};
+pub use release::{Release, ReleaseFactory, ReleaseSummary};
 pub use site::{Site, SiteFactory, SiteSummary};
 pub use stylesheet::{Stylesheet, StylesheetFactory};
 pub use theme::{Theme, ThemeFactory};

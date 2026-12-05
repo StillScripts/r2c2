@@ -1,15 +1,21 @@
+use laravel::db::{self, col};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use schemars::JsonSchema;
+use serde::Serialize;
 
 use crate::models::{Page, PageVersion, User};
 
-/// One move of a page's live pointer. No version means the page was taken offline.
+/// One move of a page's live pointer. No version means the page was taken offline from `path`.
 #[model]
 pub struct Release {
     pub id: u64,
     pub page_id: u64,
     pub page_version_id: Option<u64>,
     pub user_id: Option<u64>,
+    /// Where the page was served from this release on, or taken offline from.
+    #[default]
+    pub path: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -19,6 +25,56 @@ pub struct Release {
     pub page_version: BelongsTo<Option<PageVersion>>,
     #[belongs_to]
     pub user: BelongsTo<Option<User>>,
+}
+
+/// One entry in a page's history, as the Loft and `get_page_history` show it.
+#[derive(Serialize, JsonSchema)]
+pub struct ReleaseSummary {
+    /// When the page went live or offline.
+    #[schemars(with = "String")]
+    pub at: Timestamp,
+    /// Who did it, if their account still exists.
+    pub by: Option<String>,
+    /// Where the page was served from then on, or taken offline from.
+    pub path: String,
+    /// The hash of the version put live, which `rollback_page` takes. None when the page went offline.
+    pub version: Option<String>,
+    /// That version's title.
+    pub title: Option<String>,
+}
+
+impl ReleaseSummary {
+    /// `page`'s releases, newest first, without the versions' HTML.
+    pub async fn all_for(page: &Page) -> laravel::Result<Vec<Self>> {
+        #[derive(db::FromRow)]
+        struct Row {
+            created_at: Timestamp,
+            name: Option<String>,
+            path: String,
+            hash: Option<String>,
+            title: Option<String>,
+        }
+
+        let rows: Vec<Row> = db::table("releases as r")
+            .left_join("users as u", col("u.id").eq(col("r.user_id")))
+            .left_join("page_versions as v", col("v.id").eq(col("r.page_version_id")))
+            .select(["r.created_at", "u.name", "r.path", "v.hash", "v.title"])
+            .filter(col("r.page_id").eq(page.id))
+            .order_by(col("r.id").desc())
+            .get()
+            .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| Self {
+                at: row.created_at,
+                by: row.name,
+                path: row.path,
+                version: row.hash,
+                title: row.title,
+            })
+            .collect())
+    }
 }
 
 #[factory(Release)]

@@ -1,6 +1,7 @@
 ---
 title: Port publishing to Laravel
 created: 2026-12-04
+plan: docs/plans/port-publishing-to-laravel.md
 ---
 
 Publish, rollback and unpublish as services in one transaction each, with the edge behind a trait and a fake in tests. Publish writes the version, stylesheet, release, live pointer, form registry and revision together. No claim tables. Saving drafts and the check came first, in [add-page-drafts-and-mcp-tools](../done/add-page-drafts-and-mcp-tools.md).

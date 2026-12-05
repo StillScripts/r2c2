@@ -2,6 +2,11 @@ import { readFile, writeFile } from "node:fs/promises"
 
 const source = new URL("../../elements/dist/site-elements.js", import.meta.url)
 const target = new URL("../elements.gen.ts", import.meta.url)
+// The Laravel server compiles the bundle in (apps/server/src/publishing.rs)
+const serverCopy = new URL(
+  "../../../apps/server/resources/elements/site-elements.js",
+  import.meta.url
+)
 
 const js = await readFile(source, "utf8")
 await writeFile(
@@ -10,3 +15,4 @@ await writeFile(
 export const ELEMENTS_JS = ${JSON.stringify(js)}
 `
 )
+await writeFile(serverCopy, js)

@@ -1,22 +1,11 @@
 import { Link } from "@inertiajs/react"
 import { buttonVariants } from "@workspace/ui/components/button"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ChevronRight } from "lucide-react"
 
+import { LivePill, MovedNote, Time } from "@/components/page-status"
 import type { SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
-import type { View } from "@/types"
-
-type PageSummary = {
-  title: string
-  path: string
-  live: boolean
-  updated_at: string
-}
-
-const changed = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-})
+import type { PageSummary, View } from "@/types"
 
 /** A site's pages, read-only: assistants make and change them (ADR-032). */
 export default function Site({
@@ -55,28 +44,28 @@ export default function Site({
         {pages.length > 0 ? (
           <ul className="flex flex-col divide-y divide-white/10">
             {pages.map((page) => (
-              <li key={page.path} className="flex items-center gap-3 py-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate font-medium">{page.title}</span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {page.path}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Changed{" "}
-                    <time dateTime={page.updated_at}>
-                      {changed.format(new Date(page.updated_at))}
-                    </time>
-                  </span>
-                </div>
-                <span
-                  className={
-                    page.live
-                      ? "rounded-full bg-lamp-tint px-2.5 py-1 text-xs text-lamp-text"
-                      : "rounded-full bg-fill-1 px-2.5 py-1 text-xs text-muted-foreground"
-                  }
+              <li key={page.path}>
+                <Link
+                  href={`/sites/${site.slug}/pages/${page.slug}`}
+                  className="-mx-2 flex items-center gap-3 rounded-2xl px-2 py-3 transition-colors outline-none hover:bg-fill-1 focus-visible:ring-3 focus-visible:ring-ring/30"
                 >
-                  {page.live ? "Live" : "Draft"}
-                </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate font-medium">{page.title}</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground">
+                      {page.path}
+                    </span>
+                    <MovedNote page={page} />
+                    <span className="text-xs text-muted-foreground">
+                      Changed <Time value={page.updated_at} />
+                    </span>
+                  </div>
+                  <LivePill live={page.live} />
+                  <ChevronRight
+                    aria-hidden="true"
+                    strokeWidth={1.8}
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                </Link>
               </li>
             ))}
           </ul>

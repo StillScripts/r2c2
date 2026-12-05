@@ -22,6 +22,9 @@ pub enum DraftError {
     Problems(Vec<Problem>),
     /// Another page on the site has the path.
     PathTaken,
+    /// Another page on the site has moved away from the path but is still served there until
+    /// its next release.
+    PathStillLive,
 }
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.
@@ -35,6 +38,9 @@ pub struct Page {
     pub path: String,
     pub draft_html: String,
     pub live_version_id: Option<u64>,
+    /// Where the live version is served. It differs from `path` after a move, until the next
+    /// release.
+    pub live_path: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -105,6 +111,10 @@ impl Page {
             Err(problems) => return Ok(Err(DraftError::Problems(problems))),
         };
 
+        if Self::live_elsewhere(site.id, &path, None).await? {
+            return Ok(Err(DraftError::PathStillLive));
+        }
+
         let created = create!(Page {
             site: site,
             title: outline.title,
@@ -134,6 +144,11 @@ impl Page {
             path => path.flatten(),
         };
         let site_id = self.site_id;
+        if let Some(path) = &path
+            && Self::live_elsewhere(site_id, path, Some(self.id)).await?
+        {
+            return Ok(Err(DraftError::PathStillLive));
+        }
 
         let mut warnings = Vec::new();
         let mut update = self.update();
@@ -157,6 +172,15 @@ impl Page {
             Ok(()) => Ok(warnings),
             Err(error) => Err(Self::clash(site_id, path.as_deref(), error).await?),
         })
+    }
+
+    /// Whether a page other than `except` is still served at `path`, having moved away from it.
+    async fn live_elsewhere(site_id: u64, path: &str, except: Option<u64>) -> laravel::Result<bool> {
+        let mut live = Page::site_id.eq(site_id) & Page::live_path.eq(path);
+        if let Some(id) = except {
+            live &= Page::id.ne(id);
+        }
+        Page::query().filter(live).exists().await
     }
 
     /// A failed write that clashed with another page's path. Slugs are numbered when a page is
@@ -194,14 +218,17 @@ impl Page {
         Ok(slug)
     }
 
-    /// The only place that sets `live_version_id`: refuses a version of another page.
+    /// The only place that sets `live_version_id`: refuses a version of another page. The version
+    /// goes live at the page's current path, which applies any move since the last release.
     pub async fn set_live_version(&mut self, version: Option<&PageVersion>) -> laravel::Result<()> {
         if version.is_some_and(|version| version.page_id != self.id) {
             return Err(laravel::Error::msg("the live version must belong to the page"));
         }
 
+        let live_path = version.map(|_| self.path.clone());
         update!(self {
-            live_version_id: version.map(|version| version.id)
+            live_version_id: version.map(|version| version.id),
+            live_path: live_path,
         })
         .await
     }
@@ -210,10 +237,15 @@ impl Page {
 /// A page without its HTML, as the Loft and `list_pages` list it.
 #[derive(Serialize, JsonSchema)]
 pub struct PageSummary {
+    /// Names the page in the Loft's address for it. It never changes.
+    pub slug: String,
     pub path: String,
     pub title: String,
     /// Whether a version of the page is published.
     pub live: bool,
+    /// Where the published version is served: `path` until the page moves, then its old path
+    /// until it's next published.
+    pub live_path: Option<String>,
     /// When the draft last changed.
     #[schemars(with = "String")]
     pub updated_at: Timestamp,
@@ -222,9 +254,11 @@ pub struct PageSummary {
 impl From<&Page> for PageSummary {
     fn from(page: &Page) -> Self {
         Self {
+            slug: page.slug.clone(),
             path: page.path.clone(),
             title: page.title.clone(),
             live: page.live_version_id.is_some(),
+            live_path: page.live_path.clone(),
             updated_at: page.updated_at,
         }
     }
@@ -235,14 +269,16 @@ impl PageSummary {
     pub async fn all_for(site: &Site) -> laravel::Result<Vec<Self>> {
         #[derive(db::FromRow)]
         struct Row {
+            slug: String,
             path: String,
             title: String,
             live_version_id: Option<u64>,
+            live_path: Option<String>,
             updated_at: Timestamp,
         }
 
         let rows: Vec<Row> = db::table("pages")
-            .select(["path", "title", "live_version_id", "updated_at"])
+            .select(["slug", "path", "title", "live_version_id", "live_path", "updated_at"])
             .filter(col("site_id").eq(site.id))
             .order_by("path")
             .get()
@@ -251,9 +287,11 @@ impl PageSummary {
         Ok(rows
             .into_iter()
             .map(|row| Self {
+                slug: row.slug,
                 path: row.path,
                 title: row.title,
                 live: row.live_version_id.is_some(),
+                live_path: row.live_path,
                 updated_at: row.updated_at,
             })
             .collect())

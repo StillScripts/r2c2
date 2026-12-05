@@ -4,3 +4,24 @@ export type View = "harbour" | "coast" | "alps"
 export type SharedProps = {
   user: { name: string; email: string } | null
 }
+
+/** A page without its HTML (`PageSummary`). */
+export type PageSummary = {
+  slug: string
+  path: string
+  title: string
+  live: boolean
+  /** Where the live version is served; differs from `path` after a move, until the next publish. */
+  live_path: string | null
+  updated_at: string
+}
+
+/** When a page went live or offline (`ReleaseSummary`). */
+export type ReleaseSummary = {
+  at: string
+  by: string | null
+  path: string
+  /** The version's hash; null when the page went offline. */
+  version: string | null
+  title: string | null
+}

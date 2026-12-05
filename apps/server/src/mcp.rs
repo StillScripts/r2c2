@@ -20,7 +20,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::html::{NodeProcess, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
-use crate::models::{DraftError, MAX_PATH_LENGTH, Membership, Page, PageSummary, Role, Site, SiteSummary, User};
+use crate::models::{
+    DraftError, MAX_PATH_LENGTH, Membership, Page, PageSummary, ReleaseSummary, Role, Site, SiteSummary, User,
+};
+use crate::publishing::{self, PublishError};
 
 /// The user whose access token authenticated the request, and the request's context, which the
 /// MCP handler adds to it.
@@ -73,6 +76,29 @@ impl From<DraftError> for ToolError {
             }
             DraftError::BadPath => bad_path(),
             DraftError::PathTaken => "Another page on this site already has that path.".into(),
+            DraftError::PathStillLive => {
+                "Another page on this site moved away from that path but is still live there until it's next published. Publish that page first.".into()
+            }
+        })
+    }
+}
+
+impl From<PublishError> for ToolError {
+    fn from(error: PublishError) -> Self {
+        Self::invalid(match error {
+            PublishError::Problems(problems) => {
+                let (errors, _) = Problem::by_severity(problems);
+                format!(
+                    "The page wasn't published. Fix these errors in the draft with update_page, then publish again:\n{}",
+                    lines(&errors).join("\n")
+                )
+            }
+            PublishError::FormClash { form, path } => format!(
+                r#"The page wasn't published: the live page at {path} has a form called "{form}" with different fields. Give the forms the same fields, or a different name."#
+            ),
+            PublishError::NoVersion => "There's no such version of this page. get_page_history lists them.".into(),
+            PublishError::AlreadyLive => "That version is already live.".into(),
+            PublishError::NotLive => "The page isn't published.".into(),
         })
     }
 }
@@ -161,6 +187,18 @@ pub struct PageChanges {
     pub new_path: Option<String>,
 }
 
+/// Which version to put back.
+#[derive(Deserialize, JsonSchema)]
+pub struct RollbackTarget {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// Where the page is served, such as / or /about.
+    pub path: String,
+    /// The version's hash, from get_page_history. Leave it out for the version live before the
+    /// current one.
+    pub version: Option<String>,
+}
+
 /// What `check_page` checks.
 #[derive(Deserialize, JsonSchema)]
 pub struct PageDraft {
@@ -221,6 +259,22 @@ pub struct SavedPage {
     #[serde(flatten)]
     pub summary: PageSummary,
     pub warnings: Vec<String>,
+}
+
+/// A page that has gone live, and the version now live.
+#[derive(Serialize, JsonSchema)]
+pub struct LivePage {
+    #[serde(flatten)]
+    pub summary: PageSummary,
+    /// The live version's hash, as get_page_history lists it.
+    pub version: String,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct History {
+    /// Newest first.
+    pub releases: Vec<ReleaseSummary>,
 }
 
 /// What the checks found: errors block a save, warnings don't.
@@ -414,6 +468,80 @@ impl Loft {
         Ok(Json(SavedPage {
             summary: PageSummary::from(&page),
             warnings: lines(&warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Publish a page's draft, so it's served at its path. The draft is checked again, and an \
+                       error refuses it. Publish only when the user has asked for it or agreed to it."
+    )]
+    async fn publish_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
+    ) -> Result<Json<LivePage>, ToolError> {
+        let site = site(&user, &slug).await?;
+        let mut page = page(&site, &path).await?;
+
+        let published = publishing::publish(&site, &mut page, &user, &NodeProcess::configured()).await??;
+
+        Ok(Json(LivePage {
+            summary: PageSummary::from(&page),
+            version: published.version.hash,
+            warnings: lines(&published.warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Put an earlier published version of a page live again, at the page's current path. \
+                       The draft is left as it is."
+    )]
+    async fn rollback_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(RollbackTarget {
+            site: slug,
+            path,
+            version,
+        }): Parameters<RollbackTarget>,
+    ) -> Result<Json<LivePage>, ToolError> {
+        let mut page = page(&site(&user, &slug).await?.model, &path).await?;
+
+        let version = publishing::rollback(&mut page, version.as_deref(), &user).await??;
+
+        Ok(Json(LivePage {
+            summary: PageSummary::from(&page),
+            version: version.hash,
+            warnings: Vec::new(),
+        }))
+    }
+
+    #[tool(description = "Take a published page offline. Its draft and history stay, so it can be published again.")]
+    async fn unpublish_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
+    ) -> Result<Json<PageSummary>, ToolError> {
+        let mut page = page(&site(&user, &slug).await?.model, &path).await?;
+
+        publishing::unpublish(&mut page, &user).await??;
+
+        Ok(Json(PageSummary::from(&page)))
+    }
+
+    #[tool(
+        description = "List the times a page went live or offline, newest first, with each version's hash for \
+                       rollback_page."
+    )]
+    async fn get_page_history(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
+    ) -> Result<Json<History>, ToolError> {
+        let page = page(&site(&user, &slug).await?.model, &path).await?;
+
+        Ok(Json(History {
+            releases: ReleaseSummary::all_for(&page).await?,
         }))
     }
 
