@@ -744,7 +744,7 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 "Valid HTML" is not something a parser can decide, because browsers accept anything. The app enforces its own contract. A page's HTML must have:
 
 - exactly one `<title>` with non-empty text;
-- at most one `<meta name="description">` (optional, but if present it has content);
+- at most one `<meta name="description">` (optional, but if present it has content; `check.ts` requires one, so this differs on purpose);
 - for every `<site-form>`: a `name` attribute matching `FORM_NAME` (lowercase letters, numbers and hyphens), unique within the page, and at least one field with a name;
 - field names unique within their form;
 - no honeypot field written by hand, and a Turnstile site key on the site when the page has a form.
@@ -813,6 +813,7 @@ Requirements:
 - `Problem` variants map to user-facing validation messages on the save and publish requests.
 - `kind` in `FormField` is the HTML `type` attribute (stored under the name `kind` because `type` is a Rust keyword).
 - Problems carry a severity: errors block, warnings don't.
+- Problems carry the line their element starts on, shown as `Line N: message` like `formatIssue` in `packages/html`. html5ever reports lines but not columns, so `src/html/document.rs` wraps scraper's tree sink to record them.
 
 ### 7.3 Change tracking
 
