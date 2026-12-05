@@ -2,6 +2,10 @@ import { Form, usePage } from "@inertiajs/react"
 import { Button } from "@workspace/ui/components/button"
 import { LogOut } from "lucide-react"
 
+import {
+  ConnectAssistant,
+  type AccessToken,
+} from "@/components/connect-assistant"
 import { PageShell } from "@/layouts/page-shell"
 import type { SharedProps, View } from "@/types"
 
@@ -14,7 +18,15 @@ function initials(name: string) {
     .join("")
 }
 
-export default function Home({ view }: { view: View }) {
+export default function Home({
+  view,
+  access_tokens,
+  mcp_url,
+}: {
+  view: View
+  access_tokens: AccessToken[]
+  mcp_url: string
+}) {
   const { user } = usePage<SharedProps>().props
   if (!user) return null
 
@@ -48,15 +60,7 @@ export default function Home({ view }: { view: View }) {
       <h1 className="font-serif text-[52px] leading-[0.95] tracking-[-0.01em] text-on-view md:text-[84px]">
         Hello, {user.name.split(/\s+/)[0]}.
       </h1>
-      <div className="flex max-w-md flex-col items-center gap-2 rounded-[26px] px-6 py-5 glass">
-        <span className="rounded-full bg-lamp-tint px-3 py-1 text-xs font-semibold tracking-[0.08em] text-lamp-soft uppercase">
-          Coming soon
-        </span>
-        <p className="text-[15px] leading-normal text-balance">
-          Your loft is ready. Next, you'll connect Claude or ChatGPT here and
-          build your site by asking.
-        </p>
-      </div>
+      <ConnectAssistant mcpUrl={mcp_url} accessTokens={access_tokens} />
     </PageShell>
   )
 }

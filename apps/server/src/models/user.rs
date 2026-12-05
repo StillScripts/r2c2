@@ -1,11 +1,11 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
-use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Membership, Site};
+use crate::models::{AccessToken, Membership, Site};
 
 /// The backdrop behind the editor.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -34,6 +34,8 @@ pub struct User {
 
     #[belongs_to_many]
     pub sites: BelongsToMany<Site, Membership>,
+    #[has_many]
+    pub access_tokens: HasMany<AccessToken>,
 }
 
 #[factory(User)]
