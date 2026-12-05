@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Its "No Rust in CI" rule is superseded by [ADR-035](ADR-035-run-server-checks-in-ci-before-cutover.md).
 
 ## Date
 
