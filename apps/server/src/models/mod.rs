@@ -1,3 +1,4 @@
+mod audit_log;
 mod domain;
 mod enquiry;
 mod form;
@@ -10,6 +11,7 @@ mod stylesheet;
 mod theme;
 mod user;
 
+pub use audit_log::{AuditLog, AuditLogFactory};
 pub use domain::{Domain, DomainFactory};
 pub use enquiry::{Enquiry, EnquiryFactory};
 pub use form::{Form, FormFactory};
