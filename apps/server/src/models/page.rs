@@ -1,10 +1,26 @@
+use laravel::db;
 use laravel::model::{
     BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update,
 };
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site, fill_slug};
+use crate::html::{CheckedDraft, NodePipeline, Problem, check_draft};
+use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site};
+
+/// A page path is at most this long, as in `packages/core/src/pages.ts`.
+pub const MAX_PATH_LENGTH: usize = 200;
+
+/// Why a draft wasn't saved.
+#[derive(Debug, PartialEq)]
+pub enum DraftError {
+    /// The path isn't `/` or kebab-case segments (`Page::parse_path`).
+    BadPath,
+    /// The page broke the house rules: every problem, warnings included, in line order.
+    Problems(Vec<Problem>),
+    /// Another page on the site has the path.
+    PathTaken,
+}
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.
 #[model(hooks)]
@@ -36,13 +52,146 @@ pub struct Page {
 
 impl Hooks for Page {
     async fn creating(page: &mut Draft<Self>) -> laravel::Result<()> {
-        fill_slug(page, Page::slug, Page::title);
+        if page.get(Page::slug).is_none()
+            && let (Some(site_id), Some(title)) = (page.get(Page::site_id).copied(), page.get(Page::title).cloned())
+        {
+            page.set(Page::slug, Self::free_slug(site_id, &title).await?);
+        }
 
         Ok(())
     }
 }
 
 impl Page {
+    /// Normalises a typed-in path to `/` or lowercase kebab-case segments (`/services/roofing`),
+    /// or `None` if it isn't one. Ports `parsePagePath` in `packages/core/src/pages.ts`, except
+    /// that percent-encoded characters are refused rather than decoded.
+    pub fn parse_path(input: &str) -> Option<String> {
+        let segments: Vec<String> = input
+            .trim()
+            .split('/')
+            .filter(|segment| !segment.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        let path = format!("/{}", segments.join("/"));
+
+        (path.len() <= MAX_PATH_LENGTH && segments.iter().all(|segment| is_kebab_case(segment))).then_some(path)
+    }
+
+    /// The page on site `site_id` at `path`, already normalised.
+    pub async fn at(site_id: u64, path: &str) -> laravel::Result<Option<Self>> {
+        Page::first_where(Page::site_id.eq(site_id) & Page::path.eq(path)).await
+    }
+
+    /// Saves a new page at `path` on `site` (spec 8.1), or says why not. Returns the page and
+    /// the warnings that didn't block it.
+    pub async fn create_draft(
+        site: &Site,
+        path: &str,
+        html: &str,
+        node: &impl NodePipeline,
+    ) -> laravel::Result<Result<(Self, Vec<Problem>), DraftError>> {
+        let Some(path) = Self::parse_path(path) else {
+            return Ok(Err(DraftError::BadPath));
+        };
+        let CheckedDraft {
+            draft_with_ids,
+            outline,
+            warnings,
+        } = match check_draft(html, &site.draft_css, node).await? {
+            Ok(checked) => checked,
+            Err(problems) => return Ok(Err(DraftError::Problems(problems))),
+        };
+
+        let created = create!(Page {
+            site: site,
+            title: outline.title,
+            description: outline.description,
+            path: &path,
+            draft_html: draft_with_ids,
+        })
+        .await;
+
+        Ok(match created {
+            Ok(page) => Ok((page, warnings)),
+            Err(error) => Err(Self::clash(site.id, Some(&path), error).await?),
+        })
+    }
+
+    /// Changes the page's draft to `html`, moves it to `path`, or both, in one write (spec 8.1).
+    /// `theme_css` is the page's site's theme. Returns the warnings that didn't block it.
+    pub async fn save_draft(
+        &mut self,
+        theme_css: &str,
+        html: Option<&str>,
+        path: Option<&str>,
+        node: &impl NodePipeline,
+    ) -> laravel::Result<Result<Vec<Problem>, DraftError>> {
+        let path = match path.map(Self::parse_path) {
+            Some(None) => return Ok(Err(DraftError::BadPath)),
+            path => path.flatten(),
+        };
+        let site_id = self.site_id;
+
+        let mut warnings = Vec::new();
+        let mut update = self.update();
+        if let Some(html) = html {
+            match check_draft(html, theme_css, node).await? {
+                Ok(checked) => {
+                    update = update
+                        .draft_html(checked.draft_with_ids)
+                        .title(checked.outline.title)
+                        .description(checked.outline.description);
+                    warnings = checked.warnings;
+                }
+                Err(problems) => return Ok(Err(DraftError::Problems(problems))),
+            }
+        }
+        if let Some(path) = &path {
+            update = update.path(path);
+        }
+
+        Ok(match update.await {
+            Ok(()) => Ok(warnings),
+            Err(error) => Err(Self::clash(site_id, path.as_deref(), error).await?),
+        })
+    }
+
+    /// A failed write that clashed with another page's path. Slugs are numbered when a page is
+    /// made, so the path's is the only unique index a draft can hit.
+    async fn clash(site_id: u64, path: Option<&str>, error: laravel::Error) -> laravel::Result<DraftError> {
+        match path {
+            Some(path) if db::is_unique_violation(&error) && Self::at(site_id, path).await?.is_some() => {
+                Ok(DraftError::PathTaken)
+            }
+            _ => Err(error),
+        }
+    }
+
+    /// The slug for a page titled `title`, numbered (`about-us-2`) when another page on the site
+    /// already has it. It names the page in the Loft and never changes, so it can drift from the
+    /// title.
+    async fn free_slug(site_id: u64, title: &str) -> laravel::Result<String> {
+        let mut base = title.slug();
+        if base.is_empty() {
+            base = "page".into();
+        }
+
+        let mut slug = base.clone();
+        for number in 2.. {
+            let taken = Page::query()
+                .filter(Page::site_id.eq(site_id) & Page::slug.eq(&slug))
+                .exists()
+                .await?;
+            if !taken {
+                break;
+            }
+            slug = format!("{base}-{number}");
+        }
+
+        Ok(slug)
+    }
+
     /// The only place that sets `live_version_id`: refuses a version of another page.
     pub async fn set_live_version(&mut self, version: Option<&PageVersion>) -> laravel::Result<()> {
         if version.is_some_and(|version| version.page_id != self.id) {
@@ -54,6 +203,11 @@ impl Page {
         })
         .await
     }
+}
+
+/// Lowercase letters and digits, in words joined by single hyphens: a slug as `Str::slug` makes one.
+fn is_kebab_case(segment: &str) -> bool {
+    segment.is_ascii() && segment.slug() == segment
 }
 
 #[factory(Page)]

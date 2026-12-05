@@ -1,6 +1,8 @@
 ---
 title: Add page drafts and the MCP page tools
 created: 2026-12-05
+plan: docs/plans/add-page-drafts-and-mcp-tools.md
+completed: 2026-12-05
 ---
 
 The save half of drafts and publishing, and the tools an assistant uses to make pages. A draft service saves a page's HTML in one transaction: it runs the house rules against the site's theme, refuses the save on errors and returns warnings, assigns element IDs (ADR-005), and fills the title and description from the page's metadata. MCP tools on top: `list_pages`, `get_page` (draft HTML, path, live or not), `create_page`, `update_page` and `check_page` (the same problems with line numbers, without saving). Each checks that the caller belongs to the site. Problems come back as `isError` results the assistant can fix and retry.

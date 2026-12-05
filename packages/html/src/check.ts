@@ -87,7 +87,9 @@ export async function checkPage(html: string, theme: Theme) {
       warn(
         element,
         "prefer-components",
-        `${tokens.length} utility classes. Consider a component class like ${[...theme.components].join(", ")}.`
+        theme.components.size > 0
+          ? `${tokens.length} utility classes. Consider a component class like ${[...theme.components].join(", ")}.`
+          : `${tokens.length} utility classes. Consider adding a component class for this to the site's theme.`
       )
     }
   }

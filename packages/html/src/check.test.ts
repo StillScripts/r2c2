@@ -246,4 +246,20 @@ describe("checkPage", () => {
         .warnings
     ).toEqual([])
   })
+
+  it("suggests adding a component class when the theme has none", async () => {
+    const utilities =
+      "flex p-4 m-2 gap-2 text-sm bg-white font-sans rounded items-center"
+    const { warnings } = await checkPage(
+      page(`<h1>Title</h1><div class="${utilities}">x</div>`),
+      await loadTheme("")
+    )
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        rule: "prefer-components",
+        message:
+          "9 utility classes. Consider adding a component class for this to the site's theme.",
+      }),
+    ])
+  })
 })

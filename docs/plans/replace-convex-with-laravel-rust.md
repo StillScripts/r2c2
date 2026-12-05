@@ -129,7 +129,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 
 ### Phase 3: the MCP-first MVP
 
-- [ ] `add-page-drafts-and-mcp-tools`: the draft service (house rules, element IDs, errors refuse and warnings return) and the `list_pages`, `get_page`, `create_page`, `update_page` and `check_page` tools.
+- [x] `add-page-drafts-and-mcp-tools`: the draft service (house rules, element IDs, errors refuse and warnings return) and the `list_pages`, `get_page`, `create_page`, `update_page` and `check_page` tools.
 - [ ] `add-page-authoring-guidance` (after the page tools): server instructions with the house rules, `get_theme` and `update_theme`, with `sites/r2c2` as the example.
 - [ ] `add-site-pages-view` (parallel with the guidance): a site's pages on a glass list, read-only.
 - [ ] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.

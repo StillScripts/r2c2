@@ -14,6 +14,13 @@ impl Problem {
     pub fn sort(problems: &mut [Problem]) {
         problems.sort_by_key(|problem| problem.line);
     }
+
+    /// The errors, then the warnings.
+    pub fn by_severity(problems: Vec<Problem>) -> (Vec<Problem>, Vec<Problem>) {
+        problems
+            .into_iter()
+            .partition(|problem| problem.kind.severity() == Severity::Error)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,6 +170,10 @@ impl fmt::Display for ProblemKind {
             Self::Sanitiser => f.write_str("The sanitiser changed a page that passed the house rules."),
             Self::Sitekey => f.write_str("Forms can't be published yet: the site has no Turnstile site key."),
             Self::Honeypot => write!(f, r#""{HONEYPOT_FIELD}" is reserved; give this field another name."#),
+            Self::PreferComponents { count, components } if components.is_empty() => write!(
+                f,
+                "{count} utility classes. Consider adding a component class for this to the site's theme."
+            ),
             Self::PreferComponents { count, components } => write!(
                 f,
                 "{count} utility classes. Consider a component class like {}.",
