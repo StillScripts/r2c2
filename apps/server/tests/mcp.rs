@@ -14,11 +14,15 @@ fn mcp(app: &Application, token: &str, message: Value) -> TestRequest {
 }
 
 fn call_tool(name: &str) -> Value {
+    call_tool_with(name, json!({}))
+}
+
+fn call_tool_with(name: &str, arguments: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
-        "params": { "name": name, "arguments": {} },
+        "params": { "name": name, "arguments": arguments },
     })
 }
 
@@ -65,7 +69,8 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
     )
     .await
     .assert_ok()
-    .assert_json_path("result.tools.0.name", "list_sites");
+    .assert_json_path("result.tools.0.name", "create_site")
+    .assert_json_path("result.tools.1.name", "list_sites");
 
     Ok(())
 }
@@ -114,6 +119,51 @@ async fn using_a_token_records_when(app: Application) -> laravel::Result<()> {
     let access_token = AccessToken::find_or_fail(access_token.id).await?;
     assert!(access_token.last_used_at.is_some());
     assert_ne!(access_token.token_hash, token);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_site_makes_a_site_the_caller_owns(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
+
+    mcp(
+        &app,
+        &token,
+        call_tool_with("create_site", json!({ "name": "  Harbour Bakery " })),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.structuredContent",
+        json!({ "name": "Harbour Bakery", "slug": "harbour-bakery", "role": "owner" }),
+    );
+
+    let sites = user.sites().joined().get().await?;
+    assert_eq!(sites.len(), 1);
+    assert_eq!(sites[0].name, "Harbour Bakery");
+    assert_eq!(sites[0].join.role, Role::Owner);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
+
+    mcp(&app, &token, call_tool_with("create_site", json!({ "name": "   " })))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true)
+        .assert_json_path("result.content.0.text", "The site needs a name.");
+    mcp(&app, &token, call_tool("create_site"))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true);
+
+    assert_eq!(Site::query().count().await?, 0);
 
     Ok(())
 }

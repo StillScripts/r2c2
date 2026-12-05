@@ -6,6 +6,7 @@ import {
   ConnectAssistant,
   type AccessToken,
 } from "@/components/connect-assistant"
+import { YourSites, type SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
 import type { SharedProps, View } from "@/types"
 
@@ -20,10 +21,12 @@ function initials(name: string) {
 
 export default function Home({
   view,
+  sites,
   access_tokens,
   mcp_url,
 }: {
   view: View
+  sites: SiteSummary[]
   access_tokens: AccessToken[]
   mcp_url: string
 }) {
@@ -60,6 +63,7 @@ export default function Home({
       <h1 className="font-serif text-[52px] leading-[0.95] tracking-[-0.01em] text-on-view md:text-[84px]">
         Hello, {user.name.split(/\s+/)[0]}.
       </h1>
+      <YourSites sites={sites} />
       <ConnectAssistant mcpUrl={mcp_url} accessTokens={access_tokens} />
     </PageShell>
   )
