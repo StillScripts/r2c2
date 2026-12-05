@@ -15,6 +15,7 @@ decisions:
   - docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md
   - docs/decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md
   - docs/decisions/ADR-034-add-a-wont-do-task-status.md
+  - docs/decisions/ADR-035-run-server-checks-in-ci-before-cutover.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -141,7 +142,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 
 ### Phase 5: cutover
 
-- [ ] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, a Rust CI job with the toolchain and cache, and the root AGENTS.md link to the app's agent docs ([ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
+- [ ] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, and the root AGENTS.md link to the app's agent docs ([ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
 - [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`.
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
@@ -151,7 +152,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 
 ## Testing
 
-- Rust: `cargo test` inside `apps/server`. It runs by hand until `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
+- Rust: `cargo test` inside `apps/server`. CI runs it ([ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md)); `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
 - Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
 - MCP: feature tests call each tool through `/api/mcp` with a real token, including a caller who isn't a member of the site and arguments the tool refuses.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.
@@ -181,6 +182,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-032](../decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md): Run the Loft through MCP, not built-in AI (Accepted)
 - [ADR-033](../decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md): Serve MCP with rmcp and personal access tokens (Accepted)
 - [ADR-034](../decisions/ADR-034-add-a-wont-do-task-status.md): Add a won't do task status (Accepted)
+- [ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md): Run the server's Rust checks in CI before cutover (Accepted)
 
 ## Open questions
 

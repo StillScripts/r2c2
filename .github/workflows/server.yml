@@ -1,0 +1,56 @@
+name: Server
+
+on:
+  pull_request:
+    paths:
+      - apps/server/**
+      - packages/core/**
+      - packages/html/**
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/server.yml
+  push:
+    branches: [master]
+    paths:
+      - apps/server/**
+      - packages/core/**
+      - packages/html/**
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/server.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/server
+    env:
+      CARGO_TERM_COLOR: always
+      # .cargo/config.toml builds outside the app; build in target/ so rust-cache finds it
+      CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/server
+          cache-on-failure: true
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # The theme and parity tests run packages/html's Tailwind pipeline through vpx
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          cache: true
+      - run: vp install --frozen-lockfile
+      - run: cargo test --locked
