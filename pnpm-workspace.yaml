@@ -67,6 +67,8 @@ peerDependencyRules:
 allowBuilds:
   esbuild: true
   workerd: true
+  "@vgpu/adapter-node": false
+  webgpu: false
 
 permissions:
   "@tanstack/react-router":

@@ -32,6 +32,7 @@ export default defineConfig({
     ],
   },
   test: {
-    projects: ["apps/*", "packages/*"],
+    // apps/server is tested by cargo test, and its Laravel Vite plugin refuses to run in CI.
+    projects: ["apps/*", "!apps/server", "packages/*"],
   },
 })
