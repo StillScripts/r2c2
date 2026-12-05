@@ -23,7 +23,7 @@ Done so far:
 The MCP-first MVP:
 
 12. [add-page-authoring-guidance](../done/add-page-authoring-guidance.md)
-13. [add-site-pages-view](../active/add-site-pages-view.md)
+13. [add-site-pages-view](../done/add-site-pages-view.md)
 14. [port-publishing-to-laravel](port-publishing-to-laravel.md)
 15. [port-edge-sync-to-laravel](port-edge-sync-to-laravel.md)
 
