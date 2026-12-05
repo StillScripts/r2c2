@@ -6,14 +6,14 @@ use laravel::axum::http::request::Parts;
 use laravel::context::Context;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{Extension, IntoCallToolResult, ToolCallContext};
-use rmcp::handler::server::wrapper::Json;
-use rmcp::model::{CallToolRequestParams, CallToolResponse};
+use rmcp::handler::server::wrapper::{Json, Parameters};
+use rmcp::model::{CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock};
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Role, Site, User};
 
@@ -34,22 +34,33 @@ impl Caller {
     }
 }
 
-/// A failed tool: logged, with a message that doesn't leak our internals.
-pub struct ToolError(laravel::Error);
+/// A failed tool.
+pub enum ToolError {
+    /// The arguments were wrong: a tool result, not a protocol error, so the assistant reads the
+    /// message and can try again.
+    Invalid(&'static str),
+    /// Our fault: logged, with a message that doesn't leak our internals.
+    Failed(laravel::Error),
+}
 
 impl From<laravel::Error> for ToolError {
     fn from(error: laravel::Error) -> Self {
-        Self(error)
+        Self::Failed(error)
     }
 }
 
 impl IntoCallToolResult for ToolError {
     fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
-        tracing::error!(error = %self.0, "an MCP tool failed");
-        Err(ErrorData::internal_error(
-            "Something went wrong on our side. Try again.",
-            None,
-        ))
+        match self {
+            Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into()),
+            Self::Failed(error) => {
+                tracing::error!(%error, "an MCP tool failed");
+                Err(ErrorData::internal_error(
+                    "Something went wrong on our side. Try again.",
+                    None,
+                ))
+            }
+        }
     }
 }
 
@@ -65,6 +76,34 @@ pub struct SiteSummary {
     pub slug: String,
     #[schemars(with = "String")]
     pub role: Role,
+}
+
+impl SiteSummary {
+    /// Every site `user` belongs to, by name.
+    pub async fn all_for(user: &User) -> laravel::Result<Vec<Self>> {
+        let sites = user
+            .sites()
+            .joined()
+            .query(|sites| sites.order_by(Site::name))
+            .get()
+            .await?;
+
+        Ok(sites
+            .into_iter()
+            .map(|site| Self {
+                role: site.join.role,
+                name: site.name.clone(),
+                slug: site.slug.clone(),
+            })
+            .collect())
+    }
+}
+
+/// What `create_site` needs.
+#[derive(Deserialize, JsonSchema)]
+pub struct NewSite {
+    /// The site's name, such as the business it's for. Its address is made from it.
+    pub name: String,
 }
 
 /// Structured tool output has to be an object, so the list sits under a key.
@@ -83,22 +122,31 @@ impl Loft {
 
     #[tool(description = "List the sites you can work on, with your role on each.")]
     async fn list_sites(&self, Extension(user): Extension<User>) -> Result<Json<Sites>, ToolError> {
-        let sites = user
-            .sites()
-            .joined()
-            .query(|sites| sites.order_by(Site::name))
-            .get()
-            .await?;
-
         Ok(Json(Sites {
-            sites: sites
-                .into_iter()
-                .map(|site| SiteSummary {
-                    role: site.join.role,
-                    name: site.name.clone(),
-                    slug: site.slug.clone(),
-                })
-                .collect(),
+            sites: SiteSummary::all_for(&user).await?,
+        }))
+    }
+
+    #[tool(description = "Create a site, with you as its owner. Returns it as list_sites does.")]
+    async fn create_site(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(NewSite { name }): Parameters<NewSite>,
+    ) -> Result<Json<SiteSummary>, ToolError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(ToolError::Invalid("The site needs a name."));
+        }
+        if name.chars().count() > 255 {
+            return Err(ToolError::Invalid("The name can be at most 255 characters."));
+        }
+
+        let site = Site::create_for(&user, name).await?;
+
+        Ok(Json(SiteSummary {
+            name: site.name,
+            slug: site.slug,
+            role: Role::Owner,
         }))
     }
 }

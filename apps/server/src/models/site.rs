@@ -1,9 +1,19 @@
+use laravel::db;
 use laravel::model::{
-    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, model, update,
+    BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, create, factory, joined, model,
+    update,
 };
+use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Theme, User, fill_slug};
+use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Role, Theme, User, fill_slug};
+
+/// Slugs a site can't have, because its address (`<slug>.<SITES_DOMAIN>`, ADR-015) would clash
+/// with a hostname of our own.
+const RESERVED_SLUGS: &[&str] = &["www", "app", "api", "admin", "mail", "docs", "status", "loft"];
+
+/// A slug is one DNS label, so at most 63 characters; `free_slug` leaves room for a number.
+const MAX_SLUG_LENGTH: usize = 63;
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -49,6 +59,59 @@ impl Hooks for Site {
 }
 
 impl Site {
+    /// Makes a site called `name`, with `owner` as its owner and a slug no other site has.
+    pub async fn create_for(owner: &User, name: &str) -> laravel::Result<Self> {
+        let name = name.trim();
+
+        db::transaction(async |_| {
+            let site = create!(Site {
+                name: name,
+                slug: Self::free_slug(name).await?,
+                draft_css: "",
+            })
+            .await?;
+            owner
+                .sites()
+                .attach((&site, joined!(Membership { role: Role::Owner })))
+                .await?;
+
+            Ok(site)
+        })
+        .await
+    }
+
+    /// The slug for `name`, numbered (`bakery-2`) when another site, or one of our own
+    /// hostnames, already has it.
+    async fn free_slug(name: &str) -> laravel::Result<String> {
+        // `slug` keeps letters outside ASCII, which a DNS label can't hold.
+        let ascii: String = name
+            .slug()
+            .chars()
+            .map(|char| if char.is_ascii_alphanumeric() { char } else { '-' })
+            .take(MAX_SLUG_LENGTH - 4)
+            .collect();
+        let mut base = ascii
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        if base.is_empty() {
+            base = "site".into();
+        }
+
+        let mut slug = base.clone();
+        for number in 2.. {
+            let taken =
+                RESERVED_SLUGS.contains(&slug.as_str()) || Site::query().filter(Site::slug.eq(&slug)).exists().await?;
+            if !taken {
+                break;
+            }
+            slug = format!("{base}-{number}");
+        }
+
+        Ok(slug)
+    }
+
     /// The only place that sets `primary_domain_id`: refuses a domain that is unverified or on another site.
     pub async fn set_primary_domain(&mut self, domain: Option<&Domain>) -> laravel::Result<()> {
         if let Some(domain) = domain {
