@@ -3,8 +3,14 @@ title: Build the Loft home screen
 created: 2026-10-28
 ---
 
-The screen you land on: a greeting by time of day and a one-line summary of what happened since your last visit. Below that, the big talk-or-type input (behind a flag until the conversation ships) and live suggestion chips. Then "Lately", built from `auditLog` and new enquiries, and your sites. This needs `lastSeenAt` on the user's preferences.
+The screen you land on ([Loft design spec](../../docs/design/loft.md), §8 A): a greeting by time of day and a one-line summary of what happened since your last visit, the big talk-or-type input (hidden until the conversation ships) with live suggestion chips, then "Lately" and your sites. Build it on Inertia and Laravel, not Convex.
 
-Done when Home shows real activity for R2C2 ("2 new enquiries", "Published /pricing") with no actor or tool names.
+- "Lately" reads from `releases` (published, rolled back, taken offline), page creations and drafts waiting, and new enquiries grouped by form, with no actor and no tool names. Settings changes from `audit_logs` stay out, as the design spec says.
+- "Since your last visit" needs `users.last_seen_at` (or a `visits` table), and "drafts waiting" needs `pages.draft_changed_at`.
+- PR #49 built this screen on Convex. Its wording, summary and chip rules (`apps/loft/src/lib/home.ts`, with tests) and its plan are the reference to port.
 
-Related: [Loft design spec §8](../../docs/design/loft.md#8-screens), [§9](../../docs/design/loft.md#9-behaviour), [reskin-loft-in-views-shell](reskin-loft-in-views-shell.md)
+Done when Home shows real activity for r2c2 ("2 new enquiries", "Published /pricing").
+
+Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, build-loft-html-escape-hatch.
+
+Related: [Loft design spec §8](../../docs/design/loft.md#8-screens), [§9](../../docs/design/loft.md#9-behaviour)

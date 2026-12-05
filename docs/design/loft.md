@@ -6,6 +6,7 @@ How the Loft should look and behave from here on: a calm, conversation-first pla
 - **Reference markup:** [`loft/reference/`](loft/reference/) holds the canvas source for every screen. See [Reading the reference files](#13-reading-the-reference-files).
 - **Scenes:** [`apps/loft/public/views/`](../../apps/loft/public/views/) holds the three views as standalone SVG, served by the Loft as they are.
 - **Status:** draft, 28 October 2026.
+- **Stack (4 December 2026):** the Loft is being rebuilt from this spec on Laravel Rust with Inertia and React ([ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md), [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md)). Where this spec names Convex, `apps/loft` or TanStack routes (§5, §9, §12), read the equivalent in `apps/server`; the [epic plan](../plans/replace-convex-with-laravel-rust.md) maps the tasks.
 
 Related: [ADR-017](../decisions/ADR-017-call-loft-scenes-views.md) (views, not themes), [SPEC §1](../../SPEC.md#1-milestone-1) (the Loft should feel calm), [SPEC §11](../../SPEC.md#11-later-specs-outlines) (AI editing), [SPEC §12](../../SPEC.md#12-html-house-rules) (house rules).
 
