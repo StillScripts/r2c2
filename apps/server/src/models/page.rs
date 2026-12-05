@@ -1,9 +1,11 @@
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::{
     BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update,
 };
 use laravel::str::Str;
 use laravel::time::Timestamp;
+use schemars::JsonSchema;
+use serde::Serialize;
 
 use crate::html::{CheckedDraft, NodePipeline, Problem, check_draft};
 use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site};
@@ -202,6 +204,59 @@ impl Page {
             live_version_id: version.map(|version| version.id)
         })
         .await
+    }
+}
+
+/// A page without its HTML, as the Loft and `list_pages` list it.
+#[derive(Serialize, JsonSchema)]
+pub struct PageSummary {
+    pub path: String,
+    pub title: String,
+    /// Whether a version of the page is published.
+    pub live: bool,
+    /// When the draft last changed.
+    #[schemars(with = "String")]
+    pub updated_at: Timestamp,
+}
+
+impl From<&Page> for PageSummary {
+    fn from(page: &Page) -> Self {
+        Self {
+            path: page.path.clone(),
+            title: page.title.clone(),
+            live: page.live_version_id.is_some(),
+            updated_at: page.updated_at,
+        }
+    }
+}
+
+impl PageSummary {
+    /// Every page on `site`, by path. Reads only the columns it needs, leaving out the drafts.
+    pub async fn all_for(site: &Site) -> laravel::Result<Vec<Self>> {
+        #[derive(db::FromRow)]
+        struct Row {
+            path: String,
+            title: String,
+            live_version_id: Option<u64>,
+            updated_at: Timestamp,
+        }
+
+        let rows: Vec<Row> = db::table("pages")
+            .select(["path", "title", "live_version_id", "updated_at"])
+            .filter(col("site_id").eq(site.id))
+            .order_by("path")
+            .get()
+            .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| Self {
+                path: row.path,
+                title: row.title,
+                live: row.live_version_id.is_some(),
+                updated_at: row.updated_at,
+            })
+            .collect())
     }
 }
 

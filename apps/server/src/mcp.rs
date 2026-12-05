@@ -20,7 +20,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::html::{NodeProcess, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
-use crate::models::{DraftError, MAX_PATH_LENGTH, Membership, Page, Role, Site, SiteSummary, User};
+use crate::models::{DraftError, MAX_PATH_LENGTH, Membership, Page, PageSummary, Role, Site, SiteSummary, User};
 
 /// The user whose access token authenticated the request, and the request's context, which the
 /// MCP handler adds to it.
@@ -200,25 +200,6 @@ impl ThemeDetail {
     }
 }
 
-/// A page, as `list_pages` gives it.
-#[derive(Serialize, JsonSchema)]
-pub struct PageSummary {
-    pub path: String,
-    pub title: String,
-    /// Whether a version of the page is published.
-    pub live: bool,
-}
-
-impl From<&Page> for PageSummary {
-    fn from(page: &Page) -> Self {
-        Self {
-            path: page.path.clone(),
-            title: page.title.clone(),
-            live: page.live_version_id.is_some(),
-        }
-    }
-}
-
 #[derive(Serialize, JsonSchema)]
 pub struct Pages {
     pub pages: Vec<PageSummary>,
@@ -230,8 +211,6 @@ pub struct PageDetail {
     #[serde(flatten)]
     pub summary: PageSummary,
     pub description: Option<String>,
-    /// When the draft last changed, in RFC 3339.
-    pub updated_at: String,
     /// The draft, with a data-r2c2-id on each element of its body.
     pub html: String,
 }
@@ -364,15 +343,8 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
     ) -> Result<Json<Pages>, ToolError> {
-        let site = site(&user, &slug).await?;
-        let pages = Page::query()
-            .filter(Page::site_id.eq(site.id))
-            .order_by(Page::path)
-            .get()
-            .await?;
-
         Ok(Json(Pages {
-            pages: pages.iter().map(PageSummary::from).collect(),
+            pages: PageSummary::all_for(&site(&user, &slug).await?.model).await?,
         }))
     }
 
@@ -386,7 +358,6 @@ impl Loft {
 
         Ok(Json(PageDetail {
             summary: PageSummary::from(&page),
-            updated_at: page.updated_at.to_string(),
             description: page.description,
             html: page.draft_html,
         }))

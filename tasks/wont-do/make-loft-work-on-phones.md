@@ -3,7 +3,7 @@ title: Make the Loft work on phones
 created: 2026-10-28
 ---
 
-**Won't do (2026-12-05):** the phone screens are the conversation, voice and publish sheet, which the Loft no longer has ([ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)). The read-only views in [add-site-pages-view](../someday/add-site-pages-view.md) should still work at phone widths.
+**Won't do (2026-12-05):** the phone screens are the conversation, voice and publish sheet, which the Loft no longer has ([ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)). The read-only views in [add-site-pages-view](../done/add-site-pages-view.md) should still work at phone widths.
 
 Build the phone screens: home, conversation, voice and the publish sheet. The input sits at the bottom within thumb reach, and the view has no window frame. Make the Loft installable as a web app, and send a notification when a draft is ready to publish or new enquiries arrive.
 

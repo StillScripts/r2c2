@@ -3,7 +3,7 @@ title: Build the Loft home screen
 created: 2026-10-28
 ---
 
-**Won't do (2026-12-05):** "Lately", suggestion chips and the summary were built around the conversation ([ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)). Home lists your sites and connects an assistant; [add-site-pages-view](../someday/add-site-pages-view.md) shows a site's pages.
+**Won't do (2026-12-05):** "Lately", suggestion chips and the summary were built around the conversation ([ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)). Home lists your sites and connects an assistant; [add-site-pages-view](../done/add-site-pages-view.md) shows a site's pages.
 
 The screen you land on ([Loft design spec](../../docs/design/loft.md), §8 A): a greeting by time of day and a one-line summary of what happened since your last visit, the big talk-or-type input (hidden until the conversation ships) with live suggestion chips, then "Lately" and your sites. Build it on Inertia and Laravel, not Convex.
 

@@ -242,27 +242,29 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
     let _node = fake_node();
     let (_, site, token) = member(Role::Editor).await?;
 
-    call(
+    let created = call(
         &app,
         &token,
         "create_page",
         json!({ "site": site.slug, "path": "/", "html": HOME }),
     )
-    .await
-    .assert_ok()
-    .assert_json_path(
+    .await;
+
+    let page = Page::at(site.id, "/").await?.expect("a page");
+    let updated_at = json!(page.updated_at);
+    created.assert_ok().assert_json_path(
         "result.structuredContent",
         json!({
             "path": "/",
             "title": "Harbour Bakery",
             "live": false,
+            "updated_at": updated_at,
             "warnings": [
                 "Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)"
             ],
         }),
     );
 
-    let page = Page::at(site.id, "/").await?.expect("a page");
     call(&app, &token, "get_page", json!({ "site": site.slug, "path": "/" }))
         .await
         .assert_ok()
@@ -276,7 +278,7 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
         .assert_ok()
         .assert_json_path(
             "result.structuredContent.pages",
-            json!([{ "path": "/", "title": "Harbour Bakery", "live": false }]),
+            json!([{ "path": "/", "title": "Harbour Bakery", "live": false, "updated_at": updated_at }]),
         );
 
     Ok(())
