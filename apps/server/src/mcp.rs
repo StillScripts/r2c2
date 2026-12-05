@@ -4,10 +4,14 @@ use std::sync::LazyLock;
 
 use laravel::axum::http::request::Parts;
 use laravel::context::Context;
+use laravel::model::Joined;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{Extension, IntoCallToolResult, ToolCallContext};
 use rmcp::handler::server::wrapper::{Json, Parameters};
-use rmcp::model::{CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ServerCapabilities,
+    ServerConfig,
+};
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
@@ -15,8 +19,8 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{NodeProcess, Problem, check_page};
-use crate::models::{DraftError, MAX_PATH_LENGTH, Page, Role, Site, SiteSummary, User};
+use crate::html::{NodeProcess, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
+use crate::models::{DraftError, MAX_PATH_LENGTH, Membership, Page, Role, Site, SiteSummary, User};
 
 /// The user whose access token authenticated the request, and the request's context, which the
 /// MCP handler adds to it.
@@ -94,6 +98,9 @@ impl IntoCallToolResult for ToolError {
     }
 }
 
+/// What a client tells its assistant when it connects: the house rules and how to work.
+pub const INSTRUCTIONS: &str = include_str!("../resources/mcp/instructions.md");
+
 #[derive(Clone)]
 pub struct Loft {
     tool_router: ToolRouter<Self>,
@@ -163,6 +170,36 @@ pub struct PageDraft {
     pub html: String,
 }
 
+/// What `update_theme` needs.
+#[derive(Deserialize, JsonSchema)]
+pub struct NewTheme {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The whole theme: Tailwind CSS v4 input with @theme tokens and @utility component classes.
+    pub css: String,
+}
+
+/// A site's theme, and what pages can use from it.
+#[derive(Serialize, JsonSchema)]
+pub struct ThemeDetail {
+    /// The theme as Tailwind input. Empty on a new site.
+    pub css: String,
+    /// The component classes it declares with @utility, such as btn or card.
+    pub components: Vec<String>,
+    /// The tokens it declares in @theme, such as --color-brand, which make classes like bg-brand.
+    pub tokens: Vec<ThemeToken>,
+}
+
+impl ThemeDetail {
+    fn of(css: String) -> Self {
+        Self {
+            components: components(&css),
+            tokens: theme_tokens(&css),
+            css,
+        }
+    }
+}
+
 /// A page, as `list_pages` gives it.
 #[derive(Serialize, JsonSchema)]
 pub struct PageSummary {
@@ -223,7 +260,7 @@ fn lines(problems: &[Problem]) -> Vec<String> {
 }
 
 /// The caller's site with `slug`. A site they aren't on reads as one that doesn't exist.
-async fn site(user: &User, slug: &str) -> Result<Site, ToolError> {
+async fn site(user: &User, slug: &str) -> Result<Joined<Site, Membership>, ToolError> {
     Site::for_member(user, slug).await?.ok_or_else(|| {
         ToolError::invalid(format!(
             r#"You have no site "{slug}". list_sites gives the ones you can work on."#
@@ -282,6 +319,45 @@ impl Loft {
         }))
     }
 
+    #[tool(
+        description = "Get a site's theme: its CSS, the component classes it declares and its tokens. \
+                       Read it before writing a page, and build the page from those classes."
+    )]
+    async fn get_theme(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
+    ) -> Result<Json<ThemeDetail>, ToolError> {
+        Ok(Json(ThemeDetail::of(site(&user, &slug).await?.model.draft_css)))
+    }
+
+    #[tool(
+        description = "Replace a site's theme with new Tailwind CSS. Owners only. It's checked first, and \
+                       refused if it doesn't compile. Pages are checked against the new theme when next saved."
+    )]
+    async fn update_theme(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(NewTheme { site: slug, css }): Parameters<NewTheme>,
+    ) -> Result<Json<ThemeDetail>, ToolError> {
+        let Joined { model: mut site, join } = site(&user, &slug).await?;
+        if join.role != Role::Owner {
+            return Err(ToolError::invalid("Only the site's owner can change its theme."));
+        }
+
+        let problems = check_theme(&css, &NodeProcess::configured()).await?;
+        if !problems.is_empty() {
+            let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            return Err(ToolError::invalid(format!(
+                "The theme wasn't saved. Fix these and try again:\n{}",
+                problems.join("\n")
+            )));
+        }
+        site.update().draft_css(&css).await?;
+
+        Ok(Json(ThemeDetail::of(css)))
+    }
+
     #[tool(description = "List a site's pages, by path.")]
     async fn list_pages(
         &self,
@@ -306,7 +382,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
     ) -> Result<Json<PageDetail>, ToolError> {
-        let page = page(&site(&user, &slug).await?, &path).await?;
+        let page = page(&site(&user, &slug).await?.model, &path).await?;
 
         Ok(Json(PageDetail {
             summary: PageSummary::from(&page),
@@ -394,12 +470,14 @@ impl Loft {
     }
 }
 
-#[tool_handler(
-    router = self.tool_router,
-    name = "loft",
-    instructions = "Work on the user's R2C2 websites: their sites, pages and drafts."
-)]
+#[tool_handler(router = self.tool_router)]
 impl ServerHandler for Loft {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("loft", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS.to_string())
+    }
+
     /// rmcp runs tools on tasks of its own, which start without Laravel's context, so every tool
     /// runs inside the request's context here, with the caller as an `Extension<User>`.
     async fn call_tool(

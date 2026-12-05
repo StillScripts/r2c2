@@ -19,7 +19,7 @@ pub use outline::{FormDefinition, FormField, PageOutline};
 pub use problem::{Problem, ProblemKind, Severity};
 pub use release::{Release, ReleaseOptions, build_release, hash_content};
 pub use sanitise::survives_sanitiser;
-pub use theme::{ThemeProblem, check_theme};
+pub use theme::{ThemeProblem, ThemeToken, check_theme, theme_tokens};
 
 use std::cell::Cell;
 

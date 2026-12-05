@@ -1,8 +1,8 @@
 mod common;
 
 use app::html::{
-    MAX_PAGE_BYTES, ProblemKind, ReleaseOptions, assign_element_ids, assign_element_ids_with, build_release,
-    check_draft, check_page, components, hash_content,
+    MAX_PAGE_BYTES, ProblemKind, ReleaseOptions, ThemeToken, assign_element_ids, assign_element_ids_with,
+    build_release, check_draft, check_page, components, hash_content, theme_tokens,
 };
 use common::html::{Replay, counter, css_url};
 
@@ -42,6 +42,26 @@ fn reads_component_classes_from_the_theme() {
     let theme = "@theme { --color-ink: #111; }\n@utility btn { }\n@utility  card-lg{}\n@utility btn {}\n@utilityx {}";
 
     assert_eq!(components(theme), ["btn", "card-lg"]);
+}
+
+#[test]
+fn reads_tokens_from_the_theme() {
+    let theme = "@theme {\n  /* reset */\n  --color-*: initial;\n  --color-brand: #2f3bff;\n  --font-sans:\n    Archivo, system-ui;\n}\n@utility btn { color: var(--color-brand); }\n@theme inline { --radius-md: 6px }";
+
+    let token = |name: &str, value: &str| ThemeToken {
+        name: name.into(),
+        value: value.into(),
+    };
+
+    assert_eq!(
+        theme_tokens(theme),
+        [
+            token("--color-brand", "#2f3bff"),
+            token("--font-sans", "Archivo, system-ui"),
+            token("--radius-md", "6px"),
+        ]
+    );
+    assert!(theme_tokens(include_str!("../../../sites/r2c2/theme.css")).len() > 30);
 }
 
 #[tokio::test]

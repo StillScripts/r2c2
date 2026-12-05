@@ -7,6 +7,7 @@ use app::models::{Page, Site};
 use common::html::css_url;
 use common::parity::FIXTURES;
 use laravel::model::create;
+use laravel::str::Str;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -78,6 +79,26 @@ async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Resu
     assert_eq!(warnings, []);
     assert!(!page.title.is_empty());
     assert!(page.draft_html.contains("data-r2c2-id="));
+
+    Ok(())
+}
+
+/// The fenced ```{lang} block in the MCP instructions.
+fn example(lang: &str) -> &'static str {
+    app::mcp::INSTRUCTIONS.between_first(&format!("```{lang}\n"), "```")
+}
+
+#[laravel::test]
+async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application) -> laravel::Result<()> {
+    let node = NodeProcess::configured();
+    let theme = example("css");
+
+    assert_eq!(check_theme(theme, &node).await?, []);
+    let site = create!(Site::factory() { draft_css: theme }).await?;
+    let (_, warnings) = Page::create_draft(&site, "/", example("html"), &node)
+        .await?
+        .expect("no errors");
+    assert_eq!(warnings, []);
 
     Ok(())
 }
