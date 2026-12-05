@@ -7,4 +7,4 @@ Clicking a site on Home opens its pages: a glass list in the style of Home, not 
 
 Done when a page an assistant creates shows up under its site, with a feature test for the list and for a non-member.
 
-Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: add-page-drafts-and-mcp-tools.
+Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: add-page-drafts-and-mcp-tools.

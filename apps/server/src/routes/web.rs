@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::{access_tokens, home, registration, session};
+use crate::http::handlers::{access_tokens, home, registration, session, sites};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -14,6 +14,7 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
+        route.get("/sites/{site}", sites::show);
         route.post("/sign-out", session::destroy);
         route.post("/access-tokens", access_tokens::store);
         route.delete("/access-tokens/{access_token}", access_tokens::destroy);
