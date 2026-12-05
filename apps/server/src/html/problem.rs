@@ -1,10 +1,19 @@
 use std::fmt;
 
+use super::allowlist::{ASSETS_PREFIX, HONEYPOT_FIELD, MAX_PAGE_BYTES};
+
 /// Something wrong with a page's HTML, at the line where it starts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
     pub line: u64,
     pub kind: ProblemKind,
+}
+
+impl Problem {
+    /// Line order, keeping the order problems were found in within a line.
+    pub fn sort(problems: &mut [Problem]) {
+        problems.sort_by_key(|problem| problem.line);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,33 +26,110 @@ pub enum Severity {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProblemKind {
+    PageSize,
+    PageHead,
     PageTitle,
     PageDescription,
     FormWithoutName,
     FormName,
-    DuplicateForm { form: String },
+    DuplicateForm {
+        form: String,
+    },
     FieldWithoutName,
-    DuplicateField { field: String },
+    DuplicateField {
+        field: String,
+    },
+    Tag {
+        tag: String,
+    },
+    InlineHandler {
+        attribute: String,
+    },
+    StyleAttribute,
+    Attribute {
+        attribute: String,
+        tag: String,
+    },
+    MetaName,
+    Scheme {
+        scheme: String,
+    },
+    FormAction,
+    SiteMedia {
+        url: String,
+    },
+    ImageAlt,
+    LinkText,
+    ClassUrl {
+        class: String,
+    },
+    /// From the html-validate rules `packages/html` runs in Node (ADR-027).
+    Structure {
+        rule: String,
+        message: String,
+    },
+    /// Markup a streaming parser can't read one way only, such as a `<title>` in a `<select>`,
+    /// so `lol_html` can't rewrite it safely.
+    AmbiguousMarkup,
+    /// Defence in depth: the allowlist sanitiser would have changed a page the house rules passed.
+    Sanitiser,
+    Sitekey,
+    Honeypot,
+    PreferComponents {
+        count: usize,
+        components: Vec<String>,
+    },
+    UnknownClass {
+        class: String,
+    },
 }
 
 impl ProblemKind {
     /// The rule id `packages/html` reports the same problem under.
-    pub fn rule(&self) -> &'static str {
+    pub fn rule(&self) -> &str {
         match self {
+            Self::PageSize => "page-size",
+            Self::PageHead => "page-head",
             Self::PageTitle => "page-title",
             Self::PageDescription => "page-description",
-            _ => "site-form",
+            Self::FormWithoutName
+            | Self::FormName
+            | Self::DuplicateForm { .. }
+            | Self::FieldWithoutName
+            | Self::DuplicateField { .. } => "site-form",
+            Self::Tag { .. } => "allowed-tags",
+            Self::InlineHandler { .. } => "no-inline-handlers",
+            Self::StyleAttribute => "no-style",
+            Self::Attribute { .. } => "allowed-attributes",
+            Self::MetaName => "allowed-meta",
+            Self::Scheme { .. } | Self::FormAction => "allowed-urls",
+            Self::SiteMedia { .. } => "site-media",
+            Self::ImageAlt => "img-alt",
+            Self::LinkText => "link-text",
+            Self::ClassUrl { .. } => "no-url",
+            Self::Structure { rule, .. } => rule,
+            Self::AmbiguousMarkup => "ambiguous-markup",
+            Self::Sanitiser => "sanitiser",
+            Self::Sitekey => "sitekey",
+            Self::Honeypot => "honeypot",
+            Self::PreferComponents { .. } => "prefer-components",
+            Self::UnknownClass { .. } => "unknown-class",
         }
     }
 
     pub fn severity(&self) -> Severity {
-        Severity::Error
+        match self {
+            Self::PreferComponents { .. } | Self::UnknownClass { .. } => Severity::Warning,
+            _ => Severity::Error,
+        }
     }
 }
 
 impl fmt::Display for ProblemKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::PageSize => write!(f, "The page is over {} KB.", MAX_PAGE_BYTES / 1024),
+            Self::PageHead => f.write_str("The page needs a <head> for its <title> and description."),
             Self::PageTitle => f.write_str("The page needs one non-empty <title>."),
             Self::PageDescription => {
                 f.write_str(r#"The page can have one <meta name="description">, and it needs content."#)
@@ -55,6 +141,39 @@ impl fmt::Display for ProblemKind {
             Self::DuplicateForm { form } => write!(f, r#"There's already a form named "{form}" on this page."#),
             Self::FieldWithoutName => f.write_str("Fields in a form need a name attribute."),
             Self::DuplicateField { field } => write!(f, r#"The form already has a field named "{field}"."#),
+            Self::Tag { tag } => write!(f, "<{tag}> isn't allowed."),
+            Self::InlineHandler { attribute } => write!(f, "Inline handlers like {attribute} aren't allowed."),
+            Self::StyleAttribute => f.write_str("style attributes aren't allowed. Use theme classes."),
+            Self::Attribute { attribute, tag } => write!(f, "{attribute} isn't allowed on <{tag}>."),
+            Self::MetaName => f.write_str("Only description and viewport meta tags are allowed."),
+            Self::Scheme { scheme } => write!(f, "{scheme}: URLs aren't allowed."),
+            Self::FormAction => f.write_str("Forms can only post to this site."),
+            Self::SiteMedia { url } => write!(
+                f,
+                "{url} isn't site media. Upload it and use its {} path.",
+                ASSETS_PREFIX
+            ),
+            Self::ImageAlt => f.write_str("Images need alt text describing them."),
+            Self::LinkText => f.write_str("Link text should say where the link goes."),
+            Self::ClassUrl { class } => write!(f, "{class} isn't allowed. Images come from the site's media."),
+            Self::Structure { message, .. } => f.write_str(message),
+            Self::AmbiguousMarkup => f.write_str(
+                "Part of the page can be read two ways, like a <title> inside a <select>. Fix the nesting so the page can be published.",
+            ),
+            Self::Sanitiser => f.write_str("The sanitiser changed a page that passed the house rules."),
+            Self::Sitekey => f.write_str("Forms can't be published yet: the site has no Turnstile site key."),
+            Self::Honeypot => write!(f, r#""{HONEYPOT_FIELD}" is reserved; give this field another name."#),
+            Self::PreferComponents { count, components } => write!(
+                f,
+                "{count} utility classes. Consider a component class like {}.",
+                components.join(", ")
+            ),
+            Self::UnknownClass { class } => {
+                write!(
+                    f,
+                    "{class} doesn't match anything in this site's theme, so it has no effect."
+                )
+            }
         }
     }
 }
