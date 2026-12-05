@@ -20,6 +20,7 @@ laravel-rust = { version = "0.2", features = [
   "redis",
   "sqs",
 ] }
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
 lol_html = "3.0.3"
 mimalloc = "0.1"
 scraper = "0.29.0"

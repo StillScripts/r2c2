@@ -6,6 +6,8 @@ use super::problem::ProblemKind;
 pub const ASSETS_PREFIX: &str = "/assets/";
 
 pub const MAX_PAGE_BYTES: usize = 500 * 1024;
+/// The largest theme a site can save (`MAX_THEME_BYTES` in `packages/html`).
+pub const MAX_THEME_BYTES: usize = 100 * 1024;
 
 /// The field name the honeypot input takes, so a page can't use it (`packages/core`).
 pub const HONEYPOT_FIELD: &str = "website";

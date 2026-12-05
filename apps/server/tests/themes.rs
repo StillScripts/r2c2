@@ -40,3 +40,22 @@ async fn deleting_a_site_removes_its_themes(_app: Application) -> laravel::Resul
 
     Ok(())
 }
+
+#[laravel::test]
+async fn publishing_the_same_css_reuses_its_snapshot(_app: Application) -> laravel::Result<()> {
+    let site = Site::factory().create().await?;
+    let other = Site::factory().create().await?;
+
+    let theme = Theme::snapshot(site.id, "@theme { --color-ink: #111; }").await?;
+    let again = Theme::snapshot(site.id, "@theme { --color-ink: #111; }").await?;
+    let changed = Theme::snapshot(site.id, "@theme { --color-ink: #222; }").await?;
+    let elsewhere = Theme::snapshot(other.id, "@theme { --color-ink: #111; }").await?;
+
+    assert_eq!(again.id, theme.id);
+    assert_eq!(theme.hash, app::html::hash_content("@theme { --color-ink: #111; }"));
+    assert_ne!(changed.id, theme.id);
+    assert_ne!(elsewhere.id, theme.id);
+    assert_eq!(Theme::query().count().await?, 3);
+
+    Ok(())
+}

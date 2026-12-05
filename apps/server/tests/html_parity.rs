@@ -193,6 +193,7 @@ async fn builds_the_same_release() {
             structure: case.structure.clone(),
             classes: Some(case.classes.clone()),
             css: case.css.clone(),
+            ..Replay::default()
         };
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
