@@ -4,7 +4,7 @@ use laravel::model::{
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Domain, Membership, Page, Release, Theme, User};
+use crate::models::{Domain, Form, Membership, Page, Release, Theme, User};
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -33,6 +33,8 @@ pub struct Site {
     pub pages: HasMany<Page>,
     #[has_many_through(Site::pages, Page::releases)]
     pub releases: HasManyThrough<Release>,
+    #[has_many]
+    pub forms: HasMany<Form>,
 }
 
 impl Hooks for Site {

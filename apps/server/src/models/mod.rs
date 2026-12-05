@@ -1,4 +1,5 @@
 mod domain;
+mod form;
 mod membership;
 mod page;
 mod page_version;
@@ -9,6 +10,7 @@ mod theme;
 mod user;
 
 pub use domain::{Domain, DomainFactory};
+pub use form::{Form, FormFactory};
 pub use membership::{Membership, Role};
 pub use page::{Page, PageFactory};
 pub use page_version::{PageVersion, PageVersionFactory};
