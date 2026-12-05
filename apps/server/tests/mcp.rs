@@ -21,7 +21,7 @@ fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestReq
 }
 
 /// Answers `packages/html` in place of Node: the theme compiles every class but `shadow-glow`,
-/// and the structure rules pass.
+/// the structure rules pass, and a theme compiles unless it uses `@apply nope`.
 fn fake_node() -> ProcessFake {
     process::fake()
         .with("vpx *", |process: &Invocation| {
@@ -36,6 +36,10 @@ fn fake_node() -> ProcessFake {
                         .collect::<Vec<_>>()
                 ),
                 Some("validateStructure") => json!([]),
+                Some("themeProblem") => match request["theme"].as_str() {
+                    Some(css) if css.contains("@apply nope") => json!("The theme doesn't compile: nope"),
+                    _ => Value::Null,
+                },
                 other => panic!("unexpected request {other:?}"),
             };
             answer.to_string()
@@ -109,7 +113,8 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
     )
     .await
     .assert_ok()
-    .assert_json_path("result.serverInfo.name", "loft");
+    .assert_json_path("result.serverInfo.name", "loft")
+    .assert_json_path("result.instructions", app::mcp::INSTRUCTIONS);
 
     let tools = mcp(
         &app,
@@ -132,9 +137,11 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "create_page",
             "create_site",
             "get_page",
+            "get_theme",
             "list_pages",
             "list_sites",
             "update_page",
+            "update_theme",
         ]
     );
 
@@ -451,6 +458,8 @@ async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> la
         ),
         ("update_page", json!({ "site": site.slug, "path": "/", "html": HOME })),
         ("check_page", json!({ "site": site.slug, "html": HOME })),
+        ("get_theme", json!({ "site": site.slug })),
+        ("update_theme", json!({ "site": site.slug, "css": "" })),
     ] {
         mcp(&app, &token, call_tool_with(tool, arguments))
             .await
@@ -459,6 +468,85 @@ async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> la
             .assert_json_path("result.content.0.text", refused.as_str());
     }
     assert_eq!(Page::query().count().await?, 1);
+
+    Ok(())
+}
+
+const THEME: &str =
+    "@theme {\n  --color-*: initial;\n  --color-brand: #2f3bff;\n}\n@utility btn { color: var(--color-brand); }";
+
+#[laravel::test]
+async fn an_owner_sets_up_the_theme_and_pages_use_it(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Owner).await?;
+
+    call(&app, &token, "get_theme", json!({ "site": site.slug }))
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.structuredContent",
+            json!({ "css": "", "components": [], "tokens": [] }),
+        );
+
+    let theme = json!({
+        "css": THEME,
+        "components": ["btn"],
+        "tokens": [{ "name": "--color-brand", "value": "#2f3bff" }],
+    });
+    call(&app, &token, "update_theme", json!({ "site": site.slug, "css": THEME }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent", theme.clone());
+    call(&app, &token, "get_theme", json!({ "site": site.slug }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent", theme);
+    assert_eq!(Site::find_or_fail(site.id).await?.draft_css, THEME);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_theme_that_doesnt_compile_is_refused(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Owner).await?;
+
+    for (css, message) in [
+        (
+            ".a { @apply nope; }",
+            "The theme wasn't saved. Fix these and try again:\nThe theme doesn't compile: nope",
+        ),
+        (
+            ".a { color: red; }\n.b {{ }",
+            "The theme wasn't saved. Fix these and try again:\nLine 2: The theme isn't valid CSS: Unexpected end of input.",
+        ),
+    ] {
+        call(&app, &token, "update_theme", json!({ "site": site.slug, "css": css }))
+            .await
+            .assert_ok()
+            .assert_json_path("result.isError", true)
+            .assert_json_path("result.content.0.text", message);
+    }
+    assert_eq!(Site::find_or_fail(site.id).await?.draft_css, "");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_editor_reads_the_theme_but_cant_change_it(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    let (_, site, token) = member(Role::Editor).await?;
+
+    call(&app, &token, "get_theme", json!({ "site": site.slug }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false);
+    call(&app, &token, "update_theme", json!({ "site": site.slug, "css": THEME }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true)
+        .assert_json_path("result.content.0.text", "Only the site's owner can change its theme.");
+    assert_eq!(Site::find_or_fail(site.id).await?.draft_css, "");
 
     Ok(())
 }

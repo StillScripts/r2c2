@@ -24,6 +24,64 @@ impl fmt::Display for ThemeProblem {
     }
 }
 
+/// A design token a theme declares in `@theme`, such as `--color-brand: #2f3bff`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThemeToken {
+    pub name: String,
+    pub value: String,
+}
+
+/// The tokens declared in the theme's `@theme` blocks, in order, without the `initial` resets
+/// that clear Tailwind's defaults.
+pub fn theme_tokens(theme_css: &str) -> Vec<ThemeToken> {
+    let css = without_comments(theme_css);
+    let mut tokens = Vec::new();
+    let mut rest = css.as_str();
+    while let Some(start) = rest.find("@theme") {
+        rest = &rest[start + "@theme".len()..];
+        let Some(open) = rest.find('{') else { break };
+        let body = &rest[open + 1..];
+        let end = block_end(body);
+        tokens.extend(body[..end].split(';').filter_map(|declaration| {
+            let (name, value) = declaration.split_once(':')?;
+            let (name, value) = (name.trim(), value.trim());
+            (name.starts_with("--") && !name.contains('*') && value != "initial").then(|| ThemeToken {
+                name: name.into(),
+                value: value.split_whitespace().collect::<Vec<_>>().join(" "),
+            })
+        }));
+        rest = &body[end..];
+    }
+    tokens
+}
+
+/// Where the block whose body starts `body` closes, or its end if it never does.
+fn block_end(body: &str) -> usize {
+    let mut depth = 0usize;
+    for (index, c) in body.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' if depth == 0 => return index,
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    body.len()
+}
+
+fn without_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        out.push_str(&rest[..start]);
+        rest = rest[start + 2..]
+            .find("*/")
+            .map_or("", |end| &rest[start + 2 + end + 2..]);
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Every problem with a theme (`sites.draft_css`) before it's saved (spec 7.4): over the size
 /// limit, the CSS syntax errors `lightningcss` recovers from, and, when the syntax is clean,
 /// whether Tailwind compiles it (`themeProblem` in `packages/html`).

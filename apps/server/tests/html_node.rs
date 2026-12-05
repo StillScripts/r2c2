@@ -81,3 +81,26 @@ async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Resu
 
     Ok(())
 }
+
+/// The fenced ```{lang} block in the MCP instructions.
+fn example(lang: &str) -> &'static str {
+    let fence = format!("```{lang}\n");
+    let start = app::mcp::INSTRUCTIONS.find(&fence).expect("an example") + fence.len();
+    let rest = &app::mcp::INSTRUCTIONS[start..];
+    &rest[..rest.find("```").expect("a closing fence")]
+}
+
+#[laravel::test]
+async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application) -> laravel::Result<()> {
+    let node = NodeProcess::configured();
+    let theme = example("css");
+
+    assert_eq!(check_theme(theme, &node).await?, []);
+    let site = create!(Site::factory() { draft_css: theme }).await?;
+    let (_, warnings) = Page::create_draft(&site, "/", example("html"), &node)
+        .await?
+        .expect("no errors");
+    assert_eq!(warnings, []);
+
+    Ok(())
+}

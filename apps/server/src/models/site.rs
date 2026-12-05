@@ -91,6 +91,15 @@ impl Site {
         user.sites().query().filter(Site::slug.eq(slug)).first().await
     }
 
+    /// The site with `slug`, if `user` owns it. Only owners change the theme.
+    pub async fn for_owner(user: &User, slug: &str) -> laravel::Result<Option<Self>> {
+        user.sites()
+            .query()
+            .filter(Site::slug.eq(slug) & Membership::role.eq(Role::Owner))
+            .first()
+            .await
+    }
+
     /// The slug for `name`: a DNS label, numbered (`bakery-2`) when another site, or one of our
     /// own hostnames, already has it.
     async fn free_slug(name: &str) -> laravel::Result<String> {

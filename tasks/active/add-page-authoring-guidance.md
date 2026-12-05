@@ -1,6 +1,7 @@
 ---
 title: Teach assistants to write R2C2 pages
 created: 2026-12-05
+plan: docs/plans/add-page-authoring-guidance.md
 ---
 
 An assistant only writes good pages if it knows the rules before it starts. Give it them through MCP: server instructions with the house rules (SPEC.md §12) and how a page is shaped (one document per page, `<site-form>` for forms, the site's component classes over long utility strings), plus tools to read and change the theme: `get_theme` (the CSS, its component classes and tokens) and `update_theme` (checked like the Loft checks it). Use `sites/r2c2` as the worked example of a theme and a page. Start small, then improve it from real sessions in Claude Code.
