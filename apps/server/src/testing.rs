@@ -27,6 +27,8 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            // Cloudflare's always-passes test key, so pages with forms publish.
+            ("TURNSTILE_SITE_KEY", "1x00000000000000000000AA"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
