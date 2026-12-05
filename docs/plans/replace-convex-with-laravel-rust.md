@@ -152,7 +152,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 
 ## Testing
 
-- Rust: `cargo test` inside `apps/server`. CI runs it, with fmt and clippy, in `.github/workflows/server.yml` ([ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md)); `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
+- Rust: `cargo test` inside `apps/server`. CI runs it ([ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md)); `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
 - Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
 - MCP: feature tests call each tool through `/api/mcp` with a real token, including a caller who isn't a member of the site and arguments the tool refuses.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.

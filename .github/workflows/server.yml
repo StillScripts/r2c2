@@ -35,7 +35,6 @@ jobs:
         working-directory: apps/server
     env:
       CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
       # .cargo/config.toml builds outside the app; build in target/ so rust-cache finds it
       CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
     steps:
