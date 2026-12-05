@@ -2,7 +2,7 @@ use laravel::model::{BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, Int
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Domain, Membership, User};
+use crate::models::{Domain, Membership, Theme, User};
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -25,6 +25,8 @@ pub struct Site {
     pub users: BelongsToMany<User, Membership>,
     #[has_many]
     pub domains: HasMany<Domain>,
+    #[has_many]
+    pub themes: HasMany<Theme>,
 }
 
 impl Hooks for Site {
