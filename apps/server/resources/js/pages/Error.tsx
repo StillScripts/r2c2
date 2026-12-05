@@ -1,3 +1,8 @@
+import { Head, Link } from "@inertiajs/react"
+import { buttonVariants } from "@workspace/ui/components/button"
+
+import { LoftView } from "@/components/loft-view"
+
 interface Props {
   error: {
     status: number
@@ -8,14 +13,22 @@ interface Props {
 export default function Error({ error }: Props) {
   return (
     <>
-      <div className="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-        <main className="flex items-center gap-4 text-[#706f6c]">
-          <span className="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
-            {error.status}
-          </span>
-          <p className="text-sm">{error.message}</p>
-        </main>
-      </div>
+      <Head title={error.message} />
+      <LoftView dim="rgb(6 9 20 / 0.5)" />
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
+        <div className="flex flex-col items-center gap-3 text-on-view">
+          <p className="font-mono text-sm text-lamp-text">{error.status}</p>
+          <h1 className="font-serif text-5xl leading-none md:text-[64px]">
+            {error.message}
+          </h1>
+        </div>
+        <Link
+          href="/"
+          className={buttonVariants({ variant: "glass", size: "pill" })}
+        >
+          Back to your loft
+        </Link>
+      </main>
     </>
   )
 }

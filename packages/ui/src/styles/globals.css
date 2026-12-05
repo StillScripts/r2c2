@@ -140,6 +140,11 @@
     0 8px 30px rgb(255 180 80 / 0.45);
 }
 
+/* Text placed straight on the view, like a greeting. */
+@utility text-on-view {
+  text-shadow: 0 2px 24px rgb(6 20 30 / 0.6);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

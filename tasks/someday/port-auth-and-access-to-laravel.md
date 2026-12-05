@@ -3,7 +3,7 @@ title: Port auth and access to Laravel
 created: 2026-12-04
 ---
 
-Session sign-in with the stock user (email and password, as ADR-009), `site_user` memberships and policies: owners manage settings, domains and members; editors edit, publish and handle enquiries. Audit log entries for renames, domains and members. Console commands that replace `staff.ts` for creating a site with its built-in domain and adding a member.
+`site_user` memberships and policies: owners manage settings, domains and members; editors edit, publish and handle enquiries. Audit log entries for renames, domains and members. Console commands that replace `staff.ts` for creating a site with its built-in domain and adding a member.
 
 Done when policy tests cover each role on each action, including a non-member being refused.
 

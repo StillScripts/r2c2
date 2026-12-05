@@ -1,0 +1,123 @@
+use app::models::User;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn guests_are_sent_to_sign_in(app: Application) {
+    app.get("/").await.assert_redirect_to("/sign-in");
+
+    app.get("/sign-in").await.assert_inertia().component("auth/SignIn");
+    app.get("/sign-up").await.assert_inertia().component("auth/SignUp");
+}
+
+#[laravel::test]
+async fn a_visitor_can_create_an_account(app: Application) -> laravel::Result<()> {
+    let response = app
+        .post("/sign-up")
+        .form([
+            ("name", " Alex Morgan "),
+            ("email", "Alex@Example.com"),
+            ("password", "correct horse"),
+        ])
+        .await;
+
+    let user = User::first_where(User::email.eq("alex@example.com"))
+        .await?
+        .expect("a user");
+    assert_eq!(user.name, "Alex Morgan");
+    response.assert_redirect_to("/").assert_authenticated_as(&user);
+
+    app.get("/")
+        .with_cookies_from(&response)
+        .await
+        .assert_inertia()
+        .component("Home")
+        .equals("view", "harbour")
+        .equals("user.name", "Alex Morgan")
+        .missing("user.password");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_account_needs_a_new_email_and_a_long_enough_password(app: Application) -> laravel::Result<()> {
+    create!(User::factory() { email: "taken@example.com" }).await?;
+
+    app.post("/sign-up")
+        .form([("name", "Alex"), ("email", "Taken@example.com"), ("password", "short")])
+        .await
+        .assert_invalid(&["email", "password"])
+        .assert_valid(&["name"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_user_can_sign_in(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { email: "alex@example.com", password: "password" }).await?;
+
+    app.post("/sign-in")
+        .form([("email", "ALEX@example.com"), ("password", "password")])
+        .await
+        .assert_redirect_to("/")
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_wrong_password_signs_nobody_in(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/sign-in")
+        .form([("email", user.email.as_str()), ("password", "wrong")])
+        .await
+        .assert_invalid(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn repeated_failures_are_slowed_down(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    for _ in 0..5 {
+        app.post("/sign-in")
+            .form([("email", user.email.as_str()), ("password", "wrong")])
+            .await
+            .assert_invalid_messages(&[("email", "do not match")]);
+    }
+
+    app.post("/sign-in")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await
+        .assert_invalid_messages(&[("email", "Too many tries")])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_user_can_sign_out(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/sign-out")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/sign-in")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn signed_in_users_skip_the_sign_in_pages(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.get("/sign-in").acting_as(&user).await.assert_redirect_to("/");
+    app.get("/sign-up").acting_as(&user).await.assert_redirect_to("/");
+
+    Ok(())
+}
