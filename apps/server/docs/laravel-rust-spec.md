@@ -702,6 +702,20 @@ tx.schema().alter("pages", |table| {
 }).await
 ```
 
+### 6.13.1 Foreign key indexes (follow-up migration)
+
+`foreign_id()` adds no index, so a relationship load or an `ON DELETE` action on an unindexed key scans the child table. Index the keys that are not the first column of another index:
+
+```rust
+// database/migrations/…_add_foreign_key_indexes.rs
+site_user:     index(["user_id"])
+domains:       index(["site_id"])
+stylesheets:   index(["theme_id"])
+page_versions: index(["stylesheet_id"])
+form_page:     index(["page_id"])
+enquiries:     index(["form_id", "created_at"]), index(["page_id"])
+```
+
 ### 6.14 Rules the schema cannot hold on its own
 
 - A site's `primary_domain_id` must reference a verified domain of that same site.
