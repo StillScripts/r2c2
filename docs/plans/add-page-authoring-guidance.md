@@ -27,7 +27,7 @@ An assistant connected to `/api/mcp` can save pages, but it learns the house rul
 - [x] `resources/mcp/instructions.md` wired in as the server instructions; a test that `initialize` returns them.
 - [x] A real-Node test in `tests/html_node.rs` that the example theme and page in the instructions pass `check_theme` and `check_page` with no errors, so the guidance can't drift from the rules.
 - [x] Spec: a line in §7.4 on the theme tools and who may use them.
-- [ ] Manual: from a new site, Claude Code sets up a theme and a home page through the tools (the task's done-when; you run this one).
+- [x] Manual: from a new site, Claude Code sets up a theme and a home page through the tools (the task's done-when; you run this one).
 
 ## Out of scope
 
