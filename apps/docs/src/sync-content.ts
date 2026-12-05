@@ -9,18 +9,19 @@ export const githubUrl = "https://github.com/StillScripts/r2c2"
 
 const sources = ["docs/plans", "docs/decisions", "tasks"]
 
+// Task folders with their own page; the rest are columns on the roadmap
+const taskPages: Record<string, string> = {
+  done: "/roadmap/completed/",
+  "wont-do": "/roadmap/wont-do/",
+}
+
 function routeFor(repoPath: string) {
   const [dir, sub, file] = repoPath.split("/")
   if (dir === "docs" && (sub === "plans" || sub === "decisions") && file) {
     return `/${sub}/${file.replace(/\.md$/, "").toLowerCase()}/`
   }
   if (dir === "tasks" && file) {
-    const page =
-      sub === "done"
-        ? "/roadmap/completed/"
-        : sub === "wont-do"
-          ? "/roadmap/wont-do/"
-          : "/roadmap/"
+    const page = taskPages[sub] ?? "/roadmap/"
     return `${page}#${file.replace(/\.md$/, "")}`
   }
   return `${githubUrl}/blob/master/${repoPath}`
