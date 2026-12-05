@@ -1,6 +1,7 @@
 ---
 title: Port the page outline parser to Rust
 created: 2026-12-04
+completed: 2026-12-05
 ---
 
 `PageOutline::parse` and `changes_since` as a pure module on `scraper`/`html5ever`, with no framework dependency. Match `packages/html/src/forms.ts` exactly: `<site-form name>`, `FORM_NAME`, ignored input types, default `text`, tag name as type for `textarea` and `select`, `required` and `maxlength`. Return every problem with a user-facing message.

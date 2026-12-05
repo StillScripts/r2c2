@@ -113,8 +113,8 @@ Each line is a task in `tasks/someday/` with the same slug. Order is the depende
 ### Phase 1: data and parsing
 
 - [ ] `add-laravel-rust-schema`: migrations, models, factories and the spec's section 10 checks, with the amendments.
-- [ ] `port-page-outline-parser` (parallel with the schema): `PageOutline::parse` and `changes_since` for the `<site-form>` contract, with fixtures from `packages/html`.
-- [ ] `port-sanitiser-and-element-ids` (after the parser, parallel with the schema): the allowlist sanitiser, ADR-005 IDs and the house-rule checks, as pure Rust.
+- [x] `port-page-outline-parser` (parallel with the schema): `PageOutline::parse` and `changes_since` for the `<site-form>` contract, with fixtures from `packages/html`.
+- [x] `port-sanitiser-and-element-ids` (after the parser, parallel with the schema): the allowlist sanitiser, ADR-005 IDs and the house-rule checks, as pure Rust.
 - [ ] `add-theme-and-stylesheet-snapshots`: CSS checks, the chosen Tailwind compile, `themes` and `stylesheets`.
 
 ### Phase 2: behaviour

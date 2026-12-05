@@ -1,6 +1,7 @@
 ---
 title: Port the sanitiser and element IDs to Rust
 created: 2026-12-04
+completed: 2026-12-05
 ---
 
 Port the rest of `packages/html` that save and publish need: the allowlist sanitiser (refusing a page it would change), ADR-005's `data-r2c2-id` assignment on save, the house-rule checks with errors and warnings, and the release rewrites in `release.ts` (canonical URL, CSS link, elements script, Turnstile, honeypot and site key checks), using `ammonia` and `lol_html`.
