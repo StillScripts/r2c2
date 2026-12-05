@@ -811,6 +811,7 @@ Requirements:
 - `Problem` variants map to user-facing validation messages on the save and publish requests.
 - `kind` in `FormField` is the HTML `type` attribute (stored under the name `kind` because `type` is a Rust keyword).
 - Problems carry a severity: errors block, warnings don't.
+- Problems carry the line their element starts on, shown as `Line N: message` like `formatIssue` in `packages/html`. html5ever reports lines but not columns, so `src/html/document.rs` wraps scraper's tree sink to record them.
 
 ### 7.3 Change tracking
 

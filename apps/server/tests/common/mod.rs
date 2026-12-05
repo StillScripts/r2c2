@@ -1,7 +1,6 @@
 // Each test binary uses only part of this module.
 #![allow(dead_code)]
 
-
 use app::models::{Page, PageVersion, Site, Stylesheet, Theme};
 use laravel::model::create;
 
