@@ -170,6 +170,10 @@ impl fmt::Display for ProblemKind {
             Self::Sanitiser => f.write_str("The sanitiser changed a page that passed the house rules."),
             Self::Sitekey => f.write_str("Forms can't be published yet: the site has no Turnstile site key."),
             Self::Honeypot => write!(f, r#""{HONEYPOT_FIELD}" is reserved; give this field another name."#),
+            Self::PreferComponents { count, components } if components.is_empty() => write!(
+                f,
+                "{count} utility classes. Consider adding a component class for this to the site's theme."
+            ),
             Self::PreferComponents { count, components } => write!(
                 f,
                 "{count} utility classes. Consider a component class like {}.",

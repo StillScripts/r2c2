@@ -6,7 +6,7 @@ use laravel::str::Str;
 use laravel::time::Timestamp;
 
 use crate::html::{CheckedDraft, NodePipeline, Problem, check_draft};
-use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site, fill_slug};
+use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site};
 
 /// A page path is at most this long, as in `packages/core/src/pages.ts`.
 pub const MAX_PATH_LENGTH: usize = 200;
@@ -20,8 +20,6 @@ pub enum DraftError {
     Problems(Vec<Problem>),
     /// Another page on the site has the path.
     PathTaken,
-    /// Another page on the site has the slug its title makes (spec 6.14).
-    SlugTaken,
 }
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.
@@ -54,7 +52,11 @@ pub struct Page {
 
 impl Hooks for Page {
     async fn creating(page: &mut Draft<Self>) -> laravel::Result<()> {
-        fill_slug(page, Page::slug, Page::title);
+        if page.get(Page::slug).is_none()
+            && let (Some(site_id), Some(title)) = (page.get(Page::site_id).copied(), page.get(Page::title).cloned())
+        {
+            page.set(Page::slug, Self::free_slug(site_id, &title).await?);
+        }
 
         Ok(())
     }
@@ -155,22 +157,39 @@ impl Page {
         })
     }
 
-    /// Which unique index a failed write hit: the path's, when it wrote one another page has,
-    /// or else the slug's.
+    /// A failed write that clashed with another page's path. Slugs are numbered when a page is
+    /// made, so the path's is the only unique index a draft can hit.
     async fn clash(site_id: u64, path: Option<&str>, error: laravel::Error) -> laravel::Result<DraftError> {
-        if !db::is_unique_violation(&error) {
-            return Err(error);
+        match path {
+            Some(path) if db::is_unique_violation(&error) && Self::at(site_id, path).await?.is_some() => {
+                Ok(DraftError::PathTaken)
+            }
+            _ => Err(error),
         }
-        let path_taken = match path {
-            Some(path) => Self::at(site_id, path).await?.is_some(),
-            None => false,
-        };
+    }
 
-        Ok(if path_taken {
-            DraftError::PathTaken
-        } else {
-            DraftError::SlugTaken
-        })
+    /// The slug for a page titled `title`, numbered (`about-us-2`) when another page on the site
+    /// already has it. It names the page in the Loft and never changes, so it can drift from the
+    /// title.
+    async fn free_slug(site_id: u64, title: &str) -> laravel::Result<String> {
+        let mut base = title.slug();
+        if base.is_empty() {
+            base = "page".into();
+        }
+
+        let mut slug = base.clone();
+        for number in 2.. {
+            let taken = Page::query()
+                .filter(Page::site_id.eq(site_id) & Page::slug.eq(&slug))
+                .exists()
+                .await?;
+            if !taken {
+                break;
+            }
+            slug = format!("{base}-{number}");
+        }
+
+        Ok(slug)
     }
 
     /// The only place that sets `live_version_id`: refuses a version of another page.

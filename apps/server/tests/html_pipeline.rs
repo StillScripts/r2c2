@@ -136,3 +136,20 @@ async fn markup_the_rewriter_cant_read_one_way_is_a_problem() {
             .any(|problem| problem.kind == ProblemKind::AmbiguousMarkup)
     );
 }
+
+#[test]
+fn prefer_components_suggests_adding_one_when_the_theme_has_none() {
+    let kind = |components: &[&str]| ProblemKind::PreferComponents {
+        count: 9,
+        components: components.iter().map(|c| (*c).to_owned()).collect(),
+    };
+
+    assert_eq!(
+        kind(&["btn", "card"]).to_string(),
+        "9 utility classes. Consider a component class like btn, card."
+    );
+    assert_eq!(
+        kind(&[]).to_string(),
+        "9 utility classes. Consider adding a component class for this to the site's theme."
+    );
+}

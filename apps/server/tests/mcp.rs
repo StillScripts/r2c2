@@ -292,8 +292,10 @@ async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel:
     .assert_json_path("result.isError", true)
     .assert_json_path(
         "result.content.0.text",
-        "The page wasn't saved. Fix these and try again:\n\
+        "The page wasn't saved. Fix these errors and try again:\n\
          Line 7: Images need alt text describing them. (img-alt)\n\
+         \n\
+         These warnings don't block a save:\n\
          Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)",
     );
     assert_eq!(Page::query().count().await?, 0);
@@ -379,7 +381,7 @@ async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> 
 }
 
 #[laravel::test]
-async fn a_taken_path_is_refused(app: Application) -> laravel::Result<()> {
+async fn a_taken_path_is_refused_but_a_taken_title_is_not(app: Application) -> laravel::Result<()> {
     let _node = fake_node();
     let (_, site, token) = member(Role::Owner).await?;
     let create = |path: &str, title: &str| {
@@ -401,11 +403,7 @@ async fn a_taken_path_is_refused(app: Application) -> laravel::Result<()> {
     mcp(&app, &token, create("/home", "Home"))
         .await
         .assert_ok()
-        .assert_json_path("result.isError", true)
-        .assert_json_path(
-            "result.content.0.text",
-            "Another page on this site has the same <title>. Give this page a different one.",
-        );
+        .assert_json_path("result.structuredContent.path", "/home");
 
     Ok(())
 }

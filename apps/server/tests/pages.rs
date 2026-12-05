@@ -115,7 +115,30 @@ async fn warnings_come_back_with_the_saved_draft(_app: Application) -> laravel::
 }
 
 #[laravel::test]
-async fn a_bad_or_taken_path_or_title_is_refused(_app: Application) -> laravel::Result<()> {
+async fn a_page_gets_a_free_slug_from_its_title(_app: Application) -> laravel::Result<()> {
+    let site = Site::factory().create().await?;
+    let node = Replay::default();
+    let titled = |title: &str| HOME.replace("Harbour Bakery", title);
+
+    let (mut about, _) = saved(&site, "/about", &titled("About us"), &node).await?;
+    let (second, _) = saved(&site, "/about-2", &titled("About Us!"), &node).await?;
+    about
+        .save_draft(&site.draft_css, Some(&titled("Our story")), None, &node)
+        .await?
+        .expect("saved");
+    let (third, _) = saved(&site, "/about-3", &titled("About us"), &node).await?;
+    let (untitled, _) = saved(&site, "/symbols", &titled("!!!"), &node).await?;
+
+    assert_eq!(about.slug, "about-us");
+    assert_eq!(second.slug, "about-us-2");
+    assert_eq!(third.slug, "about-us-3");
+    assert_eq!(untitled.slug, "page");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_bad_or_taken_path_is_refused(_app: Application) -> laravel::Result<()> {
     let site = Site::factory().create().await?;
     let node = Replay::default();
     saved(&site, "/", HOME, &node).await?;
@@ -125,11 +148,6 @@ async fn a_bad_or_taken_path_or_title_is_refused(_app: Application) -> laravel::
         Page::create_draft(&site, "/", &other, &node).await?.unwrap_err(),
         DraftError::PathTaken
     );
-    assert_eq!(
-        Page::create_draft(&site, "/about", HOME, &node).await?.unwrap_err(),
-        DraftError::SlugTaken
-    );
-
     assert_eq!(
         Page::create_draft(&site, "/About Us", HOME, &node).await?.unwrap_err(),
         DraftError::BadPath

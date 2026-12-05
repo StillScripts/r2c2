@@ -722,7 +722,7 @@ enquiries:     index(["form_id", "created_at"]), index(["page_id"])
 - The built-in address domain (hostname = site slug + the configured sites domain) is created with the site, verified immediately, and cannot be removed.
 - Site slugs: lowercase letters, digits and hyphens, at most 63 characters, not a reserved name such as `www`. See `isSiteSlug` in the existing repo.
 - Page paths: `/` or kebab-case segments. See `packages/core/src/paths.ts` and `pages.ts` in the existing repo.
-- Slug hooks do not resolve collisions. A duplicate is a validation error on the name or title field (catch `db::is_unique_violation`), for both models: a site slug is a public hostname, so it shouldn't change silently.
+- Slug hooks number a clash when the model is made (`bakery-2`, `about-us-2`), and a slug never changes after that, so a page's can drift from its title. The unique index is the backstop: catch `db::is_unique_violation` on a page's path and report it as a validation error.
 - Lowercase hostnames and emails before storing them: SQLite compares text case-sensitively.
 
 ## 7. Parsing: the centre of the app

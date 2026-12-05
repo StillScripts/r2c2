@@ -53,15 +53,22 @@ impl ToolError {
 impl From<DraftError> for ToolError {
     fn from(error: DraftError) -> Self {
         Self::invalid(match error {
-            DraftError::Problems(problems) => format!(
-                "The page wasn't saved. Fix these and try again:\n{}",
-                lines(&problems).join("\n")
-            ),
+            DraftError::Problems(problems) => {
+                let (errors, warnings) = Problem::by_severity(problems);
+                let mut message = format!(
+                    "The page wasn't saved. Fix these errors and try again:\n{}",
+                    lines(&errors).join("\n")
+                );
+                if !warnings.is_empty() {
+                    message += &format!(
+                        "\n\nThese warnings don't block a save:\n{}",
+                        lines(&warnings).join("\n")
+                    );
+                }
+                message
+            }
             DraftError::BadPath => bad_path(),
             DraftError::PathTaken => "Another page on this site already has that path.".into(),
-            DraftError::SlugTaken => {
-                "Another page on this site has the same <title>. Give this page a different one.".into()
-            }
         })
     }
 }
