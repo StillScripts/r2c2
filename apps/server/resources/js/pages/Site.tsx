@@ -40,12 +40,9 @@ export default function Site({
 
   return (
     <PageShell title={site.name} view={view} headerEnd={back}>
-      <div className="flex max-w-full flex-col items-center gap-2 text-on-view">
-        <h1 className="max-w-full font-serif text-[44px] leading-[0.95] tracking-[-0.01em] break-words md:text-[68px]">
-          {site.name}
-        </h1>
-        <p className="font-mono text-sm opacity-80">{site.slug}</p>
-      </div>
+      <h1 className="max-w-full font-serif text-[44px] leading-[0.95] tracking-[-0.01em] break-words text-on-view md:text-[68px]">
+        {site.name}
+      </h1>
 
       <section
         aria-labelledby="pages-heading"
