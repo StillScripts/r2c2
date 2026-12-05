@@ -1,0 +1,34 @@
+use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::time::Timestamp;
+
+use crate::models::Site;
+
+#[model]
+pub struct Domain {
+    pub id: u64,
+    pub site_id: u64,
+    pub hostname: String,
+    pub verified_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub site: BelongsTo<Site>,
+}
+
+#[factory(Domain)]
+pub struct DomainFactory;
+
+impl DomainFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Domain> {
+        create!(Domain {
+            site: Site::factory(),
+            hostname: format!("{}.example.com", fake.unique().slug()),
+            verified_at: laravel::now(),
+        })
+    }
+
+    pub fn unverified(self) -> Self {
+        self.state(|domain, _| domain.verified_at(None::<Timestamp>))
+    }
+}

@@ -700,6 +700,20 @@ tx.schema().alter("pages", |table| {
 }).await
 ```
 
+### 6.13.1 Foreign key indexes (follow-up migration)
+
+`foreign_id()` adds no index, so a relationship load or an `ON DELETE` action on an unindexed key scans the child table. Index the keys that are not the first column of another index:
+
+```rust
+// database/migrations/…_add_foreign_key_indexes.rs
+site_user:     index(["user_id"])
+domains:       index(["site_id"])
+stylesheets:   index(["theme_id"])
+page_versions: index(["stylesheet_id"])
+form_page:     index(["page_id"])
+enquiries:     index(["form_id", "created_at"]), index(["page_id"])
+```
+
 ### 6.14 Rules the schema cannot hold on its own
 
 - A site's `primary_domain_id` must reference a verified domain of that same site.
@@ -942,6 +956,9 @@ Resolved on 2026-12-04 against `laravel-rust` 0.2.0 with SQLite. The method: a t
 Also found:
 
 - **Adding a foreign key later (6.13) works on SQLite.** The framework rebuilds the table, keeping rows and indexes. Deleting the primary domain nulls `sites.primary_domain_id` (tested). Cascades from `sites` work (tested). Duplicate slugs and theme hashes raise `db::is_unique_violation` (tested).
+- **`db::is_foreign_key_violation` misses SQLite.** A delete blocked by `restrict_on_delete` fails with `FOREIGN KEY constraint failed`, but the helper returns `false` for it (0.2.0). Until that's fixed, treat any error from a delete that a restrict can block as the refusal, and check the row is still there in tests.
+- **Ids are `u64`.** The scaffold's `User` and the framework's examples use `u64`, so every `id` and foreign key in the built models is `u64` rather than the `i64` written in section 6. Counters (`revision`, `synced_revision`) stay `i64`.
+- **`form_page` has a join row.** `Declaration` (timestamps only) fills the pivot's `created_at` and `updated_at` on `attach`; without one they stay NULL. `Page::forms` and `Form::pages` are `BelongsToMany<_, Declaration>`.
 - **SQLite settings:** `DATABASE_URL=sqlite://storage/app/database.sqlite?mode=rwc&journal_mode=wal&synchronous=normal`, with the `database-sqlite` Cargo feature. There are no row locks: use `db::transaction_with_attempts` for writes that can contend. Text comparison is case-sensitive, so lowercase hostnames and emails before storing them.
 - **Shared state needs the database cache store:** rate limits, debounced jobs, overlap locks and reset tokens use the cache, which defaults to `memory`. Production sets `CACHE_STORE=database`.
 - **The starter:** `laravel new` gives Inertia, React, TypeScript, Tailwind and Vite+, with `npm run check`. Production is one release binary with the migrations embedded, plus a `queue:work` process and a cron entry for the scheduler. Laravel Cloud offers only MySQL and PostgreSQL, so SQLite in production needs a host with a persistent disk.
