@@ -1,9 +1,9 @@
 use laravel::db::Json;
-use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
 use crate::html::FormField;
-use crate::models::{Page, Site};
+use crate::models::{Enquiry, Page, Site};
 
 /// The live registry intake checks, refreshed from page outlines on publish.
 #[model]
@@ -20,6 +20,8 @@ pub struct Form {
     /// The live pages that declare this form. None means the form is retired.
     #[belongs_to_many]
     pub pages: BelongsToMany<Page>,
+    #[has_many]
+    pub enquiries: HasMany<Enquiry>,
 }
 
 #[factory(Form)]

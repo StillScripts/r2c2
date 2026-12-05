@@ -1,4 +1,5 @@
 mod domain;
+mod enquiry;
 mod form;
 mod membership;
 mod page;
@@ -10,6 +11,7 @@ mod theme;
 mod user;
 
 pub use domain::{Domain, DomainFactory};
+pub use enquiry::{Enquiry, EnquiryFactory};
 pub use form::{Form, FormFactory};
 pub use membership::{Membership, Role};
 pub use page::{Page, PageFactory};

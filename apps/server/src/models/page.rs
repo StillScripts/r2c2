@@ -2,7 +2,7 @@ use laravel::model::{BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, Int
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Form, PageVersion, Release, Site};
+use crate::models::{Enquiry, Form, PageVersion, Release, Site};
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.
 #[model(hooks)]
@@ -28,6 +28,8 @@ pub struct Page {
     pub releases: HasMany<Release>,
     #[belongs_to_many]
     pub forms: BelongsToMany<Form>,
+    #[has_many]
+    pub enquiries: HasMany<Enquiry>,
 }
 
 impl Hooks for Page {
