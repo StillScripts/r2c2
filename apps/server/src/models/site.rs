@@ -85,6 +85,12 @@ impl Site {
         .await
     }
 
+    /// The site with `slug`, if `user` is one of its members. Owners and editors both work on
+    /// pages (spec 8.6).
+    pub async fn for_member(user: &User, slug: &str) -> laravel::Result<Option<Self>> {
+        user.sites().query().filter(Site::slug.eq(slug)).first().await
+    }
+
     /// The slug for `name`: a DNS label, numbered (`bakery-2`) when another site, or one of our
     /// own hostnames, already has it.
     async fn free_slug(name: &str) -> laravel::Result<String> {

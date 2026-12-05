@@ -1,5 +1,6 @@
 //! The MCP server: the tools an assistant uses to work on a user's sites (ADR-032, ADR-033).
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use laravel::axum::http::request::Parts;
@@ -15,7 +16,8 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Role, Site, SiteSummary, User};
+use crate::html::{NodeProcess, Problem, Severity, check_page};
+use crate::models::{DraftError, MAX_PATH_LENGTH, Page, Role, Site, SiteSummary, User};
 
 /// The user whose access token authenticated the request, and the request's context, which the
 /// MCP handler adds to it.
@@ -38,9 +40,30 @@ impl Caller {
 pub enum ToolError {
     /// The arguments were wrong: a tool result, not a protocol error, so the assistant reads the
     /// message and can try again.
-    Invalid(&'static str),
+    Invalid(Cow<'static, str>),
     /// Our fault: logged, with a message that doesn't leak our internals.
     Failed(laravel::Error),
+}
+
+impl ToolError {
+    fn invalid(message: impl Into<Cow<'static, str>>) -> Self {
+        Self::Invalid(message.into())
+    }
+}
+
+impl From<DraftError> for ToolError {
+    fn from(error: DraftError) -> Self {
+        Self::invalid(match error {
+            DraftError::Problems(problems) => format!(
+                "The page wasn't saved. Fix these and try again:\n{}",
+                lines(&problems).join("\n")
+            ),
+            DraftError::PathTaken => "Another page on this site already has that path.".into(),
+            DraftError::SlugTaken => {
+                "Another page on this site has the same <title>. Give this page a different one.".into()
+            }
+        })
+    }
 }
 
 impl From<laravel::Error> for ToolError {
@@ -52,7 +75,7 @@ impl From<laravel::Error> for ToolError {
 impl IntoCallToolResult for ToolError {
     fn into_call_tool_result(self) -> Result<CallToolResponse, ErrorData> {
         match self {
-            Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into()),
+            Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message.into_owned())]).into()),
             Self::Failed(error) => {
                 tracing::error!(%error, "an MCP tool failed");
                 Err(ErrorData::internal_error(
@@ -82,6 +105,140 @@ pub struct Sites {
     pub sites: Vec<SiteSummary>,
 }
 
+/// Which site.
+#[derive(Deserialize, JsonSchema)]
+pub struct SiteRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+}
+
+/// Which page.
+#[derive(Deserialize, JsonSchema)]
+pub struct PageRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// Where the page is served, such as / or /about.
+    pub path: String,
+}
+
+/// What `create_page` needs.
+#[derive(Deserialize, JsonSchema)]
+pub struct NewPage {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// Where the page will be served: / for the home page, or lowercase words joined by
+    /// hyphens, such as /about or /services/roofing.
+    pub path: String,
+    /// The whole page: one HTML document with a <head> holding its <title>.
+    pub html: String,
+}
+
+/// What `update_page` changes.
+#[derive(Deserialize, JsonSchema)]
+pub struct PageChanges {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// Where the page is served now.
+    pub path: String,
+    /// The whole new page, replacing the draft. Keep the data-r2c2-id attributes get_page
+    /// returned on the elements you keep.
+    pub html: Option<String>,
+    /// Where to move the page to.
+    pub new_path: Option<String>,
+}
+
+/// What `check_page` checks.
+#[derive(Deserialize, JsonSchema)]
+pub struct PageDraft {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The whole page, as create_page or update_page would take it.
+    pub html: String,
+}
+
+/// A page, as `list_pages` gives it.
+#[derive(Serialize, JsonSchema)]
+pub struct PageSummary {
+    pub path: String,
+    pub title: String,
+    /// Whether a version of the page is published.
+    pub live: bool,
+}
+
+impl From<&Page> for PageSummary {
+    fn from(page: &Page) -> Self {
+        Self {
+            path: page.path.clone(),
+            title: page.title.clone(),
+            live: page.live_version_id.is_some(),
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Pages {
+    pub pages: Vec<PageSummary>,
+}
+
+/// A page and its draft.
+#[derive(Serialize, JsonSchema)]
+pub struct PageDetail {
+    #[serde(flatten)]
+    pub summary: PageSummary,
+    pub description: Option<String>,
+    /// When the draft last changed, in RFC 3339.
+    pub updated_at: String,
+    /// The draft, with a data-r2c2-id on each element of its body.
+    pub html: String,
+}
+
+/// A saved page, and what the checks would like changed without requiring it.
+#[derive(Serialize, JsonSchema)]
+pub struct SavedPage {
+    #[serde(flatten)]
+    pub page: PageSummary,
+    pub warnings: Vec<String>,
+}
+
+/// What the checks found: errors block a save, warnings don't.
+#[derive(Serialize, JsonSchema)]
+pub struct CheckedPage {
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+/// Problems as an assistant reads them: `Line 12: Images need alt text describing them. (img-alt)`.
+fn lines(problems: &[Problem]) -> Vec<String> {
+    problems
+        .iter()
+        .map(|problem| format!("{problem} ({})", problem.kind.rule()))
+        .collect()
+}
+
+/// The caller's site with `slug`. A site they aren't on reads as one that doesn't exist.
+async fn site(user: &User, slug: &str) -> Result<Site, ToolError> {
+    Site::for_member(user, slug).await?.ok_or_else(|| {
+        ToolError::invalid(format!(
+            r#"You have no site "{slug}". list_sites gives the ones you can work on."#
+        ))
+    })
+}
+
+fn path(input: &str) -> Result<String, ToolError> {
+    Page::parse_path(input).ok_or_else(|| {
+        ToolError::invalid(format!(
+            r#""{input}" isn't a page path. Use / or lowercase words joined by hyphens, like /about or /services/roofing, in at most {MAX_PATH_LENGTH} characters."#
+        ))
+    })
+}
+
+async fn page(site: &Site, input: &str) -> Result<Page, ToolError> {
+    let path = path(input)?;
+    Page::first_where(Page::site_id.eq(site.id) & Page::path.eq(&path))
+        .await?
+        .ok_or_else(|| ToolError::invalid(format!("There's no page at {path}. list_pages gives the site's pages.")))
+}
+
 #[tool_router]
 impl Loft {
     fn new() -> Self {
@@ -105,10 +262,10 @@ impl Loft {
     ) -> Result<Json<SiteSummary>, ToolError> {
         let name = name.trim();
         if name.is_empty() {
-            return Err(ToolError::Invalid("The site needs a name."));
+            return Err(ToolError::invalid("The site needs a name."));
         }
         if name.chars().count() > 255 {
-            return Err(ToolError::Invalid("The name can be at most 255 characters."));
+            return Err(ToolError::invalid("The name can be at most 255 characters."));
         }
 
         let site = Site::create_for(&user, name).await?;
@@ -117,6 +274,120 @@ impl Loft {
             name: site.name,
             slug: site.slug,
             role: Role::Owner,
+        }))
+    }
+
+    #[tool(description = "List a site's pages, by path.")]
+    async fn list_pages(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
+    ) -> Result<Json<Pages>, ToolError> {
+        let site = site(&user, &slug).await?;
+        let pages = Page::query()
+            .filter(Page::site_id.eq(site.id))
+            .order_by(Page::path)
+            .get()
+            .await?;
+
+        Ok(Json(Pages {
+            pages: pages.iter().map(PageSummary::from).collect(),
+        }))
+    }
+
+    #[tool(description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps.")]
+    async fn get_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
+    ) -> Result<Json<PageDetail>, ToolError> {
+        let page = page(&site(&user, &slug).await?, &path).await?;
+
+        Ok(Json(PageDetail {
+            summary: PageSummary::from(&page),
+            updated_at: page.updated_at.to_string(),
+            description: page.description,
+            html: page.draft_html,
+        }))
+    }
+
+    #[tool(
+        description = "Create a page from a whole HTML document. The page is checked first: an error refuses it, \
+                       and warnings come back with the saved page. It's a draft until published."
+    )]
+    async fn create_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(NewPage {
+            site: slug,
+            path: input,
+            html,
+        }): Parameters<NewPage>,
+    ) -> Result<Json<SavedPage>, ToolError> {
+        let site = site(&user, &slug).await?;
+        let path = path(&input)?;
+
+        let (page, warnings) = Page::create_draft(&site, &path, &html, &NodeProcess::configured()).await??;
+
+        Ok(Json(SavedPage {
+            page: PageSummary::from(&page),
+            warnings: lines(&warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Replace a page's draft with a whole new HTML document, move it to a new path, or both. \
+                       The HTML is checked as create_page checks it."
+    )]
+    async fn update_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageChanges {
+            site: slug,
+            path: input,
+            html,
+            new_path,
+        }): Parameters<PageChanges>,
+    ) -> Result<Json<SavedPage>, ToolError> {
+        if html.is_none() && new_path.is_none() {
+            return Err(ToolError::invalid("Give the page new html, a new_path, or both."));
+        }
+        let site = site(&user, &slug).await?;
+        let mut page = page(&site, &input).await?;
+        let new_path = new_path.as_deref().map(path).transpose()?;
+
+        let warnings = page
+            .save_draft(&site, html.as_deref(), new_path.as_deref(), &NodeProcess::configured())
+            .await??;
+
+        Ok(Json(SavedPage {
+            page: PageSummary::from(&page),
+            warnings: lines(&warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Check a whole HTML document against the site's house rules and theme without saving it. \
+                       Errors would refuse a save; warnings wouldn't."
+    )]
+    async fn check_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageDraft { site: slug, html }): Parameters<PageDraft>,
+    ) -> Result<Json<CheckedPage>, ToolError> {
+        let site = site(&user, &slug).await?;
+
+        let problems = match check_page(&html, &site.draft_css, &NodeProcess::configured()).await? {
+            Ok(checked) => checked.warnings,
+            Err(problems) => problems,
+        };
+        let (errors, warnings): (Vec<Problem>, Vec<Problem>) = problems
+            .into_iter()
+            .partition(|problem| problem.kind.severity() == Severity::Error);
+
+        Ok(Json(CheckedPage {
+            errors: lines(&errors),
+            warnings: lines(&warnings),
         }))
     }
 }
