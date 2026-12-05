@@ -154,14 +154,17 @@ impl SiteSummary {
             .get()
             .await?;
 
-        Ok(sites
-            .into_iter()
-            .map(|site| Self {
-                role: site.join.role,
-                name: site.name.clone(),
-                slug: site.slug.clone(),
-            })
-            .collect())
+        Ok(sites.iter().map(Self::from).collect())
+    }
+}
+
+impl From<&Joined<Site, Membership>> for SiteSummary {
+    fn from(site: &Joined<Site, Membership>) -> Self {
+        Self {
+            name: site.name.clone(),
+            slug: site.slug.clone(),
+            role: site.join.role,
+        }
     }
 }
 

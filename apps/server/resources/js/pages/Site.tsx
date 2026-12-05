@@ -6,8 +6,7 @@ import type { SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
 import type { View } from "@/types"
 
-type PageRow = {
-  slug: string
+type PageSummary = {
   title: string
   path: string
   live: boolean
@@ -27,7 +26,7 @@ export default function Site({
 }: {
   view: View
   site: SiteSummary
-  pages: PageRow[]
+  pages: PageSummary[]
 }) {
   const back = (
     <Link
@@ -59,7 +58,7 @@ export default function Site({
         {pages.length > 0 ? (
           <ul className="flex flex-col divide-y divide-white/10">
             {pages.map((page) => (
-              <li key={page.slug} className="flex items-center gap-3 py-3">
+              <li key={page.path} className="flex items-center gap-3 py-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate font-medium">{page.title}</span>
                   <span className="truncate font-mono text-xs text-muted-foreground">
