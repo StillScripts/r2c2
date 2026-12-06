@@ -2,9 +2,13 @@ mod common;
 
 use app::html::{
     MAX_PAGE_BYTES, ProblemKind, ReleaseOptions, ThemeToken, assign_element_ids, assign_element_ids_with,
-    build_release, check_draft, check_page, components, hash_content, theme_tokens,
+    build_release, check_draft, check_page, check_theme, components, hash_content, theme_tokens,
 };
+use app::models::{Page, Site};
 use common::html::{Replay, counter, css_url};
+use laravel::model::create;
+use laravel::str::Str;
+use laravel::testing::prelude::*;
 
 #[test]
 fn ids_only_change_the_tags_that_get_one() {
@@ -172,4 +176,47 @@ fn prefer_components_suggests_adding_one_when_the_theme_has_none() {
         kind(&[]).to_string(),
         "9 utility classes. Consider adding a component class for this to the site's theme."
     );
+}
+
+#[laravel::test]
+async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Result<()> {
+    let site = create!(Site::factory() {
+        draft_css: include_str!("../../../sites/r2c2/theme.css"),
+    })
+    .await?;
+
+    let (page, warnings) = Page::create_draft(
+        &site,
+        "/",
+        include_str!("../../../sites/r2c2/index.html"),
+        &Replay::default(),
+    )
+    .await?
+    .expect("no errors");
+
+    assert_eq!(warnings, []);
+    assert!(!page.title.is_empty());
+    assert!(page.draft_html.contains("data-r2c2-id="));
+
+    Ok(())
+}
+
+/// The fenced ```{lang} block in the MCP instructions. apps/pipeline's tests check the same
+/// example against the real Tailwind and html-validate; these check the Rust rules.
+fn example(lang: &str) -> &'static str {
+    app::mcp::INSTRUCTIONS.between_first(&format!("```{lang}\n"), "```")
+}
+
+#[laravel::test]
+async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application) -> laravel::Result<()> {
+    let theme = example("css");
+
+    assert_eq!(check_theme(theme, &Replay::default()).await?, []);
+    let site = create!(Site::factory() { draft_css: theme }).await?;
+    let (_, warnings) = Page::create_draft(&site, "/", example("html"), &Replay::default())
+        .await?
+        .expect("no errors");
+    assert_eq!(warnings, []);
+
+    Ok(())
 }

@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::html::{CheckedDraft, NodePipeline, Problem, check_draft};
+use crate::html::{CheckedDraft, Pipeline, Problem, check_draft};
 use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site};
 
 /// A page path is at most this long, as in `packages/core/src/pages.ts`.
@@ -97,7 +97,7 @@ impl Page {
         site: &Site,
         path: &str,
         html: &str,
-        node: &impl NodePipeline,
+        pipeline: &impl Pipeline,
     ) -> laravel::Result<Result<(Self, Vec<Problem>), DraftError>> {
         let Some(path) = Self::parse_path(path) else {
             return Ok(Err(DraftError::BadPath));
@@ -106,7 +106,7 @@ impl Page {
             draft_with_ids,
             outline,
             warnings,
-        } = match check_draft(html, &site.draft_css, node).await? {
+        } = match check_draft(html, &site.draft_css, pipeline).await? {
             Ok(checked) => checked,
             Err(problems) => return Ok(Err(DraftError::Problems(problems))),
         };
@@ -137,7 +137,7 @@ impl Page {
         theme_css: &str,
         html: Option<&str>,
         path: Option<&str>,
-        node: &impl NodePipeline,
+        pipeline: &impl Pipeline,
     ) -> laravel::Result<Result<Vec<Problem>, DraftError>> {
         let path = match path.map(Self::parse_path) {
             Some(None) => return Ok(Err(DraftError::BadPath)),
@@ -153,7 +153,7 @@ impl Page {
         let mut warnings = Vec::new();
         let mut update = self.update();
         if let Some(html) = html {
-            match check_draft(html, theme_css, node).await? {
+            match check_draft(html, theme_css, pipeline).await? {
                 Ok(checked) => {
                     update = update
                         .draft_html(checked.draft_with_ids)

@@ -1,6 +1,6 @@
 use app::models::{AccessToken, Domain, Membership, Page, Role, Site, User};
+use laravel::http::client::{self, HttpFake, Request};
 use laravel::model::{create, joined};
-use laravel::process::{self, Invocation, ProcessFake};
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -20,14 +20,14 @@ fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestReq
     mcp(app, token, call_tool_with(tool, arguments))
 }
 
-/// Answers `packages/html` in place of Node: the theme compiles every class but `shadow-glow`,
+/// Answers in place of the pipeline Worker: the theme compiles every class but `shadow-glow`,
 /// the structure rules pass, a page compiles to a fixed stylesheet, and a theme compiles unless it
 /// uses `@apply nope`.
-fn fake_node() -> ProcessFake {
-    process::fake()
-        .with("vpx *", |process: &Invocation| {
-            let request: Value = serde_json::from_slice(process.input().unwrap_or_default()).expect("a JSON request");
-            let answer = match request["request"].as_str() {
+fn fake_pipeline() -> HttpFake {
+    client::fake()
+        .with("pipeline.test/*", |request: &Request| {
+            let request = request.data();
+            match request["request"].as_str() {
                 Some("invalidClasses") => json!(
                     request["classes"]
                         .as_array()
@@ -43,10 +43,9 @@ fn fake_node() -> ProcessFake {
                     _ => Value::Null,
                 },
                 other => panic!("unexpected request {other:?}"),
-            };
-            answer.to_string()
+            }
         })
-        .prevent_stray_processes()
+        .prevent_stray_requests()
 }
 
 /// A user on a new site with `role`, their site, and their token.
@@ -252,7 +251,7 @@ async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Editor).await?;
 
     let created = call(
@@ -301,7 +300,7 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
 
 #[laravel::test]
 async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Owner).await?;
     let broken = HOME.replace("<h1>Fresh bread</h1>", r#"<img src="/assets/bread.jpg">"#);
 
@@ -341,7 +340,7 @@ async fn a_page_with_errors_is_refused_until_fixed(app: Application) -> laravel:
 
 #[laravel::test]
 async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Editor).await?;
     call(
         &app,
@@ -406,7 +405,7 @@ async fn update_page_replaces_the_draft_and_moves_the_page(app: Application) -> 
 
 #[laravel::test]
 async fn a_taken_path_is_refused_but_a_taken_title_is_not(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Owner).await?;
     let create = |path: &str, title: &str| {
         call_tool_with(
@@ -434,7 +433,7 @@ async fn a_taken_path_is_refused_but_a_taken_title_is_not(app: Application) -> l
 
 #[laravel::test]
 async fn check_page_reports_problems_without_saving(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Editor).await?;
     let broken = HOME.replace("<title>Harbour Bakery</title>", "");
 
@@ -457,7 +456,7 @@ async fn check_page_reports_problems_without_saving(app: Application) -> laravel
 
 #[laravel::test]
 async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, _, token) = member(Role::Owner).await?;
     let site = Site::factory().create().await?;
     create!(Page::factory() { site: &site, path: "/" }).await?;
@@ -498,7 +497,7 @@ const THEME: &str =
 
 #[laravel::test]
 async fn an_owner_sets_up_the_theme_and_pages_use_it(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Owner).await?;
 
     call(&app, &token, "get_theme", json!({ "site": site.slug }))
@@ -529,7 +528,7 @@ async fn an_owner_sets_up_the_theme_and_pages_use_it(app: Application) -> larave
 
 #[laravel::test]
 async fn a_theme_that_doesnt_compile_is_refused(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Owner).await?;
 
     for (css, message) in [
@@ -555,7 +554,7 @@ async fn a_theme_that_doesnt_compile_is_refused(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn an_editor_reads_the_theme_but_cant_change_it(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Editor).await?;
 
     call(&app, &token, "get_theme", json!({ "site": site.slug }))
@@ -574,7 +573,7 @@ async fn an_editor_reads_the_theme_but_cant_change_it(app: Application) -> larav
 
 #[laravel::test]
 async fn an_editor_publishes_rolls_back_and_unpublishes_a_page(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (user, site, token) = member(Role::Editor).await?;
     let page = |path: &str| json!({ "site": site.slug, "path": path });
     call(
@@ -648,7 +647,7 @@ async fn an_editor_publishes_rolls_back_and_unpublishes_a_page(app: Application)
 
 #[laravel::test]
 async fn a_publish_that_breaks_the_rules_lists_the_errors(app: Application) -> laravel::Result<()> {
-    let _node = fake_node();
+    let _pipeline = fake_pipeline();
     let (_, site, token) = member(Role::Owner).await?;
     call(
         &app,

@@ -1,6 +1,6 @@
-use app::html::{NodePipeline, StructureIssue};
+use app::html::{Pipeline, StructureIssue};
 
-/// Stands in for `packages/html` under Node, giving fixed answers.
+/// Stands in for the pipeline Worker, giving fixed answers.
 #[derive(Default)]
 pub struct Replay {
     /// Classes the theme can't compile.
@@ -13,7 +13,7 @@ pub struct Replay {
     pub theme_problem: Option<String>,
 }
 
-impl NodePipeline for Replay {
+impl Pipeline for Replay {
     async fn invalid_classes(&self, _theme_css: &str, classes: &[String]) -> laravel::Result<Vec<String>> {
         Ok(classes
             .iter()

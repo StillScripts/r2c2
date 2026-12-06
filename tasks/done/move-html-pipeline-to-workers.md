@@ -1,6 +1,8 @@
 ---
 title: Move the HTML pipeline to Workers
 created: 2026-12-06
+completed: 2026-12-06
+plan: docs/plans/move-html-pipeline-to-workers.md
 ---
 
 The Laravel server spawns `vpx packages/html/src/pipeline-cli.ts` for every page check and publish ([ADR-027](../../docs/decisions/ADR-027-compile-tailwind-through-node.md)). It uses that for four calls behind `NodePipeline` (`apps/server/src/html/node.rs`):

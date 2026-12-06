@@ -7,7 +7,7 @@ use laravel::model::create;
 
 use crate::config::services::Turnstile;
 use crate::edge::{ELEMENTS_HASH, ELEMENTS_PREFIX};
-use crate::html::{ASSETS_PREFIX, FormDefinition, NodePipeline, Problem, ReleaseOptions, build_release};
+use crate::html::{ASSETS_PREFIX, FormDefinition, Pipeline, Problem, ReleaseOptions, build_release};
 use crate::models::{Domain, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
 
 /// Why a page's live version didn't change.
@@ -37,7 +37,7 @@ pub async fn publish(
     site: &Site,
     page: &mut Page,
     user: &User,
-    node: &impl NodePipeline,
+    pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Published, PublishError>> {
     let canonical_url = match site.primary_domain_id {
         Some(id) => Domain::find(id)
@@ -55,7 +55,7 @@ pub async fn publish(
         css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
     };
 
-    let release = match build_release(&page.draft_html, &options, node).await? {
+    let release = match build_release(&page.draft_html, &options, pipeline).await? {
         Ok(release) => release,
         Err(problems) => return Ok(Err(PublishError::Problems(problems))),
     };

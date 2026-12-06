@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Runs the parts of the HTML pipeline that need Tailwind or html-validate for the Laravel
+  // server (ADR-039). It has no bindings: set PIPELINE_SECRET with `wrangler secret put`.
+  "name": "r2c2-pipeline",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-19",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+}

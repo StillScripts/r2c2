@@ -1,7 +1,8 @@
 name: Deploy
 
 # Deploys production once CI passes on master: Convex first, so the schema and functions
-# are live before the Workers that call them, then the edge, then the Loft.
+# are live before the Workers that call them, then the edge, then the Loft, then the pipeline
+# Worker the Laravel server calls.
 # One-time setup (secrets, variables, DNS) is in docs/deploy.md.
 on:
   workflow_run:
@@ -64,3 +65,10 @@ jobs:
             exit 0
           fi
           vp run --filter loft deploy
+      - name: Deploy the pipeline
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the pipeline wasn't deployed. See docs/deploy.md."
+            exit 0
+          fi
+          vp run --filter pipeline deploy

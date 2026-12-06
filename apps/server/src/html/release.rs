@@ -9,8 +9,8 @@ use sha2::{Digest, Sha256};
 use super::allowlist::HONEYPOT_FIELD;
 use super::check::{CheckedDraft, check_draft};
 use super::document::Document;
-use super::node::NodePipeline;
 use super::outline::{PageOutline, SITE_FORM};
+use super::pipeline::Pipeline;
 use super::problem::{Problem, ProblemKind};
 use super::{rewrite, rewrite_failed};
 
@@ -55,9 +55,9 @@ pub fn hash_content(content: &str) -> String {
 pub async fn build_release(
     draft: &str,
     options: &ReleaseOptions<'_>,
-    node: &impl NodePipeline,
+    pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Release, Vec<Problem>>> {
-    let checked = check_draft(draft, options.theme_css, node).await?;
+    let checked = check_draft(draft, options.theme_css, pipeline).await?;
     let mut sitekey = sitekey_problems(draft, options.sitekey);
     let CheckedDraft {
         draft_with_ids,
@@ -77,7 +77,7 @@ pub async fn build_release(
         classes,
         uses_elements,
     } = rewrite_body(&draft_with_ids, options.sitekey)?;
-    let css = node.compile_css(options.theme_css, &classes).await?;
+    let css = pipeline.compile_css(options.theme_css, &classes).await?;
     let css_hash = hash_content(&css);
     let html = format!(
         "<!doctype html>\n{}",

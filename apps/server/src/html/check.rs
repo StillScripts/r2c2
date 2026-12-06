@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, attribute_problem};
 use super::document::Document;
-use super::node::NodePipeline;
 use super::outline::PageOutline;
+use super::pipeline::Pipeline;
 use super::problem::{Problem, ProblemKind, Severity};
 use lol_html::errors::RewritingError;
 
@@ -35,9 +35,9 @@ pub struct CheckedDraft {
 pub async fn check_draft(
     html: &str,
     theme_css: &str,
-    node: &impl NodePipeline,
+    pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<CheckedDraft, Vec<Problem>>> {
-    Ok(match check_page(html, theme_css, node).await? {
+    Ok(match check_page(html, theme_css, pipeline).await? {
         Ok(CheckedPage { outline, warnings }) => Ok(CheckedDraft {
             draft_with_ids: assign_element_ids(html)?,
             outline,
@@ -55,7 +55,7 @@ pub async fn check_draft(
 pub async fn check_page(
     html: &str,
     theme_css: &str,
-    node: &impl NodePipeline,
+    pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<CheckedPage, Vec<Problem>>> {
     if html.len() > MAX_PAGE_BYTES {
         return Ok(Err(vec![page_problem(ProblemKind::PageSize)]));
@@ -68,8 +68,10 @@ pub async fn check_page(
     } = house_rules(html, &components(theme_css))?;
 
     let unique = unique(classes.iter().map(|(_, class)| class.as_str()));
-    let (invalid, structure) =
-        tokio::try_join!(node.invalid_classes(theme_css, &unique), node.validate_structure(html))?;
+    let (invalid, structure) = tokio::try_join!(
+        pipeline.invalid_classes(theme_css, &unique),
+        pipeline.validate_structure(html)
+    )?;
     let invalid: HashSet<String> = invalid.into_iter().collect();
 
     // A class the theme can't compile makes no CSS, so it can't break the page.

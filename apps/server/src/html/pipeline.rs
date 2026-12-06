@@ -1,16 +1,15 @@
 use std::future::Future;
 
-use laravel::process::Process;
-use laravel::time::ToSpan;
+use laravel::http::client;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::config::services::HtmlPipeline;
 
-/// The parts of the pipeline that stay in `packages/html` under Node (ADR-027): Tailwind, and
-/// the html-validate structure rules. The app calls them through [`NodeProcess`]; tests replay
+/// The parts of the pipeline that stay in `packages/html` (ADR-039): Tailwind, and the
+/// html-validate structure rules. The app calls them through [`PipelineWorker`]; tests replay
 /// them.
-pub trait NodePipeline: Sync {
+pub trait Pipeline: Sync {
     /// The classes in `classes` that compile to nothing under the theme.
     fn invalid_classes(
         &self,
@@ -35,11 +34,12 @@ pub struct StructureIssue {
     pub message: String,
 }
 
-/// Runs `packages/html/src/pipeline-cli.ts` once per request, with the request as JSON on stdin
-/// and the answer as JSON on stdout. `vpx` runs the TypeScript directly.
+/// The `apps/pipeline` Worker, which runs `packages/html`'s `respond()`: each request is POSTed
+/// as JSON with the shared secret, and the answer comes back as JSON.
 #[derive(Clone, Debug)]
-pub struct NodeProcess {
-    command: Vec<String>,
+pub struct PipelineWorker {
+    url: String,
+    secret: String,
 }
 
 #[derive(Serialize)]
@@ -51,33 +51,28 @@ enum Request<'a> {
     ThemeProblem { theme: &'a str },
 }
 
-impl NodeProcess {
-    /// `vpx` running the script `HTML_PIPELINE_CLI` names (`config::services::HtmlPipeline`).
+impl PipelineWorker {
+    /// The Worker at `HTML_PIPELINE_URL`, with `HTML_PIPELINE_SECRET` (`config::services::HtmlPipeline`).
     pub fn configured() -> Self {
-        Self::new(["vpx", laravel::config().section::<HtmlPipeline>().cli.as_str()])
-    }
-
-    /// A process started with `command`, such as `["vpx", "path/to/pipeline-cli.ts"]`.
-    pub fn new(command: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        let config = laravel::config();
+        let config = config.section::<HtmlPipeline>();
         Self {
-            command: command.into_iter().map(Into::into).collect(),
+            url: config.url.clone(),
+            secret: config.secret.clone(),
         }
     }
 
     async fn send<T: DeserializeOwned>(&self, request: Request<'_>) -> laravel::Result<T> {
-        let input = serde_json::to_vec(&request)?;
-        let result = Process::new(&self.command)
-            .input(input)
-            .timeout(30.seconds())
-            .run()
-            .await?
+        Ok(client::post(&self.url)
+            .token(&self.secret)
+            .json(request)
             .ensure_successful()
-            .map_err(|failed| laravel::Error::msg(format!("packages/html failed: {failed}")))?;
-        Ok(serde_json::from_slice(result.output_bytes())?)
+            .await?
+            .json()?)
     }
 }
 
-impl NodePipeline for NodeProcess {
+impl Pipeline for PipelineWorker {
     async fn invalid_classes(&self, theme_css: &str, classes: &[String]) -> laravel::Result<Vec<String>> {
         self.send(Request::InvalidClasses {
             theme: theme_css,

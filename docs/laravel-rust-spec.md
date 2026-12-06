@@ -735,8 +735,8 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 | Rewrite HTML at publish (IDs, stylesheet link) | `lol_html`                 | Cloudflare's streaming rewriter, the engine behind Workers' HTMLRewriter                               |
 | Parse, check and minify CSS                    | `lightningcss`             | Error recovery collects every problem in one pass                                                      |
 | Sanitise against the allowlist                 | `ammonia` (on `html5ever`) | The same parser as the outline, so both see one tree                                                   |
-| Compile Tailwind, check classes and themes     | `packages/html` in Node    | No Rust compiler exists; called as a process (ADR-027)                                                 |
-| html-validate's structure rules                | `packages/html` in Node    | Accessibility logic with no Rust equivalent; the same process (ADR-027)                                |
+| Compile Tailwind, check classes and themes     | `apps/pipeline` Worker     | No Rust compiler exists; `packages/html` called over HTTP (ADR-039)                                    |
+| html-validate's structure rules                | `apps/pipeline` Worker     | Accessibility logic with no Rust equivalent; the same Worker (ADR-039)                                 |
 
 ### 7.1 The contract
 
@@ -750,9 +750,9 @@ Choosing Rust matters most here. Use the ecosystem instead of writing parsers.
 
 Fields are `input`, `textarea` and `select` elements inside the `<site-form>`. Inputs of type `submit`, `reset`, `button`, `image` and `hidden` don't count. An input's `kind` is its `type` (default `text`); a `textarea` or `select` uses its tag name. `required` is the attribute's presence, and `max_length` is `maxlength` when it's an integer. `packages/html/src/forms.ts` is the reference, and its tests are the fixtures.
 
-The house rules in `packages/html/src/check.ts` also apply: classes must compile to something in the site's theme (through Tailwind, ADR-027), the page must survive the sanitiser unchanged, and some rules give warnings rather than errors (for example `UTILITY_WARNING_THRESHOLD`).
+The house rules in `packages/html/src/check.ts` also apply: classes must compile to something in the site's theme (through Tailwind, ADR-039), the page must survive the sanitiser unchanged, and some rules give warnings rather than errors (for example `UTILITY_WARNING_THRESHOLD`).
 
-`src/html/check.rs` ports them as `check_page`. Two parts stay in Node behind the `NodePipeline` trait: Tailwind's class check and html-validate's four structure rules (`heading-level`, `empty-heading`, `input-missing-label`, `wcag/h30`). `ammonia` runs as a second opinion once the rules pass: a page it would change is refused (rule `sanitiser`). The honeypot field name is refused on save too, where `packages/html` waits for publish; the site key is still checked at publish. `PageOutline::parse` checks only the outline (title, description, forms). Saves go through `check_draft`, which runs `check_page` and then assigns element IDs to a page that passed. The editor's check route calls `check_page` alone. Markup `lol_html` can't read only one way, such as a `<title>` inside a `<select>`, is refused (rule `ambiguous-markup`), because it couldn't be rewritten safely.
+`src/html/check.rs` ports them as `check_page`. Two parts stay in `packages/html`, run by the pipeline Worker behind the `Pipeline` trait: Tailwind's class check and html-validate's four structure rules (`heading-level`, `empty-heading`, `input-missing-label`, `wcag/h30`). `ammonia` runs as a second opinion once the rules pass: a page it would change is refused (rule `sanitiser`). The honeypot field name is refused on save too, where `packages/html` waits for publish; the site key is still checked at publish. `PageOutline::parse` checks only the outline (title, description, forms). Saves go through `check_draft`, which runs `check_page` and then assigns element IDs to a page that passed. The editor's check route calls `check_page` alone. Markup `lol_html` can't read only one way, such as a `<title>` inside a `<select>`, is refused (rule `ambiguous-markup`), because it couldn't be rewritten safely.
 
 IDs and release rewrites use `lol_html`, which changes only the tags it touches. `packages/html` re-serialises the whole page, normalising quotes, entities and self-closing tags. So output matches TypeScript byte for byte only on pages already in that form, such as everything `packages/html` has saved. A hand-formatted page keeps its formatting, and its hash differs from the one TypeScript would give. `packages/html/src/parity.test.ts` writes `apps/server/tests/fixtures/html-parity.json`, and `tests/html_parity.rs` replays it to check sanitise decisions, IDs, issues and release HTML.
 
@@ -841,12 +841,12 @@ impl PageOutline {
 ### 7.4 CSS
 
 - `sites.draft_css` is Tailwind input (`@theme` tokens and `@utility` classes on top of Tailwind's defaults, ADR-018), not plain CSS.
-- Check it on save with `check_theme` (`src/html/theme.rs`): the size limit (`MAX_THEME_BYTES`, 100 KB), every CSS syntax error `lightningcss` recovers from, with its line (at-rules it doesn't know, such as `@theme` and `@utility`, are left to Tailwind), then, when the syntax is clean, `packages/html`'s `themeProblem` through Node (ADR-027).
+- Check it on save with `check_theme` (`src/html/theme.rs`): the size limit (`MAX_THEME_BYTES`, 100 KB), every CSS syntax error `lightningcss` recovers from, with its line (at-rules it doesn't know, such as `@theme` and `@utility`, are left to Tailwind), then, when the syntax is clean, `packages/html`'s `themeProblem` through the pipeline Worker (ADR-039).
 - The MCP tools `get_theme` (any member) and `update_theme` (owners only, as the theme is a site setting, 8.6) read and save it. `update_theme` refuses a theme `check_theme` finds problems with; saving one doesn't recheck the site's pages, which are checked against it when next checked or saved. `get_theme` also returns the component classes (`components`) and `@theme` tokens (`theme_tokens`) that pages can use.
-- `NodeProcess` (`src/html/node.rs`) implements `NodePipeline` by running `vpx packages/html/src/pipeline-cli.ts` once per request (`NodeProcess::configured()`; `HTML_PIPELINE_CLI` moves the script), with a JSON request on stdin and the answer on stdout (`packages/html/src/pipeline.ts`). A failed or timed-out process is a server error.
-- At publish, `Theme::snapshot(site_id, css)` finds or creates the `themes` row by `(site_id, hash)`. `build_release` compiles the page's CSS through the same process, and `Stylesheet::snapshot(theme, css)` finds or creates its `stylesheets` row by `(site_id, hash)`, keeping the first theme that produced it. `tests/html_node.rs` checks that the r2c2 page compiles to the same CSS and release hashes as `packages/html`.
+- `PipelineWorker` (`src/html/pipeline.rs`) implements `Pipeline` by POSTing each request as JSON to the `apps/pipeline` Worker at `HTML_PIPELINE_URL`, with `HTML_PIPELINE_SECRET` as a bearer token (`PipelineWorker::configured()`). The Worker answers with `packages/html/src/pipeline.ts`'s `respond()`. A refused, failed or timed-out request is a server error.
+- At publish, `Theme::snapshot(site_id, css)` finds or creates the `themes` row by `(site_id, hash)`. `build_release` compiles the page's CSS through the same Worker, and `Stylesheet::snapshot(theme, css)` finds or creates its `stylesheets` row by `(site_id, hash)`, keeping the first theme that produced it. `tests/html_parity.rs` replays `packages/html`'s CSS and release hashes, and `apps/pipeline`'s tests check the Worker compiles that same CSS.
 - `lightningcss` is pinned (`=1.0.0-alpha.72`) and only parses for now. It may minify the compiled output, but then the hashes no longer match the TypeScript pipeline's, so only turn it on after cutover.
-- Node is there only for Tailwind and html-validate. If Tailwind can be compiled in Rust one day, replace `NodeProcess` and drop Node from the server (ADR-027).
+- The server needs no Node: Tailwind and html-validate run in the Worker. If Tailwind can be compiled in Rust one day, replace `PipelineWorker` (ADR-039).
 
 ## 8. Behaviour
 
@@ -863,7 +863,7 @@ A check route runs steps 1 and 2 and returns the issues and preview HTML without
 
 1. Check `draft_html` as in section 8.1; any error stops the publish.
 2. Find or create the `themes` row for the current `sites.draft_css` by `(site_id, hash)`.
-3. Compile the page's CSS (ADR-027) and find or create its `stylesheets` row by `(site_id, hash)`.
+3. Compile the page's CSS (ADR-039) and find or create its `stylesheets` row by `(site_id, hash)`.
 4. Produce the release HTML with the rewrites in `packages/html/src/release.ts`: the CSS link, the canonical URL from the primary domain, the elements script and Turnstile when the page has a form. Hash it.
 5. Upload the version HTML and the CSS to the edge. These writes are safe to repeat.
 6. In one database transaction:
@@ -976,7 +976,7 @@ Also found:
 - **Mail:** a built-in `resend` mailer (`MAIL_MAILER=resend`, `RESEND_API_KEY`) and queued mail.
 - **Edge:** R2 through the `s3` feature (`AWS_ENDPOINT`). KV has no driver, so use the HTTP client against the Cloudflare API.
 - **Intake:** `request.content()` gives the raw body bytes for the HMAC check, through the `hmac` and `sha2` crates. Routes in `routes/api.rs` skip CSRF. Rate limits use a token bucket keyed by any string (`rate_limit::attempt(&format!("site:{id}"), Limit::per_minute(20))`).
-- **Tailwind outside Node:** no Rust compiler exists, but the app needs Node for its frontend build anyway. Running `packages/html`'s `compileCss` as a Node process from `laravel::process::Process` (JSON over stdin and stdout) gives byte-identical CSS for the r2c2 home page against its real theme (23,365 bytes, hash `2b78f6d986065ac6`) in under a second per call (tested). The same route serves `invalidClasses` and `themeProblem`.
+- **Tailwind outside Node:** no Rust compiler exists, but the app needs Node for its frontend build anyway. Running `packages/html`'s `compileCss` as a Node process from `laravel::process::Process` (JSON over stdin and stdout) gives byte-identical CSS for the r2c2 home page against its real theme (23,365 bytes, hash `2b78f6d986065ac6`) in under a second per call (tested). The same route serves `invalidClasses` and `themeProblem`. Since replaced by a Cloudflare Worker running the same code, with no Node on the server (ADR-039).
 - **Installer access:** `laravel new` and `laravel.com` were unreachable from the cloud environment, but the framework crate (`laravel-rust` on crates.io) ships the full docs, and a hand-built app (`lib.rs` with `migrations!` and `configure`, `testing.rs`, `build.rs`) compiles and tests. The scaffold task should still use `laravel new` where it's reachable, to get the Inertia starter.
 
 ## 12. What changed from the existing Convex schema

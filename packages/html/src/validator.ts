@@ -28,3 +28,12 @@ export async function validateStructure(html: string): Promise<Issue[]> {
     }))
   )
 }
+
+/**
+ * Runs the validator once, so html-validate compiles the schemas for its config. A Worker
+ * calls this while its module loads: workerd forbids that code generation during a request.
+ */
+export const warmUpValidator = () =>
+  validateStructure(
+    '<!doctype html><html lang="en"><head><title>x</title></head><body><h1>x</h1></body></html>'
+  )

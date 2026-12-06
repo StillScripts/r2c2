@@ -186,6 +186,8 @@ The Laravel server pushes what the edge serves to Cloudflare: page files to R2, 
 
 ## Follow-up: `move-html-pipeline-to-workers` (new Phase 3 task)
 
+Done: see [its plan](move-html-pipeline-to-workers.md) and [ADR-039](../decisions/ADR-039-run-the-html-pipeline-in-a-worker.md).
+
 The user wants Node out of the Rust workflow (ADR-027 runs `packages/html/src/pipeline-cli.ts` through `vpx` for every check and publish). `NodePipeline` (`src/html/node.rs`) is already the seam, with four calls:
 
 - `invalid_classes`

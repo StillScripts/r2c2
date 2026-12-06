@@ -70,7 +70,7 @@ pub enum ProblemKind {
     ClassUrl {
         class: String,
     },
-    /// From the html-validate rules `packages/html` runs in Node (ADR-027).
+    /// From the html-validate rules `packages/html` runs in the pipeline Worker (ADR-039).
     Structure {
         rule: String,
         message: String,

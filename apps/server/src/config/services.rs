@@ -6,12 +6,16 @@ pub struct Sentry {
     pub dsn: Option<String>,
 }
 
-/// `packages/html`'s entry for the parts of the pipeline that run in Node (ADR-027).
+/// The `apps/pipeline` Worker, which runs the parts of the pipeline that need Tailwind or
+/// html-validate (ADR-039).
 #[derive(Debug, Clone, Section)]
 pub struct HtmlPipeline {
-    /// The script `vpx` runs, relative to the app's base path.
-    #[env("HTML_PIPELINE_CLI", default = "../../packages/html/src/pipeline-cli.ts")]
-    pub cli: String,
+    /// Where it answers: `vp run --filter pipeline dev` serves it on port 8788.
+    #[env("HTML_PIPELINE_URL", default = "http://localhost:8788")]
+    pub url: String,
+    /// The bearer token it expects: its `PIPELINE_SECRET`.
+    #[env("HTML_PIPELINE_SECRET", default = "")]
+    pub secret: String,
 }
 
 /// Cloudflare Turnstile, which guards the forms on published pages.
