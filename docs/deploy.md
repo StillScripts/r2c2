@@ -248,7 +248,7 @@ Prove the backup restores, now and after any change to Litestream:
 
 ```bash
 sudo -u r2c2 bash -c 'set -a; . /etc/litestream.env; litestream restore -config /etc/litestream.yml -o /tmp/check.sqlite /srv/r2c2/shared/storage/app/database.sqlite'
-sqlite3 /tmp/check.sqlite 'pragma integrity_check; select count(*) from users;' && rm /tmp/check.sqlite
+sqlite3 /tmp/check.sqlite 'pragma integrity_check; select count(*) from users;' && sudo rm /tmp/check.sqlite   # the copy belongs to r2c2
 ```
 
 To rebuild the VM, create a new one, update the tunnel's token if you made a new tunnel, and follow steps 6 to 8. `setup.sh` restores the database before anything starts.
