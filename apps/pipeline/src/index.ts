@@ -1,14 +1,14 @@
 // The HTML pipeline's Tailwind and html-validate requests, for the Laravel server (ADR-039).
 // POST / with a PipelineRequest as JSON and `Authorization: Bearer <PIPELINE_SECRET>`.
-import { parseRequest, respond } from "@workspace/html/pipeline"
+import {
+  parseRequest,
+  respond,
+  warmUpValidator,
+} from "@workspace/html/pipeline"
 
 // html-validate compiles its option schemas with `new Function`, which workerd allows only
-// while the module loads. Its config is fixed, so one run here compiles every schema a
-// request will need.
-await respond({
-  request: "validateStructure",
-  html: '<!doctype html><html lang="en"><head><title>x</title></head><body><h1>x</h1></body></html>',
-})
+// while the module loads
+await warmUpValidator()
 
 const encoder = new TextEncoder()
 

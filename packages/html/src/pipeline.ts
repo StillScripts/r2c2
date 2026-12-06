@@ -3,6 +3,8 @@
 import { loadTheme, themeProblem } from "./theme"
 import { validateStructure } from "./validator"
 
+export { warmUpValidator } from "./validator"
+
 export type PipelineRequest =
   | { request: "invalidClasses"; theme: string; classes: string[] }
   | { request: "compileCss"; theme: string; classes: string[] }
@@ -30,12 +32,12 @@ export function parseRequest(body: unknown): PipelineRequest | null {
     return null
   }
   const fields = body as Record<string, unknown>
-  const classes =
-    Array.isArray(fields.classes) && fields.classes.every(isString)
   switch (fields.request) {
     case "invalidClasses":
     case "compileCss":
-      return isString(fields.theme) && classes
+      return isString(fields.theme) &&
+        Array.isArray(fields.classes) &&
+        fields.classes.every(isString)
         ? (body as PipelineRequest)
         : null
     case "validateStructure":

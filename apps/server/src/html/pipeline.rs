@@ -63,15 +63,12 @@ impl PipelineWorker {
     }
 
     async fn send<T: DeserializeOwned>(&self, request: Request<'_>) -> laravel::Result<T> {
-        let response = client::post(&self.url).token(&self.secret).json(request).await?;
-        if !response.successful() {
-            return Err(laravel::Error::msg(format!(
-                "the HTML pipeline answered {}: {}",
-                response.status(),
-                response.text()
-            )));
-        }
-        Ok(response.json()?)
+        Ok(client::post(&self.url)
+            .token(&self.secret)
+            .json(request)
+            .ensure_successful()
+            .await?
+            .json()?)
     }
 }
 

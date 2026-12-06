@@ -1,15 +1,14 @@
 import { pageBytes } from "@workspace/core"
 import { __unstable__loadDesignSystem, compile } from "tailwindcss"
-import { loadStylesheet, STYLESHEET_BASE } from "#stylesheets"
+import { stylesheets } from "#stylesheets"
 
 // A site's theme sits on top of Tailwind's defaults, so an empty theme is plain Tailwind.
 // A theme that wants only its own tokens starts with `--color-*: initial;` and friends.
 async function buildTheme(themeCss: string) {
   const css = `@import "tailwindcss";\n${themeCss}`
-  const options = { base: STYLESHEET_BASE, loadStylesheet }
   const [designSystem, compiler] = await Promise.all([
-    __unstable__loadDesignSystem(css, options),
-    compile(css, options),
+    __unstable__loadDesignSystem(css, stylesheets),
+    compile(css, stylesheets),
   ])
   return {
     components: new Set(

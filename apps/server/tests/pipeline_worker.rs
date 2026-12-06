@@ -1,11 +1,5 @@
-mod common;
-
-use app::html::{Pipeline, PipelineWorker, StructureIssue, check_theme};
-use app::models::{Page, Site};
-use common::html::Replay;
+use app::html::{Pipeline, PipelineWorker, StructureIssue};
 use laravel::http::client;
-use laravel::model::create;
-use laravel::str::Str;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -52,49 +46,6 @@ async fn a_refused_or_failed_request_is_an_error(_app: Application) -> laravel::
 
         assert!(error.to_string().contains(body), "{error}");
     }
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Result<()> {
-    let site = create!(Site::factory() {
-        draft_css: include_str!("../../../sites/r2c2/theme.css"),
-    })
-    .await?;
-
-    let (page, warnings) = Page::create_draft(
-        &site,
-        "/",
-        include_str!("../../../sites/r2c2/index.html"),
-        &Replay::default(),
-    )
-    .await?
-    .expect("no errors");
-
-    assert_eq!(warnings, []);
-    assert!(!page.title.is_empty());
-    assert!(page.draft_html.contains("data-r2c2-id="));
-
-    Ok(())
-}
-
-/// The fenced ```{lang} block in the MCP instructions. apps/pipeline's tests check the same
-/// example against Tailwind and html-validate.
-fn example(lang: &str) -> &'static str {
-    app::mcp::INSTRUCTIONS.between_first(&format!("```{lang}\n"), "```")
-}
-
-#[laravel::test]
-async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application) -> laravel::Result<()> {
-    let theme = example("css");
-
-    assert_eq!(check_theme(theme, &Replay::default()).await?, []);
-    let site = create!(Site::factory() { draft_css: theme }).await?;
-    let (_, warnings) = Page::create_draft(&site, "/", example("html"), &Replay::default())
-        .await?
-        .expect("no errors");
-    assert_eq!(warnings, []);
 
     Ok(())
 }

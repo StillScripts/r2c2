@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const isTailwind = (id: string) =>
   id === "tailwindcss" || id.startsWith("tailwindcss/")
 
-export async function loadStylesheet(id: string, base: string) {
+async function loadStylesheet(id: string, base: string) {
   const file = isTailwind(id)
     ? // Convex installs external packages outside the module tree, where only
       // the ESM resolver can find them
@@ -25,4 +25,5 @@ export async function loadStylesheet(id: string, base: string) {
   }
 }
 
-export const STYLESHEET_BASE = process.cwd()
+/** Tailwind's `compile` options for finding stylesheets. */
+export const stylesheets = { base: process.cwd(), loadStylesheet }

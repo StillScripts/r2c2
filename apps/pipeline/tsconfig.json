@@ -2,7 +2,11 @@
   "extends": "../../tsconfig.json",
   "include": ["src", "*.ts"],
   "compilerOptions": {
-    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "types": [
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types",
+      "vite-plus/client"
+    ],
     "resolveJsonModule": true
   }
 }
