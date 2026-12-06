@@ -51,6 +51,12 @@ Use these project skills (in `.claude/skills/`) for each step:
 
 `.claude/settings.json` allows all of them to run without a permission prompt; add new workflow skills there too.
 
+## The server app
+
+`apps/server` is the Laravel Rust backend that replaces Convex. Working on it? Read [`apps/server/AGENTS.md`](apps/server/AGENTS.md) first: it lists the framework's skills in `apps/server/.agents/skills/` and how to write Rust there.
+
+`vp check` and `vp test` don't run cargo ([ADR-040](docs/decisions/ADR-040-run-rust-checks-through-vp-run.md)). When a change touches `apps/server`, `packages/core` or `packages/html`, also run `vp run --filter server rust:check` and `vp run --filter server rust:test`.
+
 ## Convex
 
 Working on Convex code (`packages/backend/convex/`, or Convex calls in `apps/loft`)? Read `packages/backend/convex/_generated/ai/guidelines.md` first and use the `convex-*` skills. Otherwise, ignore them. See [ADR-014](docs/decisions/ADR-014-install-convex-skills-at-root.md).

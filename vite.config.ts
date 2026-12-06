@@ -3,6 +3,7 @@ import { defineConfig } from "vite-plus"
 export default defineConfig({
   staged: {
     "*": "vp check --fix",
+    "*.rs": "rustfmt",
   },
   lint: {
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
