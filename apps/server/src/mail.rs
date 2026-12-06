@@ -1,4 +1,4 @@
-use laravel::auth::{EmailVerification, MustVerifyEmail, VerificationEmail};
+use laravel::auth::{EmailVerification, VerificationEmail};
 use laravel::mail::{self, Mailable, Message};
 use laravel::url;
 
@@ -14,18 +14,14 @@ fn is_test_mode() -> bool {
 
 /// Queues the link that verifies `user`'s email, or sends it to Resend's test inbox in test mode.
 pub async fn send_verification_link(verification: &EmailVerification<User>, user: &User) -> laravel::Result<()> {
-    if !is_test_mode() {
-        return verification.send_link(user).await;
+    let email = VerificationEmail {
+        url: verification.url(user)?,
+    };
+    if is_test_mode() {
+        mail::to(TEST_INBOX).queue(email).await
+    } else {
+        mail::to(user).queue(email).await
     }
-    if user.has_verified_email() {
-        return Ok(());
-    }
-
-    mail::to(TEST_INBOX)
-        .queue(VerificationEmail {
-            url: verification.url(user)?,
-        })
-        .await
 }
 
 /// Tells a site's members about a new enquiry, in plain text, as Convex's `enquiryEmailText` did.

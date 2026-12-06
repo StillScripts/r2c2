@@ -29,16 +29,15 @@ pub async fn resend(user: Authenticated<User>, verification: EmailVerification<U
 
 #[laravel::auth::page(verify_email)]
 pub async fn verify(verification: EmailVerification<User>) -> laravel::Result<Redirect> {
-    if let Err(error) = verification.verify().await {
-        if error.is::<InvalidSignature>() || error.is::<InvalidVerificationLink>() {
+    match verification.verify().await {
+        Ok(_) => Ok(Redirect::intended(home::show, ())),
+        Err(error) if error.is::<InvalidSignature>() || error.is::<InvalidVerificationLink>() => {
             inertia::flash(
                 "status",
                 "That link has expired or isn't yours. Ask for a new one below.",
             )?;
-            return Ok(redirect!(notice));
+            Ok(redirect!(notice))
         }
-        return Err(error);
+        Err(error) => Err(error),
     }
-
-    Ok(Redirect::intended(home::show, ()))
 }

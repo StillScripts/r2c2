@@ -1,3 +1,5 @@
+mod common;
+
 use app::mail::TEST_INBOX;
 use app::models::User;
 use laravel::auth::VerificationEmail;
@@ -92,13 +94,7 @@ async fn is_verified(user: &User) -> laravel::Result<bool> {
     Ok(user.email_verified_at.is_some())
 }
 
-fn test_mode_app() -> Application {
-    app::testing::configure()
-        .with_envs([("RESEND_TEST_MODE", "true")])
-        .create()
-}
-
-#[laravel::test(app = test_mode_app)]
+#[laravel::test(app = common::test_mode_app)]
 async fn sends_links_to_the_test_inbox_in_test_mode(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
     let user = create!(User::factory().unverified() { email: "alex@example.com" }).await?;

@@ -1,31 +1,26 @@
 import { Form, usePage } from "@inertiajs/react"
 import { Button } from "@workspace/ui/components/button"
 
-import { PageShell } from "@/layouts/page-shell"
+import { Notice } from "@/components/notice"
+import { AuthCard } from "@/layouts/auth-layout"
 
 export default function VerifyEmail({ email }: { email: string }) {
   const { status } = usePage().flash
 
   return (
-    <PageShell title="Check your inbox">
-      <div className="flex max-w-xl flex-col items-center gap-3 text-on-view">
-        <h1 className="font-serif text-[44px] leading-[0.95] tracking-[-0.01em] md:text-[64px]">
-          Check your inbox.
-        </h1>
-        <p className="text-base leading-[1.45] text-balance text-foreground/90 md:text-lg">
+    <AuthCard
+      title="Check your inbox"
+      heading="Check your inbox."
+      summary={
+        <>
           We sent a link to <strong className="font-medium">{email}</strong>.
           Open it to move into your loft.
-        </p>
-      </div>
-
-      <div className="flex w-full max-w-[420px] flex-col gap-4 rounded-[26px] p-5 text-left glass md:p-6">
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
         {typeof status === "string" && (
-          <p
-            role="status"
-            className="rounded-2xl border border-lamp/40 bg-lamp-tint p-4 text-[15px] leading-normal"
-          >
-            {status}
-          </p>
+          <Notice className="text-[15px] leading-normal">{status}</Notice>
         )}
         <p className="text-[15px] leading-normal text-muted-foreground">
           Links work for an hour. Can't find it? Check your spam folder, or ask
@@ -50,6 +45,6 @@ export default function VerifyEmail({ email }: { email: string }) {
           </Button>
         </Form>
       </div>
-    </PageShell>
+    </AuthCard>
   )
 }
