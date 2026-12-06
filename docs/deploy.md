@@ -94,11 +94,15 @@ Do this only once the zone is **Active**, because the edge deploy fails while it
 
 ### 7. The pipeline's secret ✋
 
-The pipeline Worker answers only callers that hold its secret. From `apps/pipeline`, set it once, then give the same value to the Laravel server as `HTML_PIPELINE_SECRET`, with `HTML_PIPELINE_URL` set to the Worker's URL:
+The pipeline Worker answers only callers that hold its secret. From `apps/pipeline`, set it, then give the same value to the Laravel server as `HTML_PIPELINE_SECRET`, with `HTML_PIPELINE_URL` set to the Worker's URL. Cloudflare never shows a secret again, so keep the value as you set it:
 
 ```bash
-openssl rand -hex 32 | vp exec wrangler secret put PIPELINE_SECRET
+secret=$(openssl rand -hex 32); echo "$secret" | vp exec wrangler secret put PIPELINE_SECRET; echo "$secret"
 ```
+
+Only the Laravel server uses this secret, so if the value is lost, run the command again and update the server's `.env`.
+
+`wrangler` is installed in `apps/edge`, `apps/loft` and `apps/pipeline` only. `vp exec wrangler` at the repo root answers "Command 'wrangler' not found".
 
 ### 8. The Laravel server's enquiry settings ✋
 
@@ -131,12 +135,13 @@ The app runs on one Amazon Lightsail instance in Sydney ([ADR-041](decisions/ADR
 
    The plans are x86_64, which is why `build-server` runs on `ubuntu-24.04`. Don't pick the IPv6-only plans: GitHub's runners and `github.com` have no IPv6, so deploys and `setup.sh` would fail.
 
-3. **The deploy key.** On your machine, make a key for GitHub Actions and note the VM's host key:
+3. **The deploy key.** On your machine, make a key for GitHub Actions:
 
    ```bash
-   ssh-keygen -t ed25519 -N '' -C r2c2-deploy -f r2c2-deploy
-   ssh-keyscan -t ed25519 <vm-ip>         # the line for DEPLOY_SSH_KNOWN_HOSTS
+   ssh-keygen -t ed25519 -N '' -C r2c2-deploy -f ~/.ssh/r2c2-deploy
    ```
+
+   Step 7 needs the VM's host key too. `ssh-keyscan` prints a `#` comment first, and only the line starting `<vm-ip> ssh-ed25519` belongs in GitHub.
 
 4. **The backup bucket.** Create a private R2 bucket for the backups, and an R2 API token with **Object Read & Write** on that bucket only:
 
@@ -144,37 +149,83 @@ The app runs on one Amazon Lightsail instance in Sydney ([ADR-041](decisions/ADR
    vp exec wrangler r2 bucket create r2c2-backups --location oc
    ```
 
-5. **The tunnel.** In Cloudflare, under **Zero Trust › Networks › Tunnels**, create a tunnel named `r2c2` (cloudflared) and copy its token. Then:
-   - Delete the zone's placeholder `A lofty.page → 192.0.2.1` record.
-   - Give the tunnel the public hostname `lofty.page` with service `http://127.0.0.1:8000`. Use `127.0.0.1`, not `localhost`, which can resolve to IPv6. This adds the root's DNS record.
-   - Under **Rules › Redirect Rules**, add a redirect from `www.lofty.page/*` to `https://lofty.page/${1}`, 301, keeping the query string. Redirect rules run before the edge's `*.lofty.page/*` route.
-   - If the edge Worker still shows a `lofty.page/*` route under **Workers Routes**, delete it. The edge only routes `*.lofty.page/*` now.
-6. **Set up the VM.** Copy the deploy folder and the deploy key's public half over, then run the script:
+5. **The tunnel.** In Cloudflare, under **Zero Trust › Networks › Tunnels**, create a tunnel named `r2c2` (cloudflared). Copy its token, the long string after `--token` in the install command the wizard shows. Don't run that command on your own machine: `setup.sh` installs the connector on the VM. If you did run it, remove it with `sudo cloudflared service uninstall`, so the tunnel has only the VM's `linux_amd64` replica.
+
+   The wizard's **Continue** stays disabled until a connector is online. You can close it and add the route later from the tunnel's **Published application routes** tab. Then:
+   - Give the tunnel the public hostname `lofty.page` with service `http://127.0.0.1:8000`. Use `127.0.0.1`, not `localhost`, which can resolve to IPv6.
+   - The route can't add the root's DNS record while the placeholder `A lofty.page → 192.0.2.1` exists. Edit that record into a proxied `CNAME lofty.page → <tunnel-id>.cfargotunnel.com`, or delete it and save the route again. Keep the `A *` record: it covers `www`.
+   - Under **Rules › Redirect Rules**, add a redirect from `https://www.lofty.page/*` to `https://lofty.page/${1}`, 301, keeping the query string. The form rejects a source without a protocol, such as `*://…`. Redirect rules run before the edge's `*.lofty.page/*` route.
+   - Leave the edge Worker's `lofty.page/*` route under **Workers Routes** until step 8. While it's there, the root keeps answering the edge's 404. Once it's gone, the root answers 502 until the first release is up.
+
+6. **Set up the VM.** From the repo root on your machine, copy the deploy folder and the deploy key's public half over, then run the script:
 
    ```bash
-   scp -r apps/server/deploy r2c2-deploy.pub ubuntu@<vm-ip>:
+   scp -r apps/server/deploy ~/.ssh/r2c2-deploy.pub ubuntu@<vm-ip>:
    ssh ubuntu@<vm-ip> sudo ./deploy/setup.sh r2c2-deploy.pub
    ```
 
-   The first run installs packages and creates the `r2c2` user and `/srv/r2c2`. Then it lists the three files still missing, with their owners and modes:
-   - the app's `.env`, from `deploy/env.production.example`, with the secrets from steps 7 and 8. Make its `APP_KEY` with `cargo run -- key:generate --show` in `apps/server`.
-   - Litestream's keys, the R2 token from step 4;
-   - the tunnel's token from step 5.
+   The first run installs packages and creates the `r2c2` user and `/srv/r2c2`. Then it lists the three files still missing. Sign in with `ssh ubuntu@<vm-ip>` and add them as below. In `nano`, paste with Cmd+V, then save and close with Ctrl+O, Enter, Ctrl+X.
+   - **The app's `.env`.** Start from the whole template, not an empty file: it holds `DATABASE_URL`, `APP_URL`, `SERVER_PORT` and the other settings the app needs. Without `DATABASE_URL`, the deploy's migrate fails with "unable to open database file".
 
-   Add them, then run the script again.
-   The second run restores the database from R2 if a backup exists. Otherwise it starts an empty one. It then starts Litestream and the tunnel.
+     ```bash
+     sudo install -o r2c2 -g r2c2 -m 600 deploy/env.production.example /srv/r2c2/shared/.env
+     sudo nano /srv/r2c2/shared/.env
+     ```
+
+     Then fill in the five blanks:
+
+     | Key                    | Where it comes from                                                   |
+     | ---------------------- | --------------------------------------------------------------------- |
+     | `APP_KEY`              | `cargo run -- key:generate --show` in `apps/server`, on your machine  |
+     | `R2C2_SIGNING_SECRET`  | `npx convex env get --prod R2C2_SIGNING_SECRET` in `packages/backend` |
+     | `TURNSTILE_SITE_KEY`   | `npx convex env get --prod TURNSTILE_SITE_KEY`                        |
+     | `RESEND_API_KEY`       | `npx convex env get --prod RESEND_API_KEY`                            |
+     | `HTML_PIPELINE_SECRET` | the value step 7 printed                                              |
+
+   - **`/etc/litestream.env`**, `root:r2c2`, mode 640, with the R2 token from step 4:
+
+     ```
+     LITESTREAM_ACCESS_KEY_ID=<the token's access key id>
+     LITESTREAM_SECRET_ACCESS_KEY=<the token's secret access key>
+     R2_BACKUP_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+     ```
+
+     ```bash
+     sudo nano /etc/litestream.env && sudo chown root:r2c2 /etc/litestream.env && sudo chmod 640 /etc/litestream.env
+     ```
+
+   - **`/etc/cloudflared/tunnel-token`**, mode 600, holding only the token from step 5:
+
+     ```bash
+     sudo mkdir -p /etc/cloudflared && sudo nano /etc/cloudflared/tunnel-token && sudo chmod 600 /etc/cloudflared/tunnel-token
+     ```
+
+   Then run `sudo ./deploy/setup.sh` again. The second run restores the database from R2 if a backup exists. Otherwise it starts an empty one ("No replica in R2 yet"). It then starts Litestream and the tunnel. `systemctl is-active litestream cloudflared r2c2-schedule.timer` should print `active` three times. The app itself starts with the first deploy.
 
    Each run also installs every pending update, and `unattended-upgrades` applies security updates daily after that. If the script ends by asking for a restart, run `sudo reboot`. Lightsail's console shows security banners, such as "PHP update recommended", for every instance. The Ubuntu blueprint has no PHP, so that one doesn't apply.
 
-7. **GitHub.** In the `production` environment, add:
+7. **GitHub.** In **Settings › Environments › production**, add these, copying each value on your machine:
 
-   | Kind     | Name                     | Value                          |
-   | -------- | ------------------------ | ------------------------------ |
-   | Secret   | `DEPLOY_SSH_KEY`         | the private key, `r2c2-deploy` |
-   | Variable | `DEPLOY_SSH_KNOWN_HOSTS` | the `ssh-keyscan` line         |
-   | Variable | `DEPLOY_HOST`            | the VM's public IP             |
+   | Kind     | Name                     | Copy it with                                           |
+   | -------- | ------------------------ | ------------------------------------------------------ |
+   | Secret   | `DEPLOY_SSH_KEY`         | `pbcopy < ~/.ssh/r2c2-deploy`, the whole private key   |
+   | Variable | `DEPLOY_SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <vm-ip> 2>/dev/null \| pbcopy` |
+   | Variable | `DEPLOY_HOST`            | the VM's public IP                                     |
 
-8. Run **Deploy**. Once it's green, `curl -sI https://lofty.page/up` answers 200.
+   Check the deploy key signs in: `ssh -i ~/.ssh/r2c2-deploy r2c2@<vm-ip> whoami` prints `r2c2`.
+
+8. **Go live.** Delete the edge's `lofty.page/*` Workers Route (step 5), then merge, or run **Deploy** by hand. Once it's green, `curl -sI https://lofty.page/up` answers 200.
+
+   The first `build-server` takes about 7 minutes, because rust-cache starts empty. After that it rebuilds only the server's own crates, in a minute or two, until `Cargo.lock` or the toolchain changes.
+
+   If `deploy-server` fails, read its log and rerun only the failed job once it's fixed. The build doesn't run again:
+
+   ```bash
+   gh run view <run-id> --log-failed
+   gh run rerun <run-id> --failed
+   ```
+
+   A failed release never switches `current`, so the previous release (or none) keeps serving. `/up` answering 502 means the tunnel reaches the VM but nothing listens on port 8000 yet.
 
 The app starts with edge sync off: `.env` leaves the R2 and KV keys blank, because production KV still holds Convex's host entries. The cutover fills them in.
 
