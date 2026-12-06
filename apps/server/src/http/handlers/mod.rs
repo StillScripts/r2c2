@@ -6,3 +6,4 @@ pub mod pages;
 pub mod registration;
 pub mod session;
 pub mod sites;
+pub mod verification;

@@ -1,5 +1,6 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -17,7 +18,7 @@ pub enum View {
 }
 
 #[model]
-#[derive(Authenticatable)]
+#[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: u64,
     pub name: String,
@@ -45,6 +46,12 @@ impl User {
     /// The account with `email`, matched as sign-up stores it: trimmed and lowercased (spec 6.14).
     pub async fn by_email(email: &str) -> laravel::Result<Option<Self>> {
         User::first_where(User::email.eq(email.trim().to_lowercase())).await
+    }
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
     }
 }
 
