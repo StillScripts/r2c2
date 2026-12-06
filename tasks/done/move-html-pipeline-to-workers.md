@@ -1,6 +1,7 @@
 ---
 title: Move the HTML pipeline to Workers
 created: 2026-12-06
+completed: 2026-12-06
 plan: docs/plans/move-html-pipeline-to-workers.md
 ---
 
