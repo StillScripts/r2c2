@@ -20,7 +20,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
+use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
 use crate::models::{
     DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, MemberError, Membership, Page, PageSummary, ReleaseSummary, Role,
     Site, SiteAccess, SitePolicy, SiteSummary, User,
@@ -490,15 +490,13 @@ impl Loft {
         .await?
         .model;
 
-        let problems = check_theme(&css, &PipelineWorker::configured()).await?;
-        if !problems.is_empty() {
+        if let Err(problems) = site.save_theme(&css, &PipelineWorker::configured()).await? {
             let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
             return Err(ToolError::invalid(format!(
                 "The theme wasn't saved. Fix these and try again:\n{}",
                 problems.join("\n")
             )));
         }
-        site.update().draft_css(&css).await?;
 
         Ok(Json(ThemeDetail::of(css)))
     }

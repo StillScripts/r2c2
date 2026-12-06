@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::config::services::Sites;
+use crate::html::{Pipeline, ThemeProblem, check_theme};
 use crate::jobs::SyncEdge;
 use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Role, Theme, User};
 
@@ -158,6 +159,20 @@ impl Site {
             .increment(Site::revision, 1)
             .await?;
         Ok(Site::find_or_fail(site_id).await?.revision)
+    }
+
+    /// Makes `css` the site's draft theme, or gives the problems that stop it.
+    pub async fn save_theme(
+        &mut self,
+        css: &str,
+        pipeline: &impl Pipeline,
+    ) -> laravel::Result<Result<(), Vec<ThemeProblem>>> {
+        let problems = check_theme(css, pipeline).await?;
+        if !problems.is_empty() {
+            return Ok(Err(problems));
+        }
+        self.update().draft_css(css).await?;
+        Ok(Ok(()))
     }
 
     /// Takes the site out of coming soon, or puts it back.

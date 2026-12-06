@@ -4,7 +4,7 @@
 use std::fmt;
 use std::path::Path;
 
-use crate::html::{Pipeline, Problem, ThemeProblem, check_theme};
+use crate::html::{Pipeline, ThemeProblem};
 use crate::models::{DraftError, Page, Site, User};
 use crate::publishing::{self, PublishError};
 
@@ -55,42 +55,15 @@ pub enum ImportError {
 
 impl fmt::Display for ImportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (path, verb, reason) = match self {
+        match self {
             Self::Theme(problems) => {
-                let lines: Vec<String> = problems.iter().map(ToString::to_string).collect();
-                return write!(f, "theme.css wasn't saved:\n  {}", lines.join("\n  "));
+                f.write_str("theme.css wasn't saved:")?;
+                problems.iter().try_for_each(|problem| write!(f, "\n  {problem}"))
             }
-            Self::Draft { path, error } => (
-                path,
-                "saved",
-                match error {
-                    DraftError::Problems(problems) => errors(problems),
-                    DraftError::BadPath => "its file name doesn't make a page path.".into(),
-                    DraftError::PathTaken => "another page has its path.".into(),
-                    DraftError::PathStillLive => {
-                        "another page moved away from its path but is still live there.".into()
-                    }
-                },
-            ),
-            Self::Publish { path, error } => (
-                path,
-                "published",
-                match error {
-                    PublishError::Problems(problems) => errors(problems),
-                    PublishError::FormClash { form, path } => {
-                        format!("the live page at {path} has a form called `{form}` with different fields.")
-                    }
-                    other => format!("{other:?}"),
-                },
-            ),
-        };
-        write!(f, "{path} wasn't {verb}: {reason}")
+            Self::Draft { path, error } => write!(f, "{path} wasn't saved: {error}"),
+            Self::Publish { path, error } => write!(f, "{path} wasn't published: {error}"),
+        }
     }
-}
-
-fn errors(problems: &[Problem]) -> String {
-    let (errors, _) = Problem::by_severity(problems.to_vec());
-    errors.iter().map(|problem| format!("\n  {problem}")).collect()
 }
 
 /// Saves `files` as `site`'s theme and page drafts, creating pages that don't exist yet, then
@@ -101,12 +74,10 @@ pub async fn import(
     publisher: Option<&User>,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<(), ImportError>> {
-    if let Some(css) = &files.theme {
-        let problems = check_theme(css, pipeline).await?;
-        if !problems.is_empty() {
-            return Ok(Err(ImportError::Theme(problems)));
-        }
-        site.update().draft_css(css).await?;
+    if let Some(css) = &files.theme
+        && let Err(problems) = site.save_theme(css, pipeline).await?
+    {
+        return Ok(Err(ImportError::Theme(problems)));
     }
 
     let mut pages = Vec::new();

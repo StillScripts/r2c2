@@ -1,14 +1,14 @@
 //! Staff commands for sites and their members, in place of Convex's `staff.ts`. Run them on the
 //! server over SSH: a new account needs a password typed at a prompt.
 
-use laravel::console::{Console, PromptError, command};
 use std::path::Path;
 
+use laravel::console::{Console, PromptError, command};
 use laravel::model::create;
 
 use crate::html::PipelineWorker;
 use crate::importing::{SiteFiles, import};
-use crate::models::{MAX_NAME_LENGTH, Membership, Role, Site, User};
+use crate::models::{MAX_NAME_LENGTH, Role, Site, User};
 
 /// Create a site with its address, owned by the account with `--owner`.
 #[command("site:create")]
@@ -103,17 +103,11 @@ pub async fn import_site(
         }
     };
     let owner = if publish {
-        let owner = site
-            .users()
-            .query()
-            .filter(Membership::role.eq(Role::Owner))
-            .first()
-            .await?;
-        if owner.is_none() {
+        let Some(owner) = site.first_owner().await? else {
             console.error(format!("`{slug}` has no owner to publish as."));
             return Ok(1);
-        }
-        owner
+        };
+        Some(owner)
     } else {
         None
     };
