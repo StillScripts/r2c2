@@ -736,6 +736,16 @@ async fn an_editor_cannot_launch_a_site(app: Application) -> laravel::Result<()>
     Ok(())
 }
 
+/// The `structuredContent` of a tool call that succeeded.
+async fn answer(request: TestRequest) -> Value {
+    let mut body = request
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .json();
+    body["result"]["structuredContent"].take()
+}
+
 /// The text of a tool result that failed.
 async fn refusal(request: TestRequest) -> String {
     let body = request
@@ -922,6 +932,217 @@ async fn owner_tools_hide_a_site_the_caller_isnt_on(app: Application) -> laravel
     ] {
         assert_eq!(refusal(call(&app, &token, tool, arguments)).await, no_site, "{tool}");
     }
+
+    Ok(())
+}
+
+/// A page for the scenario, built from the scenario theme's `btn` class.
+fn bakery_page(title: &str, heading: &str) -> String {
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="{title} at Test Bakery.">
+</head>
+<body>
+<main><h1>{heading}</h1><a class="btn" href="/">Home</a></main>
+</body>
+</html>"#
+    )
+}
+
+/// The refusals an assistant reads during the scenario, in order, for the snapshot.
+#[derive(Default)]
+struct Refusals(Vec<String>);
+
+impl Refusals {
+    /// Checks that `request` is refused (a tool error in a 200 response) and records why.
+    async fn expect(&mut self, label: &str, request: TestRequest) -> String {
+        let text = refusal(request).await;
+        self.0.push(format!("{label}:\n{text}\n"));
+        text
+    }
+}
+
+/// The manual MCP pass from #72 as one story: owner A sets up a site, then works through
+/// members with B, B tries the site as an editor and as a stranger, and the site keeps an
+/// owner throughout. Every refusal either of them reads is in the snapshot.
+#[laravel::test]
+async fn an_owner_and_an_editor_work_through_the_access_rules(app: Application) -> laravel::Result<()> {
+    let _pipeline = fake_pipeline();
+    let a = create!(User::factory() { name: "Avery", email: "avery@example.com" }).await?;
+    let b = create!(User::factory() { name: "Blake", email: "blake@example.com" }).await?;
+    let (_, token_a) = AccessToken::issue(&a, "Claude Code").await?;
+    let (_, token_b) = AccessToken::issue(&b, "Claude Code").await?;
+    let slug = "test-bread";
+    // Calls a tool on the scenario's site as A or as B.
+    let on_site = |token: &str, tool: &str, mut arguments: Value| {
+        arguments["site"] = json!(slug);
+        call(&app, token, tool, arguments)
+    };
+    let as_a = |tool: &str, arguments: Value| on_site(&token_a, tool, arguments);
+    let as_b = |tool: &str, arguments: Value| on_site(&token_b, tool, arguments);
+    let email = |email: &str| json!({ "email": email });
+    let role = |email: &str, role: &str| json!({ "email": email, "role": role });
+    let mut refused = Refusals::default();
+
+    // 1. A creates a site, sets its theme, writes and checks two pages, publishes them and
+    // reads the history.
+    assert_eq!(
+        answer(call(&app, &token_a, "create_site", json!({ "name": "Test Bread" }))).await,
+        json!({ "name": "Test Bread", "slug": slug, "role": "owner" })
+    );
+    answer(as_a("update_theme", json!({ "css": THEME }))).await;
+    let home = bakery_page("Test Bakery", "Fresh bread");
+    let about = bakery_page("About Test Bakery", "About us");
+    assert_eq!(
+        answer(as_a("check_page", json!({ "html": home }))).await,
+        json!({ "errors": [], "warnings": [] })
+    );
+    for (path, html) in [("/", &home), ("/about", &about)] {
+        answer(as_a("create_page", json!({ "path": path, "html": html }))).await;
+        answer(as_a("publish_page", json!({ "path": path }))).await;
+    }
+    let history = answer(as_a("get_page_history", json!({ "path": "/about" }))).await;
+    assert_eq!(history["releases"].as_array().map(Vec::len), Some(1));
+
+    // 2. A page that breaks two rules at once is refused with both, then saved once fixed. (Two
+    // h1s is a structure rule the pipeline Worker checks, and the fake here passes it.)
+    let broken = about
+        .replace("<h1>About us</h1>", r#"<h1 style="color: red">Menu</h1>"#)
+        .replace("</main>", "</main><script>alert(1)</script>");
+    refused
+        .expect(
+            "2. A create_page with an inline style and a script",
+            as_a("create_page", json!({ "path": "/menu", "html": broken })),
+        )
+        .await;
+    let menu = json!({ "path": "/menu", "html": bakery_page("Menu", "Menu") });
+    answer(as_a("create_page", menu)).await;
+
+    // 3. A renames the site; the slug stays, and an empty or overlong name is refused.
+    assert_eq!(
+        answer(as_a("rename_site", json!({ "name": "Test Bakery" }))).await,
+        json!({ "name": "Test Bakery", "slug": slug, "role": "owner" })
+    );
+    for (label, name) in [("an empty name", String::new()), ("300 characters", "x".repeat(300))] {
+        let request = as_a("rename_site", json!({ "name": name }));
+        refused.expect(&format!("3. A rename_site to {label}"), request).await;
+    }
+
+    // 4. A manages members: B joins as an editor, can't join twice, and A can't leave the site
+    // without an owner.
+    refused
+        .expect(
+            "4. A add_member with an email that has no account",
+            as_a("add_member", email("nobody@example.com")),
+        )
+        .await;
+    assert_eq!(
+        answer(as_a("add_member", email(&b.email))).await,
+        json!({ "name": "Blake", "email": "blake@example.com", "role": "editor" })
+    );
+    refused
+        .expect("4. A add_member B again", as_a("add_member", email(&b.email)))
+        .await;
+    for to in ["owner", "editor"] {
+        assert_eq!(answer(as_a("change_member_role", role(&b.email, to))).await["role"], to);
+    }
+    for (label, request) in [
+        ("remove_member A", as_a("remove_member", email(&a.email))),
+        (
+            "change_member_role A to editor",
+            as_a("change_member_role", role(&a.email, "editor")),
+        ),
+    ] {
+        refused.expect(&format!("4. A (the only owner) {label}"), request).await;
+    }
+
+    // 5. B works on pages as an editor, but every setting is owner-only.
+    assert_eq!(
+        answer(call(&app, &token_b, "list_sites", json!({}))).await,
+        json!({ "sites": [{ "name": "Test Bakery", "slug": slug, "role": "editor" }] })
+    );
+    answer(as_b("get_theme", json!({}))).await;
+    let edited = about.replace("About us", "About our bakers");
+    answer(as_b("update_page", json!({ "path": "/about", "html": edited }))).await;
+    answer(as_b("publish_page", json!({ "path": "/about" }))).await;
+    let rolled_back = answer(as_b("rollback_page", json!({ "path": "/about" }))).await;
+    assert_eq!(rolled_back["version"], history["releases"][0]["version"]);
+    for (tool, arguments) in [
+        ("update_theme", json!({ "css": "" })),
+        ("launch_site", json!({ "launched": true })),
+        ("rename_site", json!({ "name": "Blake's Bread" })),
+        ("add_member", email("nobody@example.com")),
+        ("change_member_role", role(&a.email, "editor")),
+        ("remove_member", email(&a.email)),
+    ] {
+        refused
+            .expect(&format!("5. B (editor) {tool}"), as_b(tool, arguments))
+            .await;
+    }
+
+    // 6. Once removed, B can't tell the site from one that doesn't exist.
+    assert_eq!(
+        answer(as_a("remove_member", email(&b.email))).await,
+        json!({ "removed": true })
+    );
+    assert_eq!(
+        answer(call(&app, &token_b, "list_sites", json!({}))).await,
+        json!({ "sites": [] })
+    );
+    let on_the_site = refused
+        .expect("6. B (not a member) list_pages", as_b("list_pages", json!({})))
+        .await;
+    let nowhere = refused
+        .expect(
+            "6. B list_pages on a site that doesn't exist",
+            call(&app, &token_b, "list_pages", json!({ "site": "no-such-site" })),
+        )
+        .await;
+    assert_eq!(on_the_site.replace(slug, "no-such-site"), nowhere);
+
+    // 7. A hands ownership to B. As an editor A can't remove B, and B, now the only owner, can't
+    // leave or step down; B makes A an owner again.
+    answer(as_a("add_member", role(&b.email, "owner"))).await;
+    answer(as_a("change_member_role", role(&a.email, "editor"))).await;
+    for (label, request) in [
+        (
+            "A (now an editor) remove_member B",
+            as_a("remove_member", email(&b.email)),
+        ),
+        (
+            "B (the only owner) remove_member B",
+            as_b("remove_member", email(&b.email)),
+        ),
+        (
+            "B (the only owner) change_member_role B to editor",
+            as_b("change_member_role", role(&b.email, "editor")),
+        ),
+    ] {
+        refused.expect(&format!("7. {label}"), request).await;
+    }
+    answer(as_b("change_member_role", role(&a.email, "owner"))).await;
+    assert_eq!(
+        answer(as_a("list_members", json!({}))).await,
+        json!({ "members": [
+            { "name": "Avery", "email": "avery@example.com", "role": "owner" },
+            { "name": "Blake", "email": "blake@example.com", "role": "owner" },
+        ] })
+    );
+
+    // 8. A launches the site, then puts the coming-soon page back.
+    for launched in [true, false] {
+        assert_eq!(
+            answer(as_a("launch_site", json!({ "launched": launched }))).await["launched"],
+            launched
+        );
+    }
+
+    insta::assert_snapshot!(refused.0.join("\n"));
 
     Ok(())
 }
