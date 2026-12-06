@@ -107,24 +107,14 @@ impl Edge {
             .iter()
             .map(|(name, value)| (format!("x-amz-meta-{name}"), *value))
             .collect();
-        let mut headers: Vec<(&str, &str)> = vec![("content-type", content_type)];
-        headers.extend(meta.iter().map(|(name, value)| (name.as_str(), *value)));
+        let meta = meta.iter().map(|(name, value)| (name.as_str(), *value));
+        let signed_headers: Vec<_> = std::iter::once(("content-type", content_type))
+            .chain(meta.clone())
+            .collect();
 
-        let signed = sign_s3(
-            "PUT",
-            &url,
-            &headers,
-            body.as_bytes(),
-            &self.credentials,
-            SystemTime::now(),
-        )?;
+        let signature = self.sign("PUT", &url, &signed_headers, body.as_bytes())?;
         let mut request = client::put(&url).body(body.to_owned(), content_type);
-        for (name, value) in headers
-            .iter()
-            .skip(1)
-            .copied()
-            .chain(signed.iter().map(|(n, v)| (n.as_str(), v.as_str())))
-        {
+        for (name, value) in meta.chain(signature.iter().map(|(n, v)| (n.as_str(), v.as_str()))) {
             request = request.header(name, value);
         }
         request.ensure_successful().await?;
@@ -135,7 +125,7 @@ impl Edge {
     /// Removes `key`. Removing a key that isn't there succeeds.
     pub async fn delete(&self, key: &str) -> laravel::Result<()> {
         let url = self.object_url(key);
-        let signed = sign_s3("DELETE", &url, &[], b"", &self.credentials, SystemTime::now())?;
+        let signed = self.sign("DELETE", &url, &[], b"")?;
         let mut request = client::delete(&url);
         for (name, value) in &signed {
             request = request.header(name, value);
@@ -163,6 +153,17 @@ impl Edge {
             return Ok(());
         }
         kv_result(self.kv.post("/bulk/delete").json(keys).await?)
+    }
+
+    fn sign(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &[u8],
+    ) -> laravel::Result<Vec<(String, String)>> {
+        // R2 takes any region as `auto`.
+        sign_s3(method, url, "auto", headers, body, &self.credentials, SystemTime::now())
     }
 
     fn object_url(&self, key: &str) -> String {
@@ -196,11 +197,11 @@ fn kv_result(response: client::Response) -> laravel::Result<()> {
 }
 
 /// The headers that sign an S3 request to `url` with `headers` and `body`: `x-amz-date`,
-/// `x-amz-content-sha256` and `authorization`. R2 takes any region as `auto`; AWS's own examples
-/// sign `us-east-1`, which `region_for` picks from the URL so the test vector can run.
+/// `x-amz-content-sha256` and `authorization`.
 fn sign_s3(
     method: &str,
     url: &str,
+    region: &str,
     headers: &[(&str, &str)],
     body: &[u8],
     credentials: &Credentials,
@@ -214,7 +215,7 @@ fn sign_s3(
     let identity = credentials.clone().into();
     let params = v4::SigningParams::builder()
         .identity(&identity)
-        .region(region_for(url))
+        .region(region)
         .name("s3")
         .time(time)
         .settings(settings)
@@ -227,14 +228,6 @@ fn sign_s3(
         .headers()
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect())
-}
-
-fn region_for(url: &str) -> &'static str {
-    if url.contains(".amazonaws.com") {
-        "us-east-1"
-    } else {
-        "auto"
-    }
 }
 
 #[cfg(test)]
@@ -259,6 +252,7 @@ mod tests {
         let signed = sign_s3(
             "GET",
             "https://examplebucket.s3.amazonaws.com/test.txt",
+            "us-east-1",
             &[("range", "bytes=0-9")],
             b"",
             &credentials,

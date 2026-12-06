@@ -219,6 +219,7 @@ async fn routes_point_every_verified_domain_at_the_primary(app: Application) -> 
     create!(Domain::factory() { site_id: site.id, hostname: "new.example", verified_at: None::<Timestamp> }).await?;
     site.set_primary_domain(Some(&primary)).await?;
     site.launch(true).await?;
+    let site = Site::find_or_fail(site.id).await?;
 
     app.job(SyncEdge {
         site_id: site.id,

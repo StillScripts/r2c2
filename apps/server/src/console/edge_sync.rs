@@ -41,7 +41,6 @@ pub async fn edge_sync(
 
     if all {
         for site in Site::all().await? {
-            site.ensure_address().await?;
             Site::touch(site.id).await?;
         }
         console.success("Queued a sync of every site.");
@@ -58,7 +57,6 @@ pub async fn edge_sync(
                 "{}: revision {}, synced {}",
                 site.slug, site.revision, site.synced_revision
             ));
-            site.ensure_address().await?;
             SyncEdge {
                 site_id: site.id,
                 revision: site.revision,

@@ -96,7 +96,7 @@ impl Site {
     }
 
     /// Creates the site's address domain, verified, if it has none: sites made before addresses
-    /// existed lack one.
+    /// existed lack one, so every sync calls this.
     pub async fn ensure_address(&self) -> laravel::Result<Domain> {
         Domain::first_or_create(
             Domain::hostname.eq(self.address_hostname()),
@@ -117,6 +117,13 @@ impl Site {
         Ok(())
     }
 
+    /// Marks the site changed and syncs it to the edge now, in this process; returns the revision.
+    pub async fn sync_now(site_id: u64) -> laravel::Result<i64> {
+        let revision = Site::bump_revision(site_id).await?;
+        SyncEdge { site_id, revision }.dispatch_sync().await?;
+        Ok(revision)
+    }
+
     /// Increments the site's revision without queuing a sync, and returns the new one.
     pub async fn bump_revision(site_id: u64) -> laravel::Result<i64> {
         Site::query()
@@ -131,18 +138,11 @@ impl Site {
         if launched == self.launched_at.is_some() {
             return Ok(());
         }
-        let id = self.id;
-        let launched_at = launched.then(Timestamp::now);
-        db::transaction(async |_| {
-            Site::query()
-                .filter(Site::id.eq(id))
-                .update()
-                .launched_at(launched_at)
-                .await?;
-            Site::touch(id).await
+        update!(self {
+            launched_at: launched.then(Timestamp::now)
         })
         .await?;
-        *self = Site::find_or_fail(id).await?;
+        Site::touch(self.id).await?;
         Ok(())
     }
 

@@ -36,6 +36,7 @@ impl SyncEdge {
             return Ok(());
         };
 
+        site.ensure_address().await?;
         let synced = cache::lock(&format!("edge-sync:{}", site.id), 10.minutes())?
             .get(async || sync(&edge, &site).await)
             .await?;
@@ -112,20 +113,24 @@ async fn sync(edge: &Edge, site: &Site) -> laravel::Result<()> {
     }
     put_all(edge, &copies).await?;
 
-    let site_pages = Page::query().filter(Page::site_id.eq(site.id)).pluck(Page::id).await?;
-    let ever_served: BTreeSet<String> = Release::query()
-        .filter(Release::page_id.is_in(site_pages) & Release::path.ne(""))
+    let ever_served: BTreeSet<String> = site
+        .releases()
+        .filter(Release::path.ne(""))
         .pluck(Release::path)
         .await?
         .into_iter()
         .collect();
-    for path in ever_served.difference(&served) {
-        edge.delete(&live_key(site.id, path)).await?;
+    let stale: Vec<String> = ever_served
+        .difference(&served)
+        .map(|path| live_key(site.id, path))
+        .collect();
+    for batch in stale.chunks(CONCURRENT_PUTS) {
+        future::try_join_all(batch.iter().map(|key| edge.delete(key))).await?;
     }
 
     let (writes, deletes) = routes(site).await?;
-    edge.put_routes(&writes).await?;
-    edge.delete_routes(&deletes).await
+    tokio::try_join!(edge.put_routes(&writes), edge.delete_routes(&deletes))?;
+    Ok(())
 }
 
 /// One object to write.
@@ -166,19 +171,13 @@ async fn put_all(edge: &Edge, puts: &[Put<'_>]) -> laravel::Result<()> {
 /// The KV entries each of the site's hostnames should hold, as `routeEntries` in
 /// `packages/core/src/routing.ts` builds them: the KV writes and the keys to delete.
 async fn routes(site: &Site) -> laravel::Result<(Vec<(String, String)>, Vec<String>)> {
-    let domains = Domain::query().filter(Domain::site_id.eq(site.id)).get().await?;
+    let domains = site.domains().get().await?;
     let address = site.address_hostname();
-    let verified = |domain: &&Domain| domain.verified_at.is_some();
-    let primary = domains
+    let verified: Vec<&Domain> = domains.iter().filter(|domain| domain.verified_at.is_some()).collect();
+    let primary = verified
         .iter()
-        .filter(verified)
         .find(|domain| Some(domain.id) == site.primary_domain_id)
-        .or_else(|| {
-            domains
-                .iter()
-                .filter(verified)
-                .find(|domain| domain.hostname == address)
-        });
+        .or_else(|| verified.iter().find(|domain| domain.hostname == address));
 
     let status = if site.launched_at.is_some() {
         "live"
@@ -190,10 +189,12 @@ async fn routes(site: &Site) -> laravel::Result<(Vec<(String, String)>, Vec<Stri
     for domain in &domains {
         let key = route_key(&domain.hostname);
         let entry = match primary {
-            _ if domain.verified_at.is_none() => None,
-            Some(primary) if primary.id == domain.id => Some(json!({ "site": site.id.to_string(), "status": status })),
-            Some(primary) => Some(json!({ "redirect": format!("https://{}", primary.hostname) })),
-            None => None,
+            Some(primary) if domain.verified_at.is_some() => Some(if primary.id == domain.id {
+                json!({ "site": site.id.to_string(), "status": status })
+            } else {
+                json!({ "redirect": format!("https://{}", primary.hostname) })
+            }),
+            _ => None,
         };
         match entry {
             Some(entry) => writes.push((key, entry.to_string())),
