@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   deploy:
-    if: >-
+    # Shared with build-server
+    if: &on-green-push >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push')
@@ -77,10 +78,7 @@ jobs:
   # The same commit and conditions as `deploy`; runs alongside it on an arm64 runner, so the
   # binary matches the Ampere VM.
   build-server:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push')
+    if: *on-green-push
     runs-on: ubuntu-24.04-arm
     env:
       CARGO_TERM_COLOR: always

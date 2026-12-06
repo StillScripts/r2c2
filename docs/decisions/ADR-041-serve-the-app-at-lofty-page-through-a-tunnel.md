@@ -47,7 +47,7 @@ Since then:
 
 **Use a `__Host-` session cookie.**
 
-- The session cookie is `__Host-lofty_session`.
+- The session cookie is `__Host-lofty_session`. `src/config/session.rs` sets the name whenever `APP_URL` is `https`, along with the `Secure`, `Path=/` and no-`Domain` attributes it needs, so a missing setting can't quietly turn it off.
 - Browsers only accept a `__Host-` cookie that is host-only, `Secure` and on `Path=/`, so no subdomain can set or shadow it.
 - This replaces ADR-015's rule to keep cookies off `lofty.page`.
 

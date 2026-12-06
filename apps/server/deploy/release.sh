@@ -5,7 +5,7 @@
 # worker, and goes back to the previous release if the app doesn't come up.
 set -euo pipefail
 
-root=${R2C2_ROOT:-/srv/r2c2}
+root=/srv/r2c2
 id=${1:?usage: release.sh <release id>}
 release=$root/releases/$id
 keep=5
@@ -24,10 +24,12 @@ switch_to() {
   mv -T "$root/current.tmp" "$root/current"
 }
 
+# Must match the line in sudoers exactly, or sudo asks for a password.
 restart() {
   sudo /usr/bin/systemctl restart r2c2-server r2c2-queue
 }
 
+# SERVER_PORT in .env.
 healthy() {
   for _ in $(seq 30); do
     if curl -fs -o /dev/null http://127.0.0.1:8000/up; then

@@ -106,7 +106,7 @@ Always Free allowance goes up to 4 and 24):
   - Today they can't: the sanitiser keeps only allowlisted elements, so pages have no
     scripts of their own, and the edge never sends `Set-Cookie`.
   - App builds would change that later. So the session cookie is named
-    `__Host-lofty_session` (`SESSION_COOKIE`). Browsers only accept a `__Host-` cookie that
+    `__Host-lofty_session`, set in code (`src/config/session.rs`) whenever `APP_URL` is `https`. Browsers only accept a `__Host-` cookie that
     is host-only, `Secure` and on `Path=/`, so no subdomain can plant or shadow it.
 - **Litestream:**
   - It replicates `shared/storage/app/database.sqlite` to a new private R2 bucket,
@@ -184,7 +184,8 @@ rollback runs the old binary against the new schema (see Risks).
 - `trust_proxies` in production (above).
 - `apps/server/deploy/env.production.example`, the template for `shared/.env`:
   - `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://lofty.page`;
-  - `SESSION_COOKIE=__Host-lofty_session`;
+  - `SERVER_HOST=127.0.0.1` and `SERVER_PORT=8000`, written out so the health check and the
+    tunnel don't rely on the framework's defaults;
   - the ADR-024 `DATABASE_URL`, with the absolute path
     `sqlite:///srv/r2c2/shared/storage/app/database.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000`
     (milliseconds, which the framework parses).
@@ -374,3 +375,11 @@ before the PR is marked ready, the PR stays a draft until then.
     previous release, which answered again, and the script exited 1.
   - Litestream 0.5.19 parsed the config, and a file replica restored all three rows. With
     no replica, `restore -if-replica-exists` exited 0 and wrote nothing.
+- **Simplify review:**
+  - The `__Host-` cookie moved from the env template into `src/config/session.rs`. It is set
+    whenever `APP_URL` is `https`, along with the attributes the name needs. A test checks it,
+    so a missing line in the VM's `.env` can't quietly turn the protection off.
+  - The server's host and port are now written out in the env template.
+  - The two jobs share one `if` through a YAML anchor.
+  - The docs roll back by re-running an older release's `release.sh`, which keeps the health
+    check.

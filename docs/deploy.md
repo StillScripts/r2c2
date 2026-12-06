@@ -152,11 +152,12 @@ The app runs on one Oracle Cloud Always Free VM ([ADR-025](decisions/ADR-025-hos
    ssh ubuntu@<vm-ip> sudo ./deploy/setup.sh r2c2-deploy.pub
    ```
 
-   The first run installs packages and creates the `r2c2` user and `/srv/r2c2`. It then lists three files to add. Add them on the VM, then run it again:
-   - **`/srv/r2c2/shared/.env`:** from `deploy/env.production.example`, owned by `r2c2` with mode 600. `APP_KEY` comes from any release's `./server key:generate --show`. Before the first deploy, run it locally with `cargo run -- key:generate --show` in `apps/server`. The other secrets are the ones steps 7 and 8 describe.
-   - **`/etc/litestream.env`:** `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` and `R2_BACKUP_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, one `KEY=value` per line, with no quotes. Owned by `root:r2c2`, mode 640.
-   - **`/etc/cloudflared/tunnel-token`:** the tunnel's token, mode 600.
+   The first run installs packages and creates the `r2c2` user and `/srv/r2c2`. Then it lists the three files still missing, with their owners and modes:
+   - the app's `.env`, from `deploy/env.production.example`, with the secrets from steps 7 and 8. Make its `APP_KEY` with `cargo run -- key:generate --show` in `apps/server`.
+   - Litestream's keys, the R2 token from step 4;
+   - the tunnel's token from step 5.
 
+   Add them, then run the script again.
    The second run restores the database from R2 if a backup exists. Otherwise it starts an empty one. It then starts Litestream and the tunnel.
 
 7. **GitHub.** In the `production` environment, add:
@@ -180,11 +181,10 @@ journalctl -u litestream -u cloudflared --since today
 ls -lt /srv/r2c2/releases                                       # the last 5 releases, newest first
 ```
 
-To roll back, point `current` at an older release and restart. The older binary then runs against the newer schema, so check that the migrations in between are additive:
+To roll back, run an older release's own `release.sh`. It switches to that release, restarts and checks `/up`, as a deploy does. The older binary then runs against the newer schema, so check that the migrations in between are additive:
 
 ```bash
-sudo -u r2c2 ln -sfn releases/<older-id> /srv/r2c2/current.tmp && sudo -u r2c2 mv -T /srv/r2c2/current.tmp /srv/r2c2/current
-sudo systemctl restart r2c2-server r2c2-queue
+sudo -u r2c2 /srv/r2c2/releases/<older-id>/release.sh <older-id>
 ```
 
 Prove the backup restores, now and after any change to Litestream:
