@@ -9,6 +9,7 @@ use crate::models::User;
 struct SignedIn {
     name: String,
     email: String,
+    is_admin: bool,
 }
 
 pub struct HandleInertiaRequests;
@@ -18,7 +19,11 @@ impl inertia::Middleware for HandleInertiaRequests {
         let user: Option<User> = request.user().await?;
 
         Ok(props! {
-            user => user.map(|user| SignedIn { name: user.name, email: user.email }),
+            user => user.map(|user| SignedIn {
+                name: user.name,
+                email: user.email,
+                is_admin: user.is_admin,
+            }),
         })
     }
 

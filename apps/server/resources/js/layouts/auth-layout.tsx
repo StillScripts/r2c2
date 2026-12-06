@@ -1,9 +1,10 @@
-import { Form, Link } from "@inertiajs/react"
+import { Form, Link, router } from "@inertiajs/react"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 
 import { PageShell } from "@/layouts/page-shell"
+import { hasAccount, rememberAccount } from "@/lib/has-account"
 
 interface AuthLayoutProps {
   title: string
@@ -30,6 +31,13 @@ export function AuthLayout({
   submitting,
   children,
 }: AuthLayoutProps) {
+  // Guests are sent to sign in; a device that has never signed in starts on sign-up instead.
+  useEffect(() => {
+    if (current === "sign-in" && !hasAccount()) {
+      router.visit("/sign-up", { replace: true })
+    }
+  }, [current])
+
   return (
     <PageShell title={title}>
       <div className="flex max-w-xl flex-col items-center gap-3 text-on-view">
@@ -50,6 +58,7 @@ export function AuthLayout({
             <Link
               key={tab.id}
               href={tab.href}
+              onClick={tab.id === "sign-in" ? rememberAccount : undefined}
               aria-current={tab.id === current ? "page" : undefined}
               className={cn(
                 "grid h-10 place-items-center rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
