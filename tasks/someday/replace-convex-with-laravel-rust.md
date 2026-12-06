@@ -25,7 +25,7 @@ The MCP-first MVP:
 12. [add-page-authoring-guidance](../done/add-page-authoring-guidance.md)
 13. [add-site-pages-view](../done/add-site-pages-view.md)
 14. [port-publishing-to-laravel](../done/port-publishing-to-laravel.md)
-15. [port-edge-sync-to-laravel](../active/port-edge-sync-to-laravel.md)
+15. [port-edge-sync-to-laravel](../done/port-edge-sync-to-laravel.md)
 16. [move-html-pipeline-to-workers](move-html-pipeline-to-workers.md)
 
 The rest of the migration:

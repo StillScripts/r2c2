@@ -136,7 +136,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 - [x] `add-page-authoring-guidance` (after the page tools): server instructions with the house rules, `get_theme` and `update_theme`, with `sites/r2c2` as the example.
 - [x] `add-site-pages-view` (parallel with the guidance): a site's pages on a glass list, read-only.
 - [x] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.
-- [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload, writing to the dev bucket in development.
+- [x] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload, writing to the dev bucket in development.
 - [ ] `move-html-pipeline-to-workers` (after edge sync): run `packages/html`'s Tailwind compile, class and theme checks and html-validate in a Cloudflare Worker that the server calls over HTTP, so the server no longer needs Node (replacing [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md)). See the follow-up in the [edge sync plan](port-edge-sync-to-laravel.md#follow-up-move-html-pipeline-to-workers-new-phase-3-task).
 
 ### Phase 4: the rest of the backend
