@@ -1,3 +1,4 @@
+use laravel::auth::{Ability, Access, policy};
 use laravel::db;
 use laravel::model::{
     BelongsTo, BelongsToMany, Draft, Faker, HasMany, HasManyThrough, Hooks, IntoCreate, Joined, create, factory,
@@ -20,6 +21,9 @@ const RESERVED_SLUGS: &[&str] = &[
 
 /// A slug is one DNS label, so at most 63 characters; `free_slug` leaves room for a number.
 const MAX_SLUG_LENGTH: usize = 63;
+
+/// The longest a site's name may be, in characters.
+pub const MAX_NAME_LENGTH: usize = 255;
 
 #[model(hooks, route_key = "slug")]
 pub struct Site {
@@ -69,8 +73,9 @@ impl Hooks for Site {
 }
 
 impl Site {
-    /// Makes a site called `name`, with `owner` as its owner, at its own address.
-    pub async fn create_for(owner: &User, name: &str) -> laravel::Result<Self> {
+    /// Makes a site called `name`, with `owner` as its owner, at its own address. `actor` is who
+    /// made it, for the audit log: the owner, or `None` for a console command.
+    pub async fn create_for(owner: &User, name: &str, actor: Option<&User>) -> laravel::Result<Self> {
         db::transaction(async |_| {
             let site = create!(Site {
                 name: name,
@@ -81,12 +86,34 @@ impl Site {
                 .sites()
                 .attach((&site, joined!(Membership { role: Role::Owner })))
                 .await?;
+            AuditLog::record(site.id, actor, "site.created", name).await?;
             site.ensure_address().await?;
             Site::touch(site.id).await?;
 
             Ok(site)
         })
         .await
+    }
+
+    /// Renames the site, keeping its slug (spec 6.14). Check the name with `valid_name` first.
+    pub async fn rename(&mut self, name: &str, actor: Option<&User>) -> laravel::Result<()> {
+        let name = Self::valid_name(name).ok_or_else(|| laravel::Error::msg("not a site name"))?;
+        if name == self.name {
+            return Ok(());
+        }
+        let subject = format!("{} → {name}", self.name);
+        db::transaction(async |_| {
+            update!(self { name: name }).await?;
+            AuditLog::record(self.id, actor, "site.renamed", subject).await?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// `name` trimmed, if it's a site name: 1 to `MAX_NAME_LENGTH` characters.
+    pub fn valid_name(name: &str) -> Option<&str> {
+        let name = name.trim();
+        (!name.is_empty() && name.chars().count() <= MAX_NAME_LENGTH).then_some(name)
     }
 
     /// `<slug>.<SITES_DOMAIN>`: the hostname that serves the site until it has a primary domain
@@ -146,14 +173,40 @@ impl Site {
         Ok(())
     }
 
-    /// The site with `slug` and `user`'s membership of it, if they're one of its members. Owners
-    /// and editors both work on pages; only owners change settings such as the theme (spec 8.6).
+    /// The site with `slug` and `user`'s membership of it, if they're one of its members. What
+    /// each role may do is `SitePolicy`'s call: use `Site::authorized` to check an ability too.
     pub async fn for_member(user: &User, slug: &str) -> laravel::Result<Option<Joined<Self, Membership>>> {
         user.sites()
             .joined()
             .query(|sites| sites.filter(Site::slug.eq(slug)))
             .first()
             .await
+    }
+
+    /// `user`'s role on the site, if they're a member.
+    pub async fn role_of(&self, user: &User) -> laravel::Result<Option<Role>> {
+        Ok(self
+            .users()
+            .joined()
+            .find(user.id)
+            .await?
+            .map(|member| member.join.role))
+    }
+
+    /// The site with `slug`, if `user` is a member and `ability` allows them.
+    pub async fn authorized<M>(
+        user: &User,
+        slug: &str,
+        ability: impl for<'a> Ability<User, &'a Site, M>,
+    ) -> laravel::Result<SiteAccess> {
+        let Some(site) = Site::for_member(user, slug).await? else {
+            return Ok(SiteAccess::NotFound);
+        };
+        Ok(if ability.check(Some(user), &site.model).await?.allowed() {
+            SiteAccess::Allowed(Box::new(site))
+        } else {
+            SiteAccess::Forbidden
+        })
     }
 
     /// The slug for `name`: a DNS label, numbered (`bakery-2`) when another site, or one of our
@@ -195,6 +248,70 @@ impl Site {
         .await?;
         Site::touch(self.id).await
     }
+}
+
+/// What each member of a site may do on it (spec 8.6): owners manage settings, domains and
+/// members; editors edit and publish pages and handle enquiries. Anyone else is told the site
+/// doesn't exist, so a slug never gives away that it does.
+pub struct SitePolicy;
+
+#[policy]
+impl SitePolicy {
+    pub async fn view(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::member(user, site).await
+    }
+
+    pub async fn edit_pages(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::member(user, site).await
+    }
+
+    pub async fn publish(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::member(user, site).await
+    }
+
+    pub async fn handle_enquiries(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::member(user, site).await
+    }
+
+    /// Settings: the name, the theme and whether the site is launched.
+    pub async fn update(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::owner(user, site).await
+    }
+
+    pub async fn manage_members(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::owner(user, site).await
+    }
+
+    pub async fn manage_domains(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::owner(user, site).await
+    }
+}
+
+impl SitePolicy {
+    async fn member(user: &User, site: &Site) -> laravel::Result<Access> {
+        Ok(match site.role_of(user).await? {
+            Some(_) => Access::allow(),
+            None => Access::deny_as_not_found(),
+        })
+    }
+
+    async fn owner(user: &User, site: &Site) -> laravel::Result<Access> {
+        Ok(match site.role_of(user).await? {
+            Some(Role::Owner) => Access::allow(),
+            Some(Role::Editor) => Access::deny("Only the site's owners can do that."),
+            None => Access::deny_as_not_found(),
+        })
+    }
+}
+
+/// A site looked up for a user and checked against one of `SitePolicy`'s abilities.
+pub enum SiteAccess {
+    /// The site, with the user's membership of it.
+    Allowed(Box<Joined<Site, Membership>>),
+    /// They aren't a member, or there's no such site: the two look the same.
+    NotFound,
+    /// They're a member, but their role doesn't allow it.
+    Forbidden,
 }
 
 /// A site someone belongs to, with their role on it: what Home and the MCP server list.

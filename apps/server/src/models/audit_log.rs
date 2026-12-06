@@ -20,6 +20,24 @@ pub struct AuditLog {
     pub user: BelongsTo<Option<User>>,
 }
 
+impl AuditLog {
+    /// Records `action` on `site_id` by `actor`, or by the system (a console command) when `None`.
+    pub async fn record(
+        site_id: u64,
+        actor: Option<&User>,
+        action: &str,
+        subject: impl Into<String>,
+    ) -> laravel::Result<Self> {
+        create!(AuditLog {
+            site_id: site_id,
+            user_id: actor.map(|user| user.id),
+            action: action,
+            subject: subject.into(),
+        })
+        .await
+    }
+}
+
 #[factory(AuditLog)]
 pub struct AuditLogFactory;
 

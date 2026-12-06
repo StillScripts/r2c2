@@ -134,6 +134,8 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
     assert_eq!(
         names,
         [
+            "add_member",
+            "change_member_role",
             "check_page",
             "create_page",
             "create_site",
@@ -141,9 +143,12 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "get_page_history",
             "get_theme",
             "launch_site",
+            "list_members",
             "list_pages",
             "list_sites",
             "publish_page",
+            "remove_member",
+            "rename_site",
             "rollback_page",
             "unpublish_page",
             "update_page",
@@ -238,7 +243,7 @@ async fn create_site_needs_a_name(app: Application) -> laravel::Result<()> {
         .await
         .assert_ok()
         .assert_json_path("result.isError", true)
-        .assert_json_path("result.content.0.text", "The site needs a name.");
+        .assert_json_path("result.content.0.text", "A site needs a name of 1 to 255 characters.");
     mcp(&app, &token, call_tool("create_site"))
         .await
         .assert_ok()
@@ -565,7 +570,7 @@ async fn an_editor_reads_the_theme_but_cant_change_it(app: Application) -> larav
         .await
         .assert_ok()
         .assert_json_path("result.isError", true)
-        .assert_json_path("result.content.0.text", "Only the site's owner can change its theme.");
+        .assert_json_path("result.content.0.text", "Only the site's owners can change its theme.");
     assert_eq!(Site::find_or_fail(site.id).await?.draft_css, "");
 
     Ok(())
@@ -725,8 +730,198 @@ async fn an_editor_cannot_launch_a_site(app: Application) -> laravel::Result<()>
     .await
     .assert_ok()
     .assert_json_path("result.isError", true)
-    .assert_json_path("result.content.0.text", "Only the site's owner can launch it.");
+    .assert_json_path("result.content.0.text", "Only the site's owners can launch it.");
     assert!(Site::find_or_fail(site.id).await?.launched_at.is_none());
+
+    Ok(())
+}
+
+/// The text of a tool result that failed.
+async fn refusal(request: TestRequest) -> String {
+    let body = request
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true)
+        .json();
+    body["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[laravel::test]
+async fn an_owner_renames_a_site(app: Application) -> laravel::Result<()> {
+    let (_, site, token) = member(Role::Owner).await?;
+
+    call(
+        &app,
+        &token,
+        "rename_site",
+        json!({ "site": site.slug, "name": " Harbour Bread " }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.structuredContent",
+        json!({ "name": "Harbour Bread", "slug": site.slug, "role": "owner" }),
+    );
+    assert_eq!(Site::find_or_fail(site.id).await?.name, "Harbour Bread");
+    assert_eq!(
+        refusal(call(
+            &app,
+            &token,
+            "rename_site",
+            json!({ "site": site.slug, "name": "" })
+        ))
+        .await,
+        "A site needs a name of 1 to 255 characters."
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_manages_the_sites_members(app: Application) -> laravel::Result<()> {
+    let (owner, site, token) = member(Role::Owner).await?;
+    let ada = create!(User::factory() { name: "Ada", email: "ada@example.com" }).await?;
+
+    call(
+        &app,
+        &token,
+        "add_member",
+        json!({ "site": site.slug, "email": " ADA@example.com " }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.structuredContent",
+        json!({ "name": "Ada", "email": "ada@example.com", "role": "editor" }),
+    );
+    call(&app, &token, "list_members", json!({ "site": site.slug }))
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.structuredContent.members",
+            json!([
+                { "name": "Ada", "email": "ada@example.com", "role": "editor" },
+                { "name": owner.name, "email": owner.email, "role": "owner" },
+            ]),
+        );
+
+    call(
+        &app,
+        &token,
+        "change_member_role",
+        json!({ "site": site.slug, "email": "ada@example.com", "role": "owner" }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.role", "owner");
+    assert_eq!(site.role_of(&ada).await?, Some(Role::Owner));
+
+    call(
+        &app,
+        &token,
+        "remove_member",
+        json!({ "site": site.slug, "email": "ada@example.com" }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.removed", true);
+    assert_eq!(site.role_of(&ada).await?, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn member_changes_are_refused_with_a_reason(app: Application) -> laravel::Result<()> {
+    let (owner, site, token) = member(Role::Owner).await?;
+    let member_tool = |tool: &str, email: &str| call(&app, &token, tool, json!({ "site": site.slug, "email": email }));
+
+    assert_eq!(
+        refusal(member_tool("add_member", "nobody@example.com")).await,
+        "There's no account for that email. Ask them to sign up first, then add them."
+    );
+    assert_eq!(
+        refusal(member_tool("add_member", &owner.email)).await,
+        "They're already a member of the site."
+    );
+    assert_eq!(
+        refusal(member_tool("remove_member", "nobody@example.com")).await,
+        "They aren't a member of the site."
+    );
+    assert_eq!(
+        refusal(member_tool("remove_member", &owner.email)).await,
+        "A site needs an owner. Make someone else an owner first."
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_editor_works_on_pages_but_not_settings(app: Application) -> laravel::Result<()> {
+    let (_, site, token) = member(Role::Editor).await?;
+    let other = User::factory().create().await?;
+
+    call(&app, &token, "list_members", json!({ "site": site.slug }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false);
+    assert_eq!(
+        refusal(call(
+            &app,
+            &token,
+            "rename_site",
+            json!({ "site": site.slug, "name": "Mine" })
+        ))
+        .await,
+        "Only the site's owners can rename it."
+    );
+    assert_eq!(
+        refusal(call(
+            &app,
+            &token,
+            "add_member",
+            json!({ "site": site.slug, "email": other.email })
+        ))
+        .await,
+        "Only the site's owners can add people."
+    );
+    assert_eq!(
+        refusal(call(
+            &app,
+            &token,
+            "remove_member",
+            json!({ "site": site.slug, "email": other.email })
+        ))
+        .await,
+        "Only the site's owners can remove people."
+    );
+    assert_eq!(site.role_of(&other).await?, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owner_tools_hide_a_site_the_caller_isnt_on(app: Application) -> laravel::Result<()> {
+    let (_, _, token) = member(Role::Owner).await?;
+    let elsewhere = Site::factory().create().await?;
+    let no_site = format!(
+        r#"You have no site "{}". list_sites gives the ones you can work on."#,
+        elsewhere.slug
+    );
+
+    for (tool, arguments) in [
+        ("rename_site", json!({ "site": elsewhere.slug, "name": "Mine" })),
+        ("list_members", json!({ "site": elsewhere.slug })),
+        (
+            "add_member",
+            json!({ "site": elsewhere.slug, "email": "a@example.com" }),
+        ),
+        ("update_theme", json!({ "site": elsewhere.slug, "css": "" })),
+    ] {
+        assert_eq!(refusal(call(&app, &token, tool, arguments)).await, no_site, "{tool}");
+    }
 
     Ok(())
 }

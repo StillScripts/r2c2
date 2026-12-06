@@ -1,5 +1,6 @@
 mod edge_sync;
 mod inspire;
+mod sites;
 
 use laravel::schedule::{self, Schedule};
 
