@@ -1,0 +1,12 @@
+# Litestream 0.5 (pinned in setup.sh). Installed as /etc/litestream.yml. The keys and the
+# endpoint come from /etc/litestream.env: LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY
+# and R2_BACKUP_ENDPOINT (https://<account-id>.r2.cloudflarestorage.com).
+dbs:
+  - path: /srv/r2c2/shared/storage/app/database.sqlite
+    replica:
+      url: s3://r2c2-backups/database.sqlite?endpoint=${R2_BACKUP_ENDPOINT}&region=auto
+
+# A daily snapshot, kept for a week, so a restore can go back up to 7 days.
+snapshot:
+  interval: 24h
+  retention: 168h

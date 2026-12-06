@@ -1,0 +1,2 @@
+# Lets the deploy, which signs in as r2c2, restart the app and the queue worker, and nothing else.
+r2c2 ALL=(root) NOPASSWD: /usr/bin/systemctl restart r2c2-server r2c2-queue

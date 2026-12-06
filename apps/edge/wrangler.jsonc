@@ -82,10 +82,8 @@
     // Rate limits use their own namespace ids so production doesn't share dev's counters.
     "production": {
       "workers_dev": false,
-      "routes": [
-        { "pattern": "lofty.page/*", "zone_name": "lofty.page" },
-        { "pattern": "*.lofty.page/*", "zone_name": "lofty.page" },
-      ],
+      // Sites only: lofty.page itself is the Laravel app, through its tunnel (ADR-041).
+      "routes": [{ "pattern": "*.lofty.page/*", "zone_name": "lofty.page" }],
       "r2_buckets": [{ "binding": "SITES", "bucket_name": "r2c2-sites" }],
       "kv_namespaces": [
         // R2C2_ROUTES_PROD: must match the production deployment's CLOUDFLARE_KV_NAMESPACE_ID

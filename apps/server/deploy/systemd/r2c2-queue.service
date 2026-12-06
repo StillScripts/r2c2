@@ -1,0 +1,20 @@
+# Runs queued jobs: enquiry emails and edge syncs.
+[Unit]
+Description=r2c2 queue worker
+After=network-online.target
+Wants=network-online.target
+
+# Skipped quietly until the first release is live.
+ConditionPathExists=/srv/r2c2/current
+
+[Service]
+User=r2c2
+Group=r2c2
+WorkingDirectory=/srv/r2c2/current
+ExecStart=/srv/r2c2/current/server queue:work
+Restart=always
+RestartSec=2
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

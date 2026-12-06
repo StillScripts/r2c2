@@ -21,6 +21,7 @@ decisions:
   - docs/decisions/ADR-038-sync-each-site-whole-from-one-job.md
   - docs/decisions/ADR-039-run-the-html-pipeline-in-a-worker.md
   - docs/decisions/ADR-040-run-rust-checks-through-vp-run.md
+  - docs/decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -149,7 +150,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 ### Phase 5: cutover
 
 - [x] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, and the root AGENTS.md link to the app's agent docs ([ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
-- [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`.
+- [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`. The app serves `lofty.page` through a Cloudflare Tunnel, built on a GitHub ARM runner ([ADR-041](../decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md)).
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
@@ -178,7 +179,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 
 - [ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md): Rebuild the backend on Laravel Rust (Accepted)
 - [ADR-024](../decisions/ADR-024-use-sqlite-as-the-only-database.md): Use SQLite as the only database (Accepted)
-- [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md): Host on an Oracle Cloud Always Free VM (Accepted)
+- [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md): Host on an Oracle Cloud Always Free VM (Accepted, build and front door amended by ADR-041)
 - [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md): Rebuild the Loft on Inertia and React (Accepted)
 - [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Superseded by ADR-039)
 - [ADR-028](../decisions/ADR-028-use-database-ids-as-site-ids.md): Use the sites table's integer IDs as site IDs (Accepted)
@@ -194,6 +195,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-038](../decisions/ADR-038-sync-each-site-whole-from-one-job.md): Sync each site whole from one job (Accepted)
 - [ADR-039](../decisions/ADR-039-run-the-html-pipeline-in-a-worker.md): Run the HTML pipeline in a Worker (Accepted)
 - [ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md): Run the server's Rust checks through `vp run` tasks (Accepted)
+- [ADR-041](../decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md): Serve the app at `lofty.page` through a tunnel, built on an ARM runner (Accepted)
 
 ## Open questions
 

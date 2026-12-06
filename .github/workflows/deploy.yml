@@ -2,7 +2,8 @@ name: Deploy
 
 # Deploys production once CI passes on master: Convex first, so the schema and functions
 # are live before the Workers that call them, then the edge, then the Loft, then the pipeline
-# Worker the Laravel server calls.
+# Worker the Laravel server calls. Meanwhile an ARM runner builds the Laravel server, which
+# goes to the VM over SSH once the Workers are live (ADR-041).
 # One-time setup (secrets, variables, DNS) is in docs/deploy.md.
 on:
   workflow_run:
@@ -72,3 +73,75 @@ jobs:
             exit 0
           fi
           vp run --filter pipeline deploy
+
+  # The same commit and conditions as `deploy`; runs alongside it on an arm64 runner, so the
+  # binary matches the Ampere VM.
+  build-server:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04-arm
+    env:
+      CARGO_TERM_COLOR: always
+      # .cargo/config.toml builds outside the app; build in target/ so rust-cache finds it
+      CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/server
+      - name: Build the binary
+        working-directory: apps/server
+        run: cargo build --release --locked
+      - name: Build the frontend
+        run: vp run --filter server build
+      # Tarred so the binary keeps its executable bit through the artifact
+      - name: Pack the release
+        working-directory: apps/server
+        run: |
+          mkdir -p release/resources
+          cp target/release/server deploy/release.sh release/
+          cp -R public release/public
+          cp -R resources/views release/resources/views
+          tar -czf release.tar.gz -C release .
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: server-release
+          path: apps/server/release.tar.gz
+          retention-days: 1
+
+  # After the Workers, because the server calls the pipeline Worker
+  deploy-server:
+    needs: [deploy, build-server]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      # One folder per attempt, so a re-run never overwrites the release that's serving
+      RELEASE: ${{ github.event.workflow_run.head_sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: server-release
+      - name: Deploy the server
+        run: |
+          if [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ] || [ -z "$DEPLOY_HOST" ]; then
+            echo "::notice::DEPLOY_SSH_KEY, DEPLOY_SSH_KNOWN_HOSTS or DEPLOY_HOST isn't set, so the server wasn't deployed. See docs/deploy.md."
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+          dir="/srv/r2c2/releases/$RELEASE"
+          ssh -o StrictHostKeyChecking=yes "r2c2@$DEPLOY_HOST" \
+            "mkdir -p '$dir' && tar -xzf - -C '$dir' && '$dir/release.sh' '$RELEASE'" < release.tar.gz

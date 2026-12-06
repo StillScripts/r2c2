@@ -1,15 +1,16 @@
 # Deploying to production
 
-Production has four parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
+Production has five parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
 
-| Part     | Where                                                                                                                                                                        | Deploy command                                |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Convex   | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                                                     | `vp exec convex deploy` in `packages/backend` |
-| Edge     | Worker `r2c2-edge-production`, routes `lofty.page/*` and `*.lofty.page/*`                                                                                                    | `vp run --filter edge deploy`                 |
-| Loft     | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md))                                     | `vp run --filter loft deploy`                 |
-| Pipeline | Worker `r2c2-pipeline` at `https://r2c2-pipeline.stillscripts.workers.dev`, called by the Laravel server ([ADR-039](decisions/ADR-039-run-the-html-pipeline-in-a-worker.md)) | `vp run --filter pipeline deploy`             |
+| Part     | Where                                                                                                                                                                        | Deploy command                                       |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Convex   | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                                                     | `vp exec convex deploy` in `packages/backend`        |
+| Edge     | Worker `r2c2-edge-production`, route `*.lofty.page/*`                                                                                                                        | `vp run --filter edge deploy`                        |
+| Loft     | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md))                                     | `vp run --filter loft deploy`                        |
+| Server   | The Laravel app at `https://lofty.page`, on an Oracle VM behind a Cloudflare Tunnel ([ADR-041](decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md))           | built on an ARM runner, copied over SSH; see step 10 |
+| Pipeline | Worker `r2c2-pipeline` at `https://r2c2-pipeline.stillscripts.workers.dev`, called by the Laravel server ([ADR-039](decisions/ADR-039-run-the-html-pipeline-in-a-worker.md)) | `vp run --filter pipeline deploy`                    |
 
-Convex goes first so the schema and functions are live before the Workers call them. A deploy step whose secrets aren't set yet skips with a notice instead of failing, so pushes before setup stay green. That also means the deploy that runs on merge skips if GitHub's secrets come later; run **Deploy** by hand once they're in.
+Convex goes first so the schema and functions are live before the Workers call them. The server is built alongside, and goes out last, once the pipeline Worker it calls is live. A deploy step whose secrets aren't set yet skips with a notice instead of failing, so pushes before setup stay green. That also means the deploy that runs on merge skips if GitHub's secrets come later; run **Deploy** by hand once they're in.
 
 The Loft stays off `lofty.page`: site pages are served from its subdomains and could set cookies for it ([ADR-015](decisions/ADR-015-give-each-site-a-lofty-page-address.md)). `workers.dev` is on the Public Suffix List, so it's safe there.
 
@@ -113,6 +114,87 @@ laravel site:add-member harbour-bakery editor@example.com            # --role ow
 ```
 
 A site's first member always becomes its owner. After that, owners manage members and the name themselves, through the MCP tools.
+
+### 10. The Laravel server ✋
+
+The app runs on one Oracle Cloud Always Free VM ([ADR-025](decisions/ADR-025-host-on-oracle-always-free-vm.md)). Each deploy builds it on GitHub's ARM runner, copies it to the VM over SSH and switches to it with `apps/server/deploy/release.sh` ([ADR-041](decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md)). Visitors reach it only through a Cloudflare Tunnel. The VM is set up from `apps/server/deploy/setup.sh`, and its database is backed up to R2 by Litestream.
+
+1. **Oracle account.** Sign up with **Australia Southeast (Sydney)** as the home region: Always Free resources exist only there, and it can't be changed. Then upgrade the account to **Pay As You Go**. Always Free shapes stay free, and Oracle stops reclaiming instances it thinks are idle.
+2. **The VM.** Create an instance:
+   - image Ubuntu 24.04, shape `VM.Standard.A1.Flex` with 2 OCPU and 12 GB;
+   - your own SSH key, for the `ubuntu` user;
+   - a public IPv4 address.
+
+   If Oracle says it's out of capacity, try another availability domain or try again later. Leave the security list as it is: only port 22 needs to be open.
+
+3. **The deploy key.** On your machine, make a key for GitHub Actions and note the VM's host key:
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C r2c2-deploy -f r2c2-deploy
+   ssh-keyscan -t ed25519 <vm-ip>         # the line for DEPLOY_SSH_KNOWN_HOSTS
+   ```
+
+4. **The backup bucket.** Create a private R2 bucket for the backups, and an R2 API token with **Object Read & Write** on that bucket only:
+
+   ```bash
+   vp exec wrangler r2 bucket create r2c2-backups --location oc
+   ```
+
+5. **The tunnel.** In Cloudflare, under **Zero Trust › Networks › Tunnels**, create a tunnel named `r2c2` (cloudflared) and copy its token. Then:
+   - Delete the zone's placeholder `A lofty.page → 192.0.2.1` record.
+   - Give the tunnel the public hostname `lofty.page` with service `http://127.0.0.1:8000`. Use `127.0.0.1`, not `localhost`, which can resolve to IPv6. This adds the root's DNS record.
+   - Under **Rules › Redirect Rules**, add a redirect from `www.lofty.page/*` to `https://lofty.page/${1}`, 301, keeping the query string. Redirect rules run before the edge's `*.lofty.page/*` route.
+   - If the edge Worker still shows a `lofty.page/*` route under **Workers Routes**, delete it. The edge only routes `*.lofty.page/*` now.
+6. **Set up the VM.** Copy the deploy folder and the deploy key's public half over, then run the script:
+
+   ```bash
+   scp -r apps/server/deploy r2c2-deploy.pub ubuntu@<vm-ip>:
+   ssh ubuntu@<vm-ip> sudo ./deploy/setup.sh r2c2-deploy.pub
+   ```
+
+   The first run installs packages and creates the `r2c2` user and `/srv/r2c2`. It then lists three files to add. Add them on the VM, then run it again:
+   - **`/srv/r2c2/shared/.env`:** from `deploy/env.production.example`, owned by `r2c2` with mode 600. `APP_KEY` comes from any release's `./server key:generate --show`. Before the first deploy, run it locally with `cargo run -- key:generate --show` in `apps/server`. The other secrets are the ones steps 7 and 8 describe.
+   - **`/etc/litestream.env`:** `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` and `R2_BACKUP_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, one `KEY=value` per line, with no quotes. Owned by `root:r2c2`, mode 640.
+   - **`/etc/cloudflared/tunnel-token`:** the tunnel's token, mode 600.
+
+   The second run restores the database from R2 if a backup exists. Otherwise it starts an empty one. It then starts Litestream and the tunnel.
+
+7. **GitHub.** In the `production` environment, add:
+
+   | Kind     | Name                     | Value                          |
+   | -------- | ------------------------ | ------------------------------ |
+   | Secret   | `DEPLOY_SSH_KEY`         | the private key, `r2c2-deploy` |
+   | Variable | `DEPLOY_SSH_KNOWN_HOSTS` | the `ssh-keyscan` line         |
+   | Variable | `DEPLOY_HOST`            | the VM's public IP             |
+
+8. Run **Deploy**. Once it's green, `curl -sI https://lofty.page/up` answers 200.
+
+The app starts with edge sync off: `.env` leaves the R2 and KV keys blank, because production KV still holds Convex's host entries. The cutover fills them in.
+
+#### Logs, rollback and the restore drill
+
+```bash
+ssh ubuntu@<vm-ip>
+journalctl -u r2c2-server -u r2c2-queue -u r2c2-schedule -f     # the app's logs
+journalctl -u litestream -u cloudflared --since today
+ls -lt /srv/r2c2/releases                                       # the last 5 releases, newest first
+```
+
+To roll back, point `current` at an older release and restart. The older binary then runs against the newer schema, so check that the migrations in between are additive:
+
+```bash
+sudo -u r2c2 ln -sfn releases/<older-id> /srv/r2c2/current.tmp && sudo -u r2c2 mv -T /srv/r2c2/current.tmp /srv/r2c2/current
+sudo systemctl restart r2c2-server r2c2-queue
+```
+
+Prove the backup restores, now and after any change to Litestream:
+
+```bash
+sudo -u r2c2 bash -c 'set -a; . /etc/litestream.env; litestream restore -config /etc/litestream.yml -o /tmp/check.sqlite /srv/r2c2/shared/storage/app/database.sqlite'
+sqlite3 /tmp/check.sqlite 'pragma integrity_check; select count(*) from users;' && rm /tmp/check.sqlite
+```
+
+To rebuild the VM, create a new one, update the tunnel's token if you made a new tunnel, and follow steps 6 to 8. `setup.sh` restores the database before anything starts.
 
 ## First deploy
 

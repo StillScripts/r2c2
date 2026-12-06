@@ -1,0 +1,17 @@
+# Replicates the SQLite database to R2 (ADR-024). Replaces the unit the .deb installs, to run
+# as r2c2, which owns the database and its WAL, and to read the bucket's keys from a file.
+[Unit]
+Description=Litestream
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=r2c2
+Group=r2c2
+EnvironmentFile=/etc/litestream.env
+ExecStart=/usr/bin/litestream replicate -config /etc/litestream.yml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

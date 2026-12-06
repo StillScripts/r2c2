@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-041](ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md): releases are built on a GitHub ARM runner and copied to the VM, and a Cloudflare Tunnel is the front door.
 
 ## Date
 
