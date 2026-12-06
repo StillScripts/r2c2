@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"vp run dev:server\" \"vp run dev:queue\" \"vp run dev:vite\"",
-    "dev:server": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- migrate && cargo run\"",
+    "dev": "cargo run --quiet -- migrate && concurrently --kill-others --names server,queue,vite --prefix-colors blue,green,magenta \"vp run dev:server\" \"vp run dev:queue\" \"vp run dev:vite\"",
+    "dev:server": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run\"",
     "dev:queue": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --quiet -- queue:work\"",
     "dev:vite": "vp dev",
     "build": "vp build",

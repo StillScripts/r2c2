@@ -260,4 +260,4 @@ entries as system, with a `None` actor.
 - `SiteAccess::Allowed` holds a `Box`, because clippy flags the large variant.
 - The console notices that nobody is at a terminal when the name prompt fails with `PromptError::NonInteractive`, not by checking `is_interactive()` first. That way the test harness can script answers.
 - `change_member_role` and `remove_member` treat an email with no account as "They aren't a member of the site." Only `add_member` suggests signing up.
-- `vp run dev` now runs `migrate` before it starts the server. A local database that missed `add_live_paths` gave a 500 on a site's pages ("no such column: live_path").
+- `vp run dev` now runs `migrate` once, before it starts the server, queue worker and Vite, so the worker never sees the old schema. A local database that missed `add_live_paths` gave a 500 on a site's pages ("no such column: live_path"). A migration added while dev is running still needs a `migrate` by hand. `check-pending-migrations-on-boot` would make that loud.
