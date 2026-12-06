@@ -53,7 +53,6 @@ function RevokeButton({ token }: { token: AccessToken }) {
             variant="ghost"
             size="icon"
             aria-label={`Revoke ${token.name}`}
-            className="rounded-full"
           />
         }
       >
@@ -70,13 +69,10 @@ function RevokeButton({ token }: { token: AccessToken }) {
         <Form action={`/access-tokens/${token.id}`} method="delete">
           {({ processing }) => (
             <AlertDialogFooter>
-              <AlertDialogCancel variant="glass" size="pill">
-                Cancel
-              </AlertDialogCancel>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 type="submit"
                 variant="destructive"
-                size="pill"
                 disabled={processing}
               >
                 {processing ? "Revoking…" : "Revoke"}
