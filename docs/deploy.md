@@ -1,12 +1,13 @@
 # Deploying to production
 
-Production has three parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
+Production has four parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
 
-| Part   | Where                                                                                                                                    | Deploy command                                |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| Convex | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                 | `vp exec convex deploy` in `packages/backend` |
-| Edge   | Worker `r2c2-edge-production`, routes `lofty.page/*` and `*.lofty.page/*`                                                                | `vp run --filter edge deploy`                 |
-| Loft   | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md)) | `vp run --filter loft deploy`                 |
+| Part     | Where                                                                                                                                                                        | Deploy command                                |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Convex   | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                                                     | `vp exec convex deploy` in `packages/backend` |
+| Edge     | Worker `r2c2-edge-production`, routes `lofty.page/*` and `*.lofty.page/*`                                                                                                    | `vp run --filter edge deploy`                 |
+| Loft     | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md))                                     | `vp run --filter loft deploy`                 |
+| Pipeline | Worker `r2c2-pipeline` at `https://r2c2-pipeline.stillscripts.workers.dev`, called by the Laravel server ([ADR-039](decisions/ADR-039-run-the-html-pipeline-in-a-worker.md)) | `vp run --filter pipeline deploy`             |
 
 Convex goes first so the schema and functions are live before the Workers call them. A deploy step whose secrets aren't set yet skips with a notice instead of failing, so pushes before setup stay green. That also means the deploy that runs on merge skips if GitHub's secrets come later; run **Deploy** by hand once they're in.
 
@@ -89,6 +90,14 @@ Do this only once the zone is **Active**, because the edge deploy fails while it
 | Secret   | `CLOUDFLARE_API_TOKEN`  | the deploy token above        |
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | the account id                |
 | Variable | `VITE_CONVEX_URL`       | `https://<prod>.convex.cloud` |
+
+### 7. The pipeline's secret ✋
+
+The pipeline Worker answers only callers that hold its secret. From `apps/pipeline`, set it once, then give the same value to the Laravel server as `HTML_PIPELINE_SECRET`, with `HTML_PIPELINE_URL` set to the Worker's URL:
+
+```bash
+openssl rand -hex 32 | vp exec wrangler secret put PIPELINE_SECRET
+```
 
 ## First deploy
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-039](ADR-039-run-the-html-pipeline-in-a-worker.md)
 
 ## Date
 

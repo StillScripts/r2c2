@@ -19,7 +19,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{NodeProcess, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
+use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
 use crate::models::{
     DraftError, MAX_PATH_LENGTH, Membership, Page, PageSummary, ReleaseSummary, Role, Site, SiteSummary, User,
 };
@@ -395,7 +395,7 @@ impl Loft {
             return Err(ToolError::invalid("Only the site's owner can change its theme."));
         }
 
-        let problems = check_theme(&css, &NodeProcess::configured()).await?;
+        let problems = check_theme(&css, &PipelineWorker::configured()).await?;
         if !problems.is_empty() {
             let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
             return Err(ToolError::invalid(format!(
@@ -467,7 +467,7 @@ impl Loft {
     ) -> Result<Json<SavedPage>, ToolError> {
         let site = site(&user, &slug).await?;
 
-        let (page, warnings) = Page::create_draft(&site, &path, &html, &NodeProcess::configured()).await??;
+        let (page, warnings) = Page::create_draft(&site, &path, &html, &PipelineWorker::configured()).await??;
 
         Ok(Json(SavedPage {
             summary: PageSummary::from(&page),
@@ -500,7 +500,7 @@ impl Loft {
                 &site.draft_css,
                 html.as_deref(),
                 new_path.as_deref(),
-                &NodeProcess::configured(),
+                &PipelineWorker::configured(),
             )
             .await??;
 
@@ -522,7 +522,7 @@ impl Loft {
         let site = site(&user, &slug).await?;
         let mut page = page(&site, &path).await?;
 
-        let published = publishing::publish(&site, &mut page, &user, &NodeProcess::configured()).await??;
+        let published = publishing::publish(&site, &mut page, &user, &PipelineWorker::configured()).await??;
 
         Ok(Json(LivePage {
             summary: PageSummary::from(&page),
@@ -595,7 +595,7 @@ impl Loft {
     ) -> Result<Json<CheckedPage>, ToolError> {
         let site = site(&user, &slug).await?;
 
-        let problems = match check_page(&html, &site.draft_css, &NodeProcess::configured()).await? {
+        let problems = match check_page(&html, &site.draft_css, &PipelineWorker::configured()).await? {
             Ok(checked) => checked.warnings,
             Err(problems) => problems,
         };

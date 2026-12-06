@@ -8,7 +8,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::allowlist::MAX_THEME_BYTES;
-use super::node::NodePipeline;
+use super::pipeline::Pipeline;
 
 /// Something stopping a site's theme from being saved.
 #[derive(Clone, Debug, PartialEq)]
@@ -88,7 +88,7 @@ fn without_comments(css: &str) -> String {
 /// Every problem with a theme (`sites.draft_css`) before it's saved (spec 7.4): over the size
 /// limit, the CSS syntax errors `lightningcss` recovers from, and, when the syntax is clean,
 /// whether Tailwind compiles it (`themeProblem` in `packages/html`).
-pub async fn check_theme(theme_css: &str, node: &impl NodePipeline) -> laravel::Result<Vec<ThemeProblem>> {
+pub async fn check_theme(theme_css: &str, pipeline: &impl Pipeline) -> laravel::Result<Vec<ThemeProblem>> {
     if theme_css.len() > MAX_THEME_BYTES {
         return Ok(vec![ThemeProblem {
             line: None,
@@ -101,7 +101,7 @@ pub async fn check_theme(theme_css: &str, node: &impl NodePipeline) -> laravel::
         return Ok(problems);
     }
 
-    Ok(node
+    Ok(pipeline
         .theme_problem(theme_css)
         .await?
         .map(|message| ThemeProblem { line: None, message })

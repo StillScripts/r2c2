@@ -19,6 +19,7 @@ decisions:
   - docs/decisions/ADR-036-let-assistants-publish-without-approval.md
   - docs/decisions/ADR-037-give-laravel-its-own-dev-edge.md
   - docs/decisions/ADR-038-sync-each-site-whole-from-one-job.md
+  - docs/decisions/ADR-039-run-the-html-pipeline-in-a-worker.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -137,7 +138,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 - [x] `add-site-pages-view` (parallel with the guidance): a site's pages on a glass list, read-only.
 - [x] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.
 - [x] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload, writing to the dev bucket in development.
-- [ ] `move-html-pipeline-to-workers` (after edge sync): run `packages/html`'s Tailwind compile, class and theme checks and html-validate in a Cloudflare Worker that the server calls over HTTP, so the server no longer needs Node (replacing [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md)). See the follow-up in the [edge sync plan](port-edge-sync-to-laravel.md#follow-up-move-html-pipeline-to-workers-new-phase-3-task).
+- [x] `move-html-pipeline-to-workers` (after edge sync): run `packages/html`'s Tailwind compile, class and theme checks and html-validate in a Cloudflare Worker that the server calls over HTTP, so the server no longer needs Node (replacing [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md)). See the follow-up in the [edge sync plan](port-edge-sync-to-laravel.md#follow-up-move-html-pipeline-to-workers-new-phase-3-task).
 
 ### Phase 4: the rest of the backend
 
@@ -178,7 +179,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-024](../decisions/ADR-024-use-sqlite-as-the-only-database.md): Use SQLite as the only database (Accepted)
 - [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md): Host on an Oracle Cloud Always Free VM (Accepted)
 - [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md): Rebuild the Loft on Inertia and React (Accepted)
-- [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Accepted)
+- [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Superseded by ADR-039)
 - [ADR-028](../decisions/ADR-028-use-database-ids-as-site-ids.md): Use the sites table's integer IDs as site IDs (Accepted)
 - [ADR-029](../decisions/ADR-029-register-forms-per-site-with-a-pivot.md): Register forms per site, with a pivot to the pages that declare them (Accepted)
 - [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Accepted, partly paused by ADR-031)
@@ -190,6 +191,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-036](../decisions/ADR-036-let-assistants-publish-without-approval.md): Let assistants publish without approval (Accepted)
 - [ADR-037](../decisions/ADR-037-give-laravel-its-own-dev-edge.md): Give Laravel its own dev edge (Accepted)
 - [ADR-038](../decisions/ADR-038-sync-each-site-whole-from-one-job.md): Sync each site whole from one job (Accepted)
+- [ADR-039](../decisions/ADR-039-run-the-html-pipeline-in-a-worker.md): Run the HTML pipeline in a Worker (Accepted)
 
 ## Open questions
 

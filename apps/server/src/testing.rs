@@ -25,6 +25,9 @@ pub fn configure() -> ApplicationBuilder {
             // go of it, which fails the next test's boot with "database is locked".
             ("DATABASE_URL", "sqlite::memory:"),
             ("FEATURE_STORE", "memory"),
+            // Nothing answers here, so a test that forgets to fake the pipeline fails.
+            ("HTML_PIPELINE_SECRET", "test-secret"),
+            ("HTML_PIPELINE_URL", "http://pipeline.test"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),

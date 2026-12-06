@@ -4,7 +4,14 @@
   "type": "module",
   "private": true,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pipeline": "./src/pipeline.ts"
+  },
+  "imports": {
+    "#stylesheets": {
+      "workerd": "./src/stylesheets.worker.ts",
+      "default": "./src/stylesheets.ts"
+    }
   },
   "dependencies": {
     "@workspace/core": "workspace:*",
