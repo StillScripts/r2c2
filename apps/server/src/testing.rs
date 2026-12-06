@@ -32,10 +32,13 @@ pub fn configure() -> ApplicationBuilder {
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
             ("QUEUE_CONNECTION", "sync"),
+            ("R2C2_SIGNING_SECRET", "test-signing-secret"),
             ("R2_ACCESS_KEY_ID", ""),
             ("R2_BUCKET", ""),
             ("R2_ENDPOINT", ""),
             ("R2_SECRET_ACCESS_KEY", ""),
+            // Off, so tests see who an enquiry email is really for; one test turns it on.
+            ("RESEND_TEST_MODE", "false"),
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SITES_DOMAIN", "localhost"),

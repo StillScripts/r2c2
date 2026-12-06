@@ -1,4 +1,5 @@
 pub mod access_tokens;
+pub mod enquiries;
 pub mod home;
 pub mod mcp;
 pub mod pages;

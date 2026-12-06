@@ -4353,6 +4353,7 @@ dependencies = [
  "futures",
  "getrandom 0.4.3",
  "hex",
+ "hmac",
  "html5ever",
  "laravel-rust",
  "lightningcss",

@@ -7,12 +7,14 @@ pub mod html;
 pub mod http;
 pub mod jobs;
 pub mod listeners;
+pub mod mail;
 pub mod mcp;
 pub mod models;
 pub mod publishing;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
+pub mod signing;
 pub mod testing;
 
 pub use app::{configure, create};
