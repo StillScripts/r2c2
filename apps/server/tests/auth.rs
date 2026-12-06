@@ -1,4 +1,6 @@
 use app::models::User;
+use laravel::auth::VerificationEmail;
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -12,6 +14,7 @@ async fn guests_are_sent_to_sign_in(app: Application) {
 
 #[laravel::test]
 async fn a_visitor_can_create_an_account(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
     let response = app
         .post("/sign-up")
         .form([
@@ -25,14 +28,18 @@ async fn a_visitor_can_create_an_account(app: Application) -> laravel::Result<()
         .await?
         .expect("a user");
     assert_eq!(user.name, "Alex Morgan");
-    response.assert_redirect_to("/").assert_authenticated_as(&user);
+    assert!(user.email_verified_at.is_none());
+    response
+        .assert_redirect_to("/verify-email")
+        .assert_authenticated_as(&user);
+    mail.assert_queued_where::<VerificationEmail>(|queued| queued.has_to("alex@example.com"));
 
-    app.get("/")
+    app.get("/verify-email")
         .with_cookies_from(&response)
         .await
         .assert_inertia()
-        .component("Home")
-        .equals("view", "harbour")
+        .component("auth/VerifyEmail")
+        .equals("email", "alex@example.com")
         .equals("user.name", "Alex Morgan")
         .missing("user.password");
 
@@ -124,6 +131,7 @@ async fn signed_in_users_skip_the_sign_in_pages(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn the_first_account_is_an_admin(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
     let first = app
         .post("/sign-up")
         .form([
@@ -145,7 +153,7 @@ async fn the_first_account_is_an_admin(app: Application) -> laravel::Result<()> 
     assert!(alex.is_admin);
     assert!(!sam.is_admin);
 
-    app.get("/")
+    app.get("/verify-email")
         .with_cookies_from(&first)
         .await
         .assert_inertia()
