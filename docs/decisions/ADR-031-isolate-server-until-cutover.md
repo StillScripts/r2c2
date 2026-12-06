@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Its "No Rust in CI" rule is superseded by [ADR-035](ADR-035-run-server-checks-in-ci-before-cutover.md).
+Deprecated by [ADR-040](ADR-040-run-rust-checks-through-vp-run.md) once `wire-server-into-vite-plus` wired the server in. Its "No Rust in CI" rule was already superseded by [ADR-035](ADR-035-run-server-checks-in-ci-before-cutover.md).
 
 ## Date
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The Commands, CI and Agent docs points are paused until cutover by [ADR-031](ADR-031-isolate-server-until-cutover.md).
+Accepted. The Commands point is amended by [ADR-040](ADR-040-run-rust-checks-through-vp-run.md): `vp check` and `vp test` can't run cargo, so Rust runs through `vp run` tasks of its own. CI runs in its own workflow ([ADR-035](ADR-035-run-server-checks-in-ci-before-cutover.md)). [ADR-031](ADR-031-isolate-server-until-cutover.md) paused these points until cutover and is now deprecated.
 
 ## Date
 

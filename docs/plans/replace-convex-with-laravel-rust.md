@@ -20,6 +20,7 @@ decisions:
   - docs/decisions/ADR-037-give-laravel-its-own-dev-edge.md
   - docs/decisions/ADR-038-sync-each-site-whole-from-one-job.md
   - docs/decisions/ADR-039-run-the-html-pipeline-in-a-worker.md
+  - docs/decisions/ADR-040-run-rust-checks-through-vp-run.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -147,7 +148,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 
 ### Phase 5: cutover
 
-- [ ] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, and the root AGENTS.md link to the app's agent docs ([ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
+- [x] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, and the root AGENTS.md link to the app's agent docs ([ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
 - [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`.
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
@@ -157,7 +158,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 
 ## Testing
 
-- Rust: `cargo test` inside `apps/server`. CI runs it ([ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md)); `wire-server-into-vite-plus` wraps it as a `vp run` task so `vp test` stays the one command ([ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
+- Rust: `cargo test` inside `apps/server`. CI runs it ([ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md)); `vp run --filter server rust:test` runs it from anywhere ([ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md)). SQLite everywhere, with `refresh_database` giving each test its own copy.
 - Parser parity: fixtures copied from `packages/html` tests, and a script that runs every page in `sites/r2c2` through both pipelines and compares outlines, forms and compiled CSS hashes. A mismatch blocks the cutover.
 - MCP: feature tests call each tool through `/api/mcp` with a real token, including a caller who isn't a member of the site and arguments the tool refuses.
 - Publish: republishing identical HTML reuses the version and appends a release; a form clash fails and changes nothing; a shared identical form on two pages publishes; a stale sync job does nothing.
@@ -182,8 +183,8 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Superseded by ADR-039)
 - [ADR-028](../decisions/ADR-028-use-database-ids-as-site-ids.md): Use the sites table's integer IDs as site IDs (Accepted)
 - [ADR-029](../decisions/ADR-029-register-forms-per-site-with-a-pivot.md): Register forms per site, with a pivot to the pages that declare them (Accepted)
-- [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Accepted, partly paused by ADR-031)
-- [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md): Keep the server app isolated from Vite+ until cutover (Accepted)
+- [ADR-030](../decisions/ADR-030-add-a-cargo-app-to-the-monorepo.md): Add the Cargo app to the Vite+ monorepo (Accepted, Commands amended by ADR-040)
+- [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md): Keep the server app isolated from Vite+ until cutover (Deprecated by ADR-040)
 - [ADR-032](../decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md): Run the Loft through MCP, not built-in AI (Accepted)
 - [ADR-033](../decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md): Serve MCP with rmcp and personal access tokens (Accepted)
 - [ADR-034](../decisions/ADR-034-add-a-wont-do-task-status.md): Add a won't do task status (Accepted)
@@ -192,6 +193,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-037](../decisions/ADR-037-give-laravel-its-own-dev-edge.md): Give Laravel its own dev edge (Accepted)
 - [ADR-038](../decisions/ADR-038-sync-each-site-whole-from-one-job.md): Sync each site whole from one job (Accepted)
 - [ADR-039](../decisions/ADR-039-run-the-html-pipeline-in-a-worker.md): Run the HTML pipeline in a Worker (Accepted)
+- [ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md): Run the server's Rust checks through `vp run` tasks (Accepted)
 
 ## Open questions
 
