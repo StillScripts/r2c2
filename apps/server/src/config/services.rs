@@ -13,3 +13,11 @@ pub struct HtmlPipeline {
     #[env("HTML_PIPELINE_CLI", default = "../../packages/html/src/pipeline-cli.ts")]
     pub cli: String,
 }
+
+/// Cloudflare Turnstile, which guards the forms on published pages.
+#[derive(Debug, Clone, Section)]
+pub struct Turnstile {
+    /// The public site key published forms carry. A page with a form won't publish without one.
+    #[env("TURNSTILE_SITE_KEY")]
+    pub site_key: Option<String>,
+}

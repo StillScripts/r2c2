@@ -6,7 +6,8 @@ Work on the user's R2C2 websites: their sites, each site's theme, and its pages.
 2. `get_theme` before writing a page: it gives the site's theme CSS, its component classes and its tokens. Build pages from those. A new site's theme is empty, so set one up first with `update_theme` (owners only).
 3. `check_page` while drafting, then `create_page` for a new page or `update_page` to change one. `list_pages` and `get_page` read what's there.
 4. Errors refuse a save; fix them and try again. Warnings come back with the saved page and don't block it, but are worth fixing.
-5. Saved pages are drafts. Publishing isn't available through these tools yet.
+5. Saved pages are drafts until `publish_page` puts them live. Publish only when the user has asked for it or agreed to it. Publishing checks the draft again, and a page with a form can't go live while another live page has a form of the same name with different fields.
+6. To undo a publish, use `rollback_page`, which puts the version live before it back (or one named by its hash from `get_page_history`). `unpublish_page` takes a page offline. A page moved with `update_page` keeps being served at its old path until it's next published.
 
 ## A page
 

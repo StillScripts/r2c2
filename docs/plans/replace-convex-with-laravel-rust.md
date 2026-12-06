@@ -16,6 +16,7 @@ decisions:
   - docs/decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md
   - docs/decisions/ADR-034-add-a-wont-do-task-status.md
   - docs/decisions/ADR-035-run-server-checks-in-ci-before-cutover.md
+  - docs/decisions/ADR-036-let-assistants-publish-without-approval.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -132,7 +133,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 - [x] `add-page-drafts-and-mcp-tools`: the draft service (house rules, element IDs, errors refuse and warnings return) and the `list_pages`, `get_page`, `create_page`, `update_page` and `check_page` tools.
 - [x] `add-page-authoring-guidance` (after the page tools): server instructions with the house rules, `get_theme` and `update_theme`, with `sites/r2c2` as the example.
 - [x] `add-site-pages-view` (parallel with the guidance): a site's pages on a glass list, read-only.
-- [ ] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.
+- [x] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.
 - [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload, writing to the dev bucket in development.
 
 ### Phase 4: the rest of the backend
@@ -183,9 +184,10 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-033](../decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md): Serve MCP with rmcp and personal access tokens (Accepted)
 - [ADR-034](../decisions/ADR-034-add-a-wont-do-task-status.md): Add a won't do task status (Accepted)
 - [ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md): Run the server's Rust checks in CI before cutover (Accepted)
+- [ADR-036](../decisions/ADR-036-let-assistants-publish-without-approval.md): Let assistants publish without approval (Accepted)
 
 ## Open questions
 
 - Does the sanitiser keep refusing a page it would change, or start fixing pages silently? The plan keeps today's behaviour.
-- May an assistant publish on its own, or only ask for a publish the user approves in the Loft? `port-publishing-to-laravel` decides it with an ADR.
+- ~~May an assistant publish on its own, or only ask for a publish the user approves in the Loft?~~ It may, with an owner's or editor's token: [ADR-036](../decisions/ADR-036-let-assistants-publish-without-approval.md).
 - Does Laravel share the dev bucket and KV namespace with the Convex dev deployment until cutover, or get its own? A shared namespace lets a Laravel site replace a Convex dev site's host entry with the same slug. `port-edge-sync-to-laravel` decides it.

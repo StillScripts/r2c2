@@ -15,6 +15,10 @@ pub fn configure() -> ApplicationBuilder {
             ("BCRYPT_ROUNDS", "4"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
+            // A database of its own per test, built from the migrations. File copies are reused
+            // between tests, and a copy can come back before the last test's connection has let
+            // go of it, which fails the next test's boot with "database is locked".
+            ("DATABASE_URL", "sqlite::memory:"),
             ("FEATURE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
@@ -23,6 +27,8 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            // Cloudflare's always-passes test key, so pages with forms publish.
+            ("TURNSTILE_SITE_KEY", "1x00000000000000000000AA"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

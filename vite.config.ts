@@ -31,6 +31,8 @@ export default defineConfig({
       "apps/loft/public/views/**",
       // Written by packages/html/src/parity.test.ts, which compares it byte for byte
       "apps/server/tests/fixtures/html-parity.json",
+      // The built elements bundle, which apps/server hashes as it is
+      "apps/server/resources/elements/**",
     ],
   },
   test: {

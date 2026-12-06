@@ -1,6 +1,7 @@
 use app::models::{AccessToken, Membership, Page, Role, Site, User};
 use laravel::model::{create, joined};
 use laravel::process::{self, Invocation, ProcessFake};
+use laravel::storage;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -21,7 +22,8 @@ fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestReq
 }
 
 /// Answers `packages/html` in place of Node: the theme compiles every class but `shadow-glow`,
-/// the structure rules pass, and a theme compiles unless it uses `@apply nope`.
+/// the structure rules pass, a page compiles to a fixed stylesheet, and a theme compiles unless it
+/// uses `@apply nope`.
 fn fake_node() -> ProcessFake {
     process::fake()
         .with("vpx *", |process: &Invocation| {
@@ -36,6 +38,7 @@ fn fake_node() -> ProcessFake {
                         .collect::<Vec<_>>()
                 ),
                 Some("validateStructure") => json!([]),
+                Some("compileCss") => json!(".p-4 { padding: 1rem; }"),
                 Some("themeProblem") => match request["theme"].as_str() {
                     Some(css) if css.contains("@apply nope") => json!("The theme doesn't compile: nope"),
                     _ => Value::Null,
@@ -137,9 +140,13 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "create_page",
             "create_site",
             "get_page",
+            "get_page_history",
             "get_theme",
             "list_pages",
             "list_sites",
+            "publish_page",
+            "rollback_page",
+            "unpublish_page",
             "update_page",
             "update_theme",
         ]
@@ -255,9 +262,11 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
     created.assert_ok().assert_json_path(
         "result.structuredContent",
         json!({
+            "slug": "harbour-bakery",
             "path": "/",
             "title": "Harbour Bakery",
             "live": false,
+            "live_path": null,
             "updated_at": updated_at,
             "warnings": [
                 "Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)"
@@ -278,7 +287,7 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
         .assert_ok()
         .assert_json_path(
             "result.structuredContent.pages",
-            json!([{ "path": "/", "title": "Harbour Bakery", "live": false, "updated_at": updated_at }]),
+            json!([{ "slug": "harbour-bakery", "path": "/", "title": "Harbour Bakery", "live": false, "live_path": null, "updated_at": updated_at }]),
         );
 
     Ok(())
@@ -462,6 +471,10 @@ async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> la
         ("check_page", json!({ "site": site.slug, "html": HOME })),
         ("get_theme", json!({ "site": site.slug })),
         ("update_theme", json!({ "site": site.slug, "css": "" })),
+        ("publish_page", json!({ "site": site.slug, "path": "/" })),
+        ("rollback_page", json!({ "site": site.slug, "path": "/" })),
+        ("unpublish_page", json!({ "site": site.slug, "path": "/" })),
+        ("get_page_history", json!({ "site": site.slug, "path": "/" })),
     ] {
         mcp(&app, &token, call_tool_with(tool, arguments))
             .await
@@ -549,6 +562,113 @@ async fn an_editor_reads_the_theme_but_cant_change_it(app: Application) -> larav
         .assert_json_path("result.isError", true)
         .assert_json_path("result.content.0.text", "Only the site's owner can change its theme.");
     assert_eq!(Site::find_or_fail(site.id).await?.draft_css, "");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_editor_publishes_rolls_back_and_unpublishes_a_page(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    storage::fake("edge")?;
+    let (user, site, token) = member(Role::Editor).await?;
+    let page = |path: &str| json!({ "site": site.slug, "path": path });
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": HOME }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", false);
+
+    let first = call(&app, &token, "publish_page", page("/"))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .assert_json_path("result.structuredContent.live", true)
+        .assert_json_path("result.structuredContent.live_path", "/")
+        .json();
+    let first = first["result"]["structuredContent"]["version"]
+        .as_str()
+        .expect("a version")
+        .to_owned();
+
+    let welcome = HOME.replace("Fresh bread", "Warm bread");
+    call(
+        &app,
+        &token,
+        "update_page",
+        json!({ "site": site.slug, "path": "/", "html": welcome }),
+    )
+    .await
+    .assert_ok();
+    call(&app, &token, "publish_page", page("/")).await.assert_ok();
+
+    call(&app, &token, "rollback_page", page("/"))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .assert_json_path("result.structuredContent.version", first.as_str());
+    call(
+        &app,
+        &token,
+        "rollback_page",
+        json!({ "site": site.slug, "path": "/", "version": first }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", true)
+    .assert_json_path("result.content.0.text", "That version is already live.");
+
+    call(&app, &token, "unpublish_page", page("/"))
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent.live", false);
+
+    let history = call(&app, &token, "get_page_history", page("/"))
+        .await
+        .assert_ok()
+        .json();
+    let releases = &history["result"]["structuredContent"]["releases"];
+    assert_eq!(releases.as_array().map(Vec::len), Some(4));
+    assert_eq!(releases[0]["version"], Value::Null);
+    assert_eq!(releases[0]["path"], "/");
+    assert_eq!(releases[1]["version"], first.as_str());
+    assert_eq!(releases[1]["title"], "Harbour Bakery");
+    assert_eq!(releases[1]["by"], user.name.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_publish_that_breaks_the_rules_lists_the_errors(app: Application) -> laravel::Result<()> {
+    let _node = fake_node();
+    storage::fake("edge")?;
+    let (_, site, token) = member(Role::Owner).await?;
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": HOME }),
+    )
+    .await
+    .assert_ok();
+    // A draft saved before a rule it now breaks, which publish checks again.
+    Page::query()
+        .filter(Page::site_id.eq(site.id))
+        .update()
+        .draft_html(HOME.replace("<title>Harbour Bakery</title>", ""))
+        .await?;
+
+    call(&app, &token, "publish_page", json!({ "site": site.slug, "path": "/" }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true)
+        .assert_json_path(
+            "result.content.0.text",
+            "The page wasn't published. Fix these errors in the draft with update_page, then publish again:\nLine 1: The page needs one non-empty <title>. (page-title)",
+        );
 
     Ok(())
 }
