@@ -1,6 +1,8 @@
 # R2C2 spec
 
-R2C2 (React + R2, Convex + Cloudflare) is an open-source architecture for running many websites from one Cloudflare Worker. Pages are written in the R2C2 Loft (a React app), frozen to plain HTML in R2 at publish time, and served from Cloudflare's edge, so a visit almost never runs our code. Convex holds sites, drafts, versions and enquiries, but it is never in the path that serves a page.
+R2C2 (Rust + React, Cloudflare + Claude) is an open-source architecture for running many websites from one Cloudflare Worker. Pages are written by an AI over MCP (Claude, or Copilot, ChatGPT, Cursor or any MCP client) through the R2C2 Loft (a Rust server with a React front end), frozen to plain HTML in R2 at publish time, and served from Cloudflare's edge, so a visit almost never runs our code. The Loft holds sites, drafts, versions and enquiries, but it is never in the path that serves a page.
+
+> Sections below still describe Convex in places. The Rust server replaces it ([plan](docs/plans/replace-convex-with-laravel-rust.md)), and `remove-convex-backend` rewrites them.
 
 This file is the reference for every task in `tasks/`. Read the sections a task points to before starting it.
 

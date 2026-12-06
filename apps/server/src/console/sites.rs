@@ -2,9 +2,13 @@
 //! server over SSH: a new account needs a password typed at a prompt.
 
 use laravel::console::{Console, PromptError, command};
+use std::path::Path;
+
 use laravel::model::create;
 
-use crate::models::{MAX_NAME_LENGTH, Role, Site, User};
+use crate::html::PipelineWorker;
+use crate::importing::{SiteFiles, import};
+use crate::models::{MAX_NAME_LENGTH, Membership, Role, Site, User};
 
 /// Create a site with its address, owned by the account with `--owner`.
 #[command("site:create")]
@@ -72,6 +76,59 @@ pub async fn add_member(
             Ok(1)
         }
     }
+}
+
+/// Load a site's source folder, such as the repo's `sites/r2c2`: `theme.css` as its theme and each
+/// `*.html` file as a page's draft. Importing again overwrites the drafts.
+#[command("site:import")]
+pub async fn import_site(
+    /// The site's slug.
+    slug: String,
+    /// The folder to load.
+    dir: String,
+    /// Publish every page too, as the site's first owner.
+    #[arg(long)]
+    publish: bool,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    let Some(mut site) = Site::first_where(Site::slug.eq(&slug)).await? else {
+        console.error(format!("There's no site `{slug}`."));
+        return Ok(1);
+    };
+    let files = match SiteFiles::read(Path::new(&dir)) {
+        Ok(files) => files,
+        Err(error) => {
+            console.error(format!("Couldn't read {dir}: {error}"));
+            return Ok(1);
+        }
+    };
+    let owner = if publish {
+        let owner = site
+            .users()
+            .query()
+            .filter(Membership::role.eq(Role::Owner))
+            .first()
+            .await?;
+        if owner.is_none() {
+            console.error(format!("`{slug}` has no owner to publish as."));
+            return Ok(1);
+        }
+        owner
+    } else {
+        None
+    };
+
+    if let Err(error) = import(&mut site, &files, owner.as_ref(), &PipelineWorker::configured()).await? {
+        console.error(error.to_string());
+        return Ok(1);
+    }
+
+    let pages = files.pages.len();
+    console.success(match owner {
+        Some(owner) => format!("Published {pages} page(s) to `{slug}` as {}.", owner.email),
+        None => format!("Loaded {pages} page draft(s) into `{slug}`."),
+    });
+    Ok(0)
 }
 
 /// The account with `email`, or a new one made from prompts. `None` when there's none and nobody

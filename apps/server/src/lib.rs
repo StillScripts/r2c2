@@ -5,6 +5,7 @@ pub mod edge;
 pub mod events;
 pub mod html;
 pub mod http;
+pub mod importing;
 pub mod jobs;
 pub mod listeners;
 pub mod mail;
