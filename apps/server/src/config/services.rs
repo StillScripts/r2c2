@@ -62,14 +62,8 @@ pub struct Enquiries {
     /// without one.
     #[env("R2C2_SIGNING_SECRET")]
     pub signing_secret: Option<String>,
-    /// On unless exactly `false`, so development never emails real members: every enquiry email
+    /// On unless set to false, so development never emails real members: every enquiry email
     /// goes to Resend's test inbox instead.
-    #[env("RESEND_TEST_MODE")]
-    pub resend_test_mode: Option<String>,
-}
-
-impl Enquiries {
-    pub fn test_mode(&self) -> bool {
-        self.resend_test_mode.as_deref() != Some("false")
-    }
+    #[env("RESEND_TEST_MODE", default = true)]
+    pub resend_test_mode: bool,
 }

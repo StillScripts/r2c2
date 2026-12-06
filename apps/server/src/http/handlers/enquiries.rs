@@ -2,16 +2,14 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::config::services::Enquiries;
-use crate::models::{Enquiry, Intake, MAX_ENQUIRY_BYTES, Receipt};
+use crate::models::{Enquiry, Intake, Receipt};
 use crate::signing::{SIGNATURE_HEADER, SITE_HEADER, Signed};
 
 /// `POST /api/enquiries`: the edge's signed, already bot-checked form posts (spec 8.5). The
 /// statuses and bodies are the ones `apps/edge/src/forms.ts` reads.
 pub async fn store(request: Request) -> laravel::Result<Response> {
+    // The route's `LimitBody` already refused anything over `MAX_ENQUIRY_BYTES` with a 413.
     let body: &[u8] = request.content().map(AsRef::as_ref).unwrap_or_default();
-    if body.len() > MAX_ENQUIRY_BYTES {
-        return Ok(reply(413, None));
-    }
 
     let Some(secret) = laravel::config().section::<Enquiries>().signing_secret.clone() else {
         tracing::error!("R2C2_SIGNING_SECRET isn't set; refusing enquiries");
@@ -33,7 +31,7 @@ pub async fn store(request: Request) -> laravel::Result<Response> {
         return Ok(reply(400, Some(json!({ "body": ["Invalid enquiry."] }))));
     };
     Ok(match Enquiry::receive(site, intake).await? {
-        Receipt::Stored(_) | Receipt::Duplicate => reply(201, None),
+        Receipt::Stored | Receipt::Duplicate => reply(201, None),
         Receipt::Invalid(errors) => reply(400, Some(json!(errors))),
         Receipt::UnknownSite => reply(404, None),
         Receipt::RateLimited => reply(429, None),

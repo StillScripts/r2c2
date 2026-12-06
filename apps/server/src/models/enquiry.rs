@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::html::FormField;
+use crate::html::{FormField, is_form_name};
 use crate::mail::NewEnquiry;
 use crate::models::{Form, Page, Site, User};
 
@@ -67,20 +67,14 @@ impl Intake {
     /// The body as JSON, with a form name that's a URL-safe slug; `None` when it isn't one.
     pub fn parse(body: &[u8]) -> Option<Self> {
         let intake: Self = serde_json::from_slice(body).ok()?;
-        let slug = !intake.form.is_empty()
-            && intake
-                .form
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-        slug.then_some(intake)
+        (!intake.form.is_empty() && is_form_name(&intake.form)).then_some(intake)
     }
 }
 
 /// How intake went.
 #[derive(Debug)]
 pub enum Receipt {
-    /// Stored, with the new enquiry's ID.
-    Stored(u64),
+    Stored,
     /// The same enquiry came in within the dedupe window, so nothing was stored.
     Duplicate,
     UnknownSite,
@@ -140,35 +134,39 @@ impl Enquiry {
             return Ok(Receipt::RateLimited);
         }
 
-        let source = intake.source;
-        let page = match &source {
-            Some(source) => {
+        let (path, referrer, utm) = match intake.source {
+            Some(Source { page, referrer, utm }) => (Some(page), referrer, utm),
+            None => Default::default(),
+        };
+        let page = match path {
+            Some(path) => {
                 Page::query()
-                    .filter(Page::site_id.eq(site.id) & Page::live_path.eq(&source.page))
+                    .filter(Page::site_id.eq(site.id) & Page::live_path.eq(path))
                     .first()
                     .await?
             }
             None => None,
         };
-        let (referrer, utm) = source.map(|source| (source.referrer, source.utm)).unwrap_or_default();
+        let members: Vec<String> = site.users().get().await?.into_iter().map(|user| user.email).collect();
 
-        let enquiry = db::transaction(async |_| {
+        db::transaction(async move |_| {
             let enquiry = create!(Enquiry {
                 site_id: site.id,
                 form_id: form.id,
                 page_id: page.as_ref().map(|page| page.id),
-                data: Json(data.clone()),
-                referrer: referrer.clone(),
-                utm: Json(utm.clone()),
-                fingerprint: &fingerprint,
+                data: Json(data),
+                referrer: referrer,
+                utm: Json(utm),
+                fingerprint: fingerprint,
             })
             .await?;
-            NewEnquiry::queue(&site, &form, &enquiry, page.as_ref()).await?;
-            Ok(enquiry)
+            NewEnquiry::new(&site, &form, &enquiry, page.as_ref())
+                .queue_to(members)
+                .await
         })
         .await?;
 
-        Ok(Receipt::Stored(enquiry.id))
+        Ok(Receipt::Stored)
     }
 }
 
@@ -177,7 +175,8 @@ impl Enquiry {
 fn field_errors(fields: &[FormField], data: &HashMap<String, String>) -> FieldErrors {
     let mut errors = FieldErrors::new();
     for field in fields {
-        let value = data.get(&field.name).map(|value| value.trim()).unwrap_or_default();
+        let raw = data.get(&field.name).map(String::as_str).unwrap_or_default();
+        let value = raw.trim();
         let mut add = |message: String| errors.entry(field.name.clone()).or_default().push(message);
         if value.is_empty() {
             if field.required {
@@ -185,7 +184,6 @@ fn field_errors(fields: &[FormField], data: &HashMap<String, String>) -> FieldEr
             }
             continue;
         }
-        let raw = &data[&field.name];
         if let Some(max) = field.max_length
             && raw.encode_utf16().count() > max as usize
         {
@@ -213,8 +211,8 @@ fn looks_like_email(value: &str) -> bool {
 
 /// The hex SHA-256 of `[form, [[name, value], …]]` with the fields sorted by name.
 fn fingerprint(form: &str, data: &HashMap<String, String>) -> String {
-    let fields: BTreeMap<&String, &String> = data.iter().collect();
-    let fields: Vec<(&String, &String)> = fields.into_iter().collect();
+    let mut fields: Vec<(&String, &String)> = data.iter().collect();
+    fields.sort();
     let json = serde_json::to_string(&(form, fields)).expect("strings always serialise");
     hex::encode(Sha256::digest(json))
 }

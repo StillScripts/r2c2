@@ -205,6 +205,14 @@ Time travel covers the dedupe window and the rate-limit refill.
 - The framework parses a JSON body before the handler runs, so a body that isn't JSON at all gets the framework's own 400, not `{ body: ["Invalid enquiry."] }`. The edge only sends JSON it built, and still shows a 400 as a 400.
 - The signing secret has its own config section, `Enquiries`, with `RESEND_TEST_MODE`. The mailable lives in `src/mail.rs` and lists the fields in the form's order.
 
+- Size: a `LimitBody` of 32 KiB on the route answers 413 before the body is read, so the handler doesn't check the size itself.
+- `RESEND_TEST_MODE` is a plain bool that defaults to on, so `false` (or `0`) turns it off.
+- The members are loaded before the transaction, so the write lock is held only for the insert and the queued email.
+
+## Left open
+
+- The page lookup filters on `live_path`, which has no index. It scans only the site's own pages, so an index can wait for a later alter migration.
+
 ## Settled
 
 - Who gets the email: every member, as the spec says, not only owners as Convex did.

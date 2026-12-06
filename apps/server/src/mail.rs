@@ -10,7 +10,6 @@ pub const TEST_INBOX: &str = "delivered@resend.dev";
 /// Tells a site's members about a new enquiry, in plain text, as Convex's `enquiryEmailText` did.
 #[derive(Debug, Clone)]
 pub struct NewEnquiry {
-    pub enquiry_id: u64,
     pub subject: String,
     pub text: String,
     /// The visitor's address, from the form's first filled-in email field.
@@ -59,35 +58,24 @@ impl NewEnquiry {
             .map(str::to_owned);
 
         Self {
-            enquiry_id: enquiry.id,
             subject: format!("New enquiry on {}: {}", site.name, form.name),
             text: lines.join("\n"),
             reply_to,
         }
     }
 
-    /// Queues the email to every member of the site, or to Resend's test inbox in test mode. A
-    /// queued email keeps its ID across retries, and Resend takes it as the idempotency key.
-    pub async fn queue(site: &Site, form: &Form, enquiry: &Enquiry, page: Option<&Page>) -> laravel::Result<()> {
-        let members: Vec<String> = site
-            .users()
-            .get()
-            .await?
-            .into_iter()
-            .map(|user| user.email.clone())
-            .collect();
+    /// Queues the email to the site's members, or to Resend's test inbox in test mode. A queued
+    /// email keeps its ID across retries, and Resend takes it as the idempotency key.
+    pub async fn queue_to(mut self, members: Vec<String>) -> laravel::Result<()> {
         if members.is_empty() {
             return Ok(());
         }
-
-        let mut email = Self::new(site, form, enquiry, page);
-        if laravel::config().section::<Enquiries>().test_mode() {
-            email
-                .text
+        if laravel::config().section::<Enquiries>().resend_test_mode {
+            self.text
                 .push_str(&format!("\n\n(Test mode: for {})", members.join(", ")));
-            mail::to(TEST_INBOX).queue(email).await?;
+            mail::to(TEST_INBOX).queue(self).await?;
         } else {
-            mail::to(members).queue(email).await?;
+            mail::to(members).queue(self).await?;
         }
         Ok(())
     }
