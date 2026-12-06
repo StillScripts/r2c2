@@ -1,6 +1,7 @@
 ---
 title: Seed the r2c2 site in Laravel
 created: 2026-12-04
+completed: 2026-12-06
 ---
 
 The app has no users or data to import, so production starts from a seeder. Create the r2c2 marketing site from `sites/r2c2` (its theme and pages), its built-in domain and the first owner through the staff commands, then publish it so the edge holds it under the new site ID. Replaces `packages/backend/convex/seed.ts`.
