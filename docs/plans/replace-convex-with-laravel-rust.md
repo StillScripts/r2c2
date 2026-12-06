@@ -150,7 +150,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 ### Phase 5: cutover
 
 - [x] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, and the root AGENTS.md link to the app's agent docs ([ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
-- [ ] `deploy-laravel-to-production`: a Lightsail VM in Sydney behind a Cloudflare Tunnel, at `lofty.page`. SQLite sits on its disk with Litestream backups to R2, with the queue worker, the scheduler and secrets alongside. A GitHub Actions job builds each release and deploys it over SSH when a PR merges into `master` ([ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md); Oracle refused the sign-up).
+- [x] `deploy-laravel-to-production`: a Lightsail VM in Sydney behind a Cloudflare Tunnel, at `lofty.page`. SQLite sits on its disk with Litestream backups to R2, with the queue worker, the scheduler and secrets alongside. A GitHub Actions job builds each release and deploys it over SSH when a PR merges into `master` ([ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md); Oracle refused the sign-up).
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
