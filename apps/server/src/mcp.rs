@@ -185,6 +185,16 @@ pub struct Member {
     pub role: Role,
 }
 
+impl Member {
+    fn new(user: User, role: Role) -> Self {
+        Self {
+            name: user.name,
+            email: user.email,
+            role,
+        }
+    }
+}
+
 #[derive(Serialize, JsonSchema)]
 pub struct Members {
     pub members: Vec<Member>,
@@ -396,14 +406,11 @@ fn site_name(name: &str) -> Result<&str, ToolError> {
         .ok_or_else(|| ToolError::invalid(format!("A site needs a name of 1 to {MAX_NAME_LENGTH} characters.")))
 }
 
-/// The account with `email`.
-async fn account(email: &str) -> laravel::Result<Option<User>> {
-    User::first_where(User::email.eq(email.trim().to_lowercase())).await
-}
-
 /// The account of a member with `email`: no account means they aren't one.
 async fn member(email: &str) -> Result<User, ToolError> {
-    account(email).await?.ok_or_else(|| MemberError::NotMember.into())
+    User::by_email(email)
+        .await?
+        .ok_or_else(|| MemberError::NotMember.into())
 }
 
 fn bad_path() -> String {
@@ -554,11 +561,7 @@ impl Loft {
             .members()
             .await?
             .into_iter()
-            .map(|member| Member {
-                role: member.join.role,
-                name: member.model.name,
-                email: member.model.email,
-            })
+            .map(|member| Member::new(member.model, member.join.role))
             .collect();
 
         Ok(Json(Members { members }))
@@ -584,7 +587,7 @@ impl Loft {
             "Only the site's owners can add people.",
         )
         .await?;
-        let member = account(&email).await?.ok_or_else(|| {
+        let member = User::by_email(&email).await?.ok_or_else(|| {
             ToolError::invalid("There's no account for that email. Ask them to sign up first, then add them.")
         })?;
 
@@ -592,11 +595,7 @@ impl Loft {
             .add_member(&member, role.unwrap_or(Role::Editor), Some(&user))
             .await??;
 
-        Ok(Json(Member {
-            name: member.name,
-            email: member.email,
-            role,
-        }))
+        Ok(Json(Member::new(member, role)))
     }
 
     #[tool(description = "Change someone's role on a site. Owners only. A site always keeps at least one owner.")]
@@ -621,11 +620,7 @@ impl Loft {
 
         site.change_role(&member, role, Some(&user)).await??;
 
-        Ok(Json(Member {
-            name: member.name,
-            email: member.email,
-            role,
-        }))
+        Ok(Json(Member::new(member, role)))
     }
 
     #[tool(description = "Take someone off a site. Owners only. A site's last owner can't be removed.")]

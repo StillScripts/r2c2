@@ -81,7 +81,7 @@ async fn site_add_member_refuses_what_it_cant_do(app: Application) -> laravel::R
     app.command_args(["site:add-member", &site.slug, &user.email, "--role", "admin"])
         .await
         .assert_failed()
-        .assert_error_output_contains("The role is `owner` or `editor`.");
+        .assert_error_output_contains("`admin` isn't a role: use `owner` or `editor`.");
     app.command_args(["site:add-member", &site.slug, "nobody@example.com", "-n"])
         .await
         .assert_failed()

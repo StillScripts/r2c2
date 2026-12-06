@@ -38,6 +38,13 @@ pub struct User {
     pub access_tokens: HasMany<AccessToken>,
 }
 
+impl User {
+    /// The account with `email`, matched as sign-up stores it: trimmed and lowercased (spec 6.14).
+    pub async fn by_email(email: &str) -> laravel::Result<Option<Self>> {
+        User::first_where(User::email.eq(email.trim().to_lowercase())).await
+    }
+}
+
 #[factory(User)]
 pub struct UserFactory;
 

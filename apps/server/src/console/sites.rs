@@ -47,11 +47,10 @@ pub async fn add_member(
     role: String,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let role = match role.as_str() {
-        "owner" => Role::Owner,
-        "editor" => Role::Editor,
-        _ => {
-            console.error("The role is `owner` or `editor`.");
+    let role: Role = match role.parse() {
+        Ok(role) => role,
+        Err(message) => {
+            console.error(message);
             return Ok(1);
         }
     };
@@ -78,10 +77,10 @@ pub async fn add_member(
 /// The account with `email`, or a new one made from prompts. `None` when there's none and nobody
 /// is there to answer the prompts, as with `-n` or no terminal.
 async fn account(email: &str, console: &mut Console) -> laravel::Result<Option<User>> {
-    let email = email.trim().to_lowercase();
-    if let Some(user) = User::first_where(User::email.eq(&email)).await? {
+    if let Some(user) = User::by_email(email).await? {
         return Ok(Some(user));
     }
+    let email = email.trim().to_lowercase();
     console.info(format!("There's no account for {email}, so this makes one."));
     let name = match console.ask("Their name").required(true).await {
         Err(PromptError::NonInteractive(_)) => {

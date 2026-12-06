@@ -16,6 +16,18 @@ pub enum Role {
     Editor,
 }
 
+impl std::str::FromStr for Role {
+    type Err = String;
+
+    fn from_str(role: &str) -> Result<Self, Self::Err> {
+        match role {
+            "owner" => Ok(Self::Owner),
+            "editor" => Ok(Self::Editor),
+            _ => Err(format!("`{role}` isn't a role: use `owner` or `editor`.")),
+        }
+    }
+}
+
 impl fmt::Display for Role {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
