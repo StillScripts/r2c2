@@ -25,6 +25,21 @@ pub enum PublishError {
     NotLive,
 }
 
+impl std::fmt::Display for PublishError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Problems(problems) => Problem::write_errors(f, problems),
+            Self::FormClash { form, path } => write!(
+                f,
+                "the live page at {path} has a form called `{form}` with different fields."
+            ),
+            Self::NoVersion => f.write_str("there's no such version of the page."),
+            Self::AlreadyLive => f.write_str("that version is already live."),
+            Self::NotLive => f.write_str("the page isn't published."),
+        }
+    }
+}
+
 /// A published page's version, and what the checks would like changed without requiring it.
 pub struct Published {
     pub version: PageVersion,

@@ -15,6 +15,14 @@ impl Problem {
         problems.sort_by_key(|problem| problem.line);
     }
 
+    /// Writes each error among `problems` on its own indented line, leaving out warnings.
+    pub fn write_errors(f: &mut fmt::Formatter<'_>, problems: &[Problem]) -> fmt::Result {
+        problems
+            .iter()
+            .filter(|problem| problem.kind.severity() == Severity::Error)
+            .try_for_each(|problem| write!(f, "\n  {problem}"))
+    }
+
     /// The errors, then the warnings.
     pub fn by_severity(problems: Vec<Problem>) -> (Vec<Problem>, Vec<Problem>) {
         problems

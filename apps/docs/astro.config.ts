@@ -7,7 +7,7 @@ export default defineConfig({
     syncContent(),
     starlight({
       title: "R2C2",
-      description: "React + R2, Convex + Cloudflare.",
+      description: "Rust + React, Cloudflare + Claude.",
       social: [
         {
           icon: "github",

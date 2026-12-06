@@ -1,3 +1,5 @@
+use std::fmt;
+
 use laravel::db::{self, col};
 use laravel::model::{
     BelongsTo, BelongsToMany, Draft, Faker, HasMany, Hooks, IntoCreate, create, factory, model, update,
@@ -25,6 +27,19 @@ pub enum DraftError {
     /// Another page on the site has moved away from the path but is still served there until
     /// its next release.
     PathStillLive,
+}
+
+impl fmt::Display for DraftError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Problems(problems) => Problem::write_errors(f, problems),
+            Self::BadPath => f.write_str("the path isn't `/` or lowercase words joined by hyphens."),
+            Self::PathTaken => f.write_str("another page on the site already has that path."),
+            Self::PathStillLive => {
+                f.write_str("another page moved away from that path but is still live there until it's next published.")
+            }
+        }
+    }
 }
 
 /// `draft_html` is the working copy; `title` and `description` are copied from it on save.

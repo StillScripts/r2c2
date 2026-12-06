@@ -110,14 +110,32 @@ The server takes enquiries at `POST /api/enquiries`, signed by the edge as Conve
 
 ### 9. Laravel staff commands
 
-Staff make sites and add people to them with two commands. Run them over SSH on the Laravel server, where there's a terminal: a new account is asked for a name and a password at a hidden prompt, so with `-n` or no terminal an email that has no account is refused.
+Staff make sites, add people to them and load a site's source folder with three commands. On the VM, run them as `r2c2` from the live release, which links the shared `.env`. Use `ssh -t`, so there's a terminal: a new account is asked for a name and a password at a hidden prompt, so with `-n` or no terminal an email that has no account is refused. Locally, `cargo run --` in `apps/server` stands in for `./server`.
 
 ```bash
-laravel site:create "Harbour Bakery" --owner owner@example.com
-laravel site:add-member harbour-bakery editor@example.com            # --role owner for another owner
+ssh -t ubuntu@<vm-ip>
+sudo -u r2c2 -i
+cd /srv/r2c2/current
+./server site:create "Harbour Bakery" --owner owner@example.com
+./server site:add-member harbour-bakery editor@example.com   # --role owner for another owner
 ```
 
 A site's first member always becomes its owner. After that, owners manage members and the name themselves, through the MCP tools.
+
+**The R2C2 site.** `site:import <slug> <folder>` loads a folder like `sites/r2c2`: `theme.css` as the site's theme, and each `*.html` file as a page's draft (`index.html` is `/`, `about.html` is `/about`). `--publish` publishes every page too, as the site's first owner. Each page is checked by the pipeline Worker, so `HTML_PIPELINE_URL` and its secret must be set (step 7). Importing again overwrites the drafts, and with `--publish` makes new versions. To create it in production, owned by your account (sign up at `lofty.page` first, so you're the admin):
+
+```bash
+scp -r sites/r2c2 ubuntu@<vm-ip>:/tmp/r2c2-site   # from the repo root
+ssh -t ubuntu@<vm-ip>
+sudo -u r2c2 -i
+cd /srv/r2c2/current
+./server site:create R2C2 --owner you@example.com
+./server site:import r2c2 /tmp/r2c2-site --publish
+exit
+sudo rm -r /tmp/r2c2-site
+```
+
+The site lives at `r2c2.lofty.page` and stays on the coming-soon page until it's launched: ask your AI to `launch_site` over MCP. Publishing queues an edge sync, which is skipped until the server has the edge's R2 and Cloudflare settings; `cut-edge-over-to-laravel` adds them and runs `./server edge:sync r2c2`.
 
 ### 10. The Laravel server ✋
 
