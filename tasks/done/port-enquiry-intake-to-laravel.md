@@ -2,6 +2,7 @@
 title: Port enquiry intake to Laravel
 created: 2026-12-04
 plan: docs/plans/port-enquiry-intake-to-laravel.md
+completed: 2026-12-06
 ---
 
 An intake route that accepts the Worker's existing signed request (`x-r2c2-signature`, `x-r2c2-site`, 60 s window, `R2C2_SIGNING_SECRET`), resolves a form that a live page declares, validates the fields, dedupes within 10 minutes by fingerprint, rate-limits per site, stores the enquiry with page, referrer and UTM, and queues the notification email.
