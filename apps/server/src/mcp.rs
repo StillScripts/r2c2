@@ -2,6 +2,7 @@
 
 use std::sync::LazyLock;
 
+use laravel::auth::Ability;
 use laravel::axum::http::request::Parts;
 use laravel::context::Context;
 use laravel::model::Joined;
@@ -21,7 +22,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, check_theme, components, theme_tokens};
 use crate::models::{
-    DraftError, MAX_PATH_LENGTH, Membership, Page, PageSummary, ReleaseSummary, Role, Site, SiteSummary, User,
+    DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, MemberError, Membership, Page, PageSummary, ReleaseSummary, Role,
+    Site, SiteAccess, SitePolicy, SiteSummary, User,
 };
 use crate::publishing::{self, PublishError};
 
@@ -103,6 +105,12 @@ impl From<PublishError> for ToolError {
     }
 }
 
+impl From<MemberError> for ToolError {
+    fn from(error: MemberError) -> Self {
+        Self::invalid(error.to_string())
+    }
+}
+
 impl From<laravel::Error> for ToolError {
     fn from(error: laravel::Error) -> Self {
         Self::Failed(error)
@@ -137,6 +145,64 @@ pub struct Loft {
 pub struct NewSite {
     /// The site's name, such as the business it's for. Its address is made from it.
     pub name: String,
+}
+
+/// A site's new name.
+#[derive(Deserialize, JsonSchema)]
+pub struct NewName {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The new name. The site's slug and address stay the same.
+    pub name: String,
+}
+
+/// Someone on a site.
+#[derive(Deserialize, JsonSchema)]
+pub struct MemberRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The email of their account.
+    pub email: String,
+}
+
+/// Someone on a site, and the role to give them.
+#[derive(Deserialize, JsonSchema)]
+pub struct MemberRole {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The email of their account.
+    pub email: String,
+    /// owner (manages the name, the theme, launching and members) or editor (works on pages).
+    /// Editor when left out.
+    pub role: Option<Role>,
+}
+
+/// A member of a site.
+#[derive(Serialize, JsonSchema)]
+pub struct Member {
+    pub name: String,
+    pub email: String,
+    pub role: Role,
+}
+
+impl Member {
+    fn new(user: User, role: Role) -> Self {
+        Self {
+            name: user.name,
+            email: user.email,
+            role,
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Members {
+    pub members: Vec<Member>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Removed {
+    pub removed: bool,
 }
 
 /// Structured tool output has to be an object, so the list sits under a key.
@@ -309,13 +375,42 @@ fn lines(problems: &[Problem]) -> Vec<String> {
         .collect()
 }
 
-/// The caller's site with `slug`. A site they aren't on reads as one that doesn't exist.
-async fn site(user: &User, slug: &str) -> Result<Joined<Site, Membership>, ToolError> {
-    Site::for_member(user, slug).await?.ok_or_else(|| {
-        ToolError::invalid(format!(
+/// The caller's site with `slug`, if `ability` allows them. A site they aren't on reads as one
+/// that doesn't exist; a role that isn't allowed gets `refusal`.
+async fn site_for<M>(
+    user: &User,
+    slug: &str,
+    ability: impl for<'a> Ability<User, &'a Site, M>,
+    refusal: &str,
+) -> Result<Joined<Site, Membership>, ToolError> {
+    match Site::authorized(user, slug, ability).await? {
+        SiteAccess::Allowed(site) => Ok(*site),
+        SiteAccess::NotFound => Err(ToolError::invalid(format!(
             r#"You have no site "{slug}". list_sites gives the ones you can work on."#
-        ))
-    })
+        ))),
+        SiteAccess::Forbidden => Err(ToolError::invalid(refusal)),
+    }
+}
+
+/// `site_for` an ability every member has.
+async fn site<M>(
+    user: &User,
+    slug: &str,
+    ability: impl for<'a> Ability<User, &'a Site, M>,
+) -> Result<Joined<Site, Membership>, ToolError> {
+    site_for(user, slug, ability, "Your role on this site doesn't allow that.").await
+}
+
+fn site_name(name: &str) -> Result<&str, ToolError> {
+    Site::valid_name(name)
+        .ok_or_else(|| ToolError::invalid(format!("A site needs a name of 1 to {MAX_NAME_LENGTH} characters.")))
+}
+
+/// The account of a member with `email`: no account means they aren't one.
+async fn member(email: &str) -> Result<User, ToolError> {
+    User::by_email(email)
+        .await?
+        .ok_or_else(|| MemberError::NotMember.into())
 }
 
 fn bad_path() -> String {
@@ -352,15 +447,9 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(NewSite { name }): Parameters<NewSite>,
     ) -> Result<Json<SiteSummary>, ToolError> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(ToolError::invalid("The site needs a name."));
-        }
-        if name.chars().count() > 255 {
-            return Err(ToolError::invalid("The name can be at most 255 characters."));
-        }
+        let name = site_name(&name)?;
 
-        let site = Site::create_for(&user, name).await?;
+        let site = Site::create_for(&user, name, Some(&user)).await?;
 
         Ok(Json(SiteSummary {
             name: site.name,
@@ -378,7 +467,9 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
     ) -> Result<Json<ThemeDetail>, ToolError> {
-        Ok(Json(ThemeDetail::of(site(&user, &slug).await?.model.draft_css)))
+        Ok(Json(ThemeDetail::of(
+            site(&user, &slug, SitePolicy::view).await?.model.draft_css,
+        )))
     }
 
     #[tool(
@@ -390,10 +481,14 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(NewTheme { site: slug, css }): Parameters<NewTheme>,
     ) -> Result<Json<ThemeDetail>, ToolError> {
-        let Joined { model: mut site, join } = site(&user, &slug).await?;
-        if join.role != Role::Owner {
-            return Err(ToolError::invalid("Only the site's owner can change its theme."));
-        }
+        let mut site = site_for(
+            &user,
+            &slug,
+            SitePolicy::update,
+            "Only the site's owners can change its theme.",
+        )
+        .await?
+        .model;
 
         let problems = check_theme(&css, &PipelineWorker::configured()).await?;
         if !problems.is_empty() {
@@ -417,10 +512,14 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(Launch { site: slug, launched }): Parameters<Launch>,
     ) -> Result<Json<Launched>, ToolError> {
-        let Joined { model: mut site, join } = site(&user, &slug).await?;
-        if join.role != Role::Owner {
-            return Err(ToolError::invalid("Only the site's owner can launch it."));
-        }
+        let mut site = site_for(
+            &user,
+            &slug,
+            SitePolicy::update,
+            "Only the site's owners can launch it.",
+        )
+        .await?
+        .model;
 
         site.launch(launched).await?;
 
@@ -430,6 +529,120 @@ impl Loft {
         }))
     }
 
+    #[tool(description = "Rename a site. Owners only. Its slug and address stay the same.")]
+    async fn rename_site(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(NewName { site: slug, name }): Parameters<NewName>,
+    ) -> Result<Json<SiteSummary>, ToolError> {
+        let name = site_name(&name)?;
+        let mut site = site_for(
+            &user,
+            &slug,
+            SitePolicy::update,
+            "Only the site's owners can rename it.",
+        )
+        .await?;
+
+        site.model.rename(name, Some(&user)).await?;
+
+        Ok(Json(SiteSummary::from(&site)))
+    }
+
+    #[tool(description = "List the people on a site, with each one's role.")]
+    async fn list_members(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
+    ) -> Result<Json<Members>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::view).await?;
+
+        let members = site
+            .members()
+            .await?
+            .into_iter()
+            .map(|member| Member::new(member.model, member.join.role))
+            .collect();
+
+        Ok(Json(Members { members }))
+    }
+
+    #[tool(
+        description = "Add someone to a site by the email of their account, as an editor unless you say owner. \
+                       Owners only. They need an account first: ask them to sign up."
+    )]
+    async fn add_member(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(MemberRole {
+            site: slug,
+            email,
+            role,
+        }): Parameters<MemberRole>,
+    ) -> Result<Json<Member>, ToolError> {
+        let site = site_for(
+            &user,
+            &slug,
+            SitePolicy::manage_members,
+            "Only the site's owners can add people.",
+        )
+        .await?;
+        let member = User::by_email(&email).await?.ok_or_else(|| {
+            ToolError::invalid("There's no account for that email. Ask them to sign up first, then add them.")
+        })?;
+
+        let role = site
+            .add_member(&member, role.unwrap_or(Role::Editor), Some(&user))
+            .await??;
+
+        Ok(Json(Member::new(member, role)))
+    }
+
+    #[tool(description = "Change someone's role on a site. Owners only. A site always keeps at least one owner.")]
+    async fn change_member_role(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(MemberRole {
+            site: slug,
+            email,
+            role,
+        }): Parameters<MemberRole>,
+    ) -> Result<Json<Member>, ToolError> {
+        let site = site_for(
+            &user,
+            &slug,
+            SitePolicy::manage_members,
+            "Only the site's owners can change roles.",
+        )
+        .await?;
+        let member = member(&email).await?;
+        let role = role.unwrap_or(Role::Editor);
+
+        site.change_role(&member, role, Some(&user)).await??;
+
+        Ok(Json(Member::new(member, role)))
+    }
+
+    #[tool(description = "Take someone off a site. Owners only. A site's last owner can't be removed.")]
+    async fn remove_member(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(MemberRef { site: slug, email }): Parameters<MemberRef>,
+    ) -> Result<Json<Removed>, ToolError> {
+        let site = site_for(
+            &user,
+            &slug,
+            SitePolicy::manage_members,
+            "Only the site's owners can remove people.",
+        )
+        .await?;
+        let member = member(&email).await?;
+
+        site.remove_member(&member, Some(&user)).await??;
+
+        Ok(Json(Removed { removed: true }))
+    }
+
     #[tool(description = "List a site's pages, by path.")]
     async fn list_pages(
         &self,
@@ -437,7 +650,7 @@ impl Loft {
         Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
     ) -> Result<Json<Pages>, ToolError> {
         Ok(Json(Pages {
-            pages: PageSummary::all_for(&site(&user, &slug).await?.model).await?,
+            pages: PageSummary::all_for(&site(&user, &slug, SitePolicy::view).await?.model).await?,
         }))
     }
 
@@ -447,7 +660,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
     ) -> Result<Json<PageDetail>, ToolError> {
-        let page = page(&site(&user, &slug).await?.model, &path).await?;
+        let page = page(&site(&user, &slug, SitePolicy::view).await?.model, &path).await?;
 
         Ok(Json(PageDetail {
             summary: PageSummary::from(&page),
@@ -465,7 +678,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(NewPage { site: slug, path, html }): Parameters<NewPage>,
     ) -> Result<Json<SavedPage>, ToolError> {
-        let site = site(&user, &slug).await?;
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
 
         let (page, warnings) = Page::create_draft(&site, &path, &html, &PipelineWorker::configured()).await??;
 
@@ -492,7 +705,7 @@ impl Loft {
         if html.is_none() && new_path.is_none() {
             return Err(ToolError::invalid("Give the page new html, a new_path, or both."));
         }
-        let site = site(&user, &slug).await?;
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
         let mut page = page(&site, &input).await?;
 
         let warnings = page
@@ -519,7 +732,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
     ) -> Result<Json<LivePage>, ToolError> {
-        let site = site(&user, &slug).await?;
+        let site = site(&user, &slug, SitePolicy::publish).await?;
         let mut page = page(&site, &path).await?;
 
         let published = publishing::publish(&site, &mut page, &user, &PipelineWorker::configured()).await??;
@@ -544,7 +757,7 @@ impl Loft {
             version,
         }): Parameters<RollbackTarget>,
     ) -> Result<Json<LivePage>, ToolError> {
-        let mut page = page(&site(&user, &slug).await?.model, &path).await?;
+        let mut page = page(&site(&user, &slug, SitePolicy::publish).await?.model, &path).await?;
 
         let version = publishing::rollback(&mut page, version.as_deref(), &user).await??;
 
@@ -561,7 +774,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
     ) -> Result<Json<PageSummary>, ToolError> {
-        let mut page = page(&site(&user, &slug).await?.model, &path).await?;
+        let mut page = page(&site(&user, &slug, SitePolicy::publish).await?.model, &path).await?;
 
         publishing::unpublish(&mut page, &user).await??;
 
@@ -577,7 +790,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
     ) -> Result<Json<History>, ToolError> {
-        let page = page(&site(&user, &slug).await?.model, &path).await?;
+        let page = page(&site(&user, &slug, SitePolicy::view).await?.model, &path).await?;
 
         Ok(Json(History {
             releases: ReleaseSummary::all_for(&page).await?,
@@ -593,7 +806,7 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(PageDraft { site: slug, html }): Parameters<PageDraft>,
     ) -> Result<Json<CheckedPage>, ToolError> {
-        let site = site(&user, &slug).await?;
+        let site = site(&user, &slug, SitePolicy::view).await?;
 
         let problems = match check_page(&html, &site.draft_css, &PipelineWorker::configured()).await? {
             Ok(checked) => checked.warnings,

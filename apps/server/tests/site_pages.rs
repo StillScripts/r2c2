@@ -34,7 +34,7 @@ async fn a_member_sees_the_sites_pages(app: Application) -> laravel::Result<()> 
 #[laravel::test]
 async fn a_new_site_has_no_pages(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let site = Site::create_for(&user, "Harbour Bakery").await?;
+    let site = Site::create_for(&user, "Harbour Bakery", Some(&user)).await?;
 
     app.get(format!("/sites/{}", site.slug))
         .acting_as(&user)

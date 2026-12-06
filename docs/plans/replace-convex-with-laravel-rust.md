@@ -143,7 +143,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 ### Phase 4: the rest of the backend
 
 - [x] `port-enquiry-intake-to-laravel`: signed intake, per-site rate limit, dedupe and email.
-- [ ] `port-auth-and-access-to-laravel` (parallel): roles and policies, audit log, staff commands.
+- [x] `port-auth-and-access-to-laravel` (parallel): roles and policies, audit log, staff commands.
 
 ### Phase 5: cutover
 

@@ -1,6 +1,8 @@
 ---
 title: Port auth and access to Laravel
 created: 2026-12-04
+plan: docs/plans/port-auth-and-access-to-laravel.md
+completed: 2026-12-06
 ---
 
 `site_user` memberships and policies: owners manage settings, domains and members; editors edit, publish and handle enquiries. Audit log entries for renames, domains and members. Console commands that replace `staff.ts` for creating a site with its built-in domain and adding a member.
