@@ -30,6 +30,9 @@ if [ ! -f /usr/share/keyrings/cloudflare-main.gpg ]; then
     >/etc/apt/sources.list.d/cloudflared.list
 fi
 apt-get update -q
+# A new instance starts from the blueprint's image, so bring it up to date first.
+# unattended-upgrades then keeps security updates coming.
+apt-get full-upgrade -yq -o Dpkg::Options::=--force-confold
 apt-get install -yq curl sqlite3 unattended-upgrades cloudflared
 
 if [ "$(litestream version 2>/dev/null || true)" != "$litestream_version" ]; then
@@ -111,4 +114,7 @@ if [ -L "$root/current" ]; then
   echo "Done. The app and the queue worker restarted on $(readlink "$root/current")."
 else
   echo "Done. Run Deploy in GitHub Actions to put the first release live."
+fi
+if [ -f /var/run/reboot-required ]; then
+  echo "Updates need a restart: sudo reboot. Everything starts again on boot."
 fi

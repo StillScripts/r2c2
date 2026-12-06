@@ -164,6 +164,8 @@ The app runs on one Amazon Lightsail instance in Sydney ([ADR-041](decisions/ADR
    Add them, then run the script again.
    The second run restores the database from R2 if a backup exists. Otherwise it starts an empty one. It then starts Litestream and the tunnel.
 
+   Each run also installs every pending update, and `unattended-upgrades` applies security updates daily after that. If the script ends by asking for a restart, run `sudo reboot`. Lightsail's console shows security banners, such as "PHP update recommended", for every instance. The Ubuntu blueprint has no PHP, so that one doesn't apply.
+
 7. **GitHub.** In the `production` environment, add:
 
    | Kind     | Name                     | Value                          |
