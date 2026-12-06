@@ -121,3 +121,35 @@ async fn signed_in_users_skip_the_sign_in_pages(app: Application) -> laravel::Re
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_first_account_is_an_admin(app: Application) -> laravel::Result<()> {
+    let first = app
+        .post("/sign-up")
+        .form([
+            ("name", "Alex"),
+            ("email", "alex@example.com"),
+            ("password", "correct horse"),
+        ])
+        .await;
+    app.post("/sign-up")
+        .form([
+            ("name", "Sam"),
+            ("email", "sam@example.com"),
+            ("password", "correct horse"),
+        ])
+        .await;
+
+    let alex = User::by_email("alex@example.com").await?.expect("alex");
+    let sam = User::by_email("sam@example.com").await?.expect("sam");
+    assert!(alex.is_admin);
+    assert!(!sam.is_admin);
+
+    app.get("/")
+        .with_cookies_from(&first)
+        .await
+        .assert_inertia()
+        .equals("user.is_admin", true);
+
+    Ok(())
+}

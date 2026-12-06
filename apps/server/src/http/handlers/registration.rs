@@ -24,10 +24,12 @@ pub async fn create() -> Page {
 }
 
 pub async fn store(auth: Auth<User>, Valid(form): Valid<SignUp>) -> laravel::Result<Redirect> {
+    let is_admin = !User::query().exists().await?;
     let user = create!(User {
         name: form.name.trim(),
         email: &form.email,
         password: &form.password,
+        is_admin,
     })
     .await?;
 

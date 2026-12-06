@@ -29,6 +29,9 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     #[default]
     pub view: View,
+    /// The first account to sign up. Shown as a badge; grants nothing yet.
+    #[default]
+    pub is_admin: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
