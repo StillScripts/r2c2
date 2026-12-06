@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-041](ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md): Oracle refused the sign-up, so the app runs on Amazon Lightsail, built on a GitHub runner and reached through a Cloudflare Tunnel.
 
 ## Date
 

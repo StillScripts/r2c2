@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the r2c2 scheduler every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,22 @@
+# The Laravel app, on 127.0.0.1:8000, reached only through cloudflared (ADR-041).
+[Unit]
+Description=r2c2 server
+After=network-online.target
+Wants=network-online.target
+
+# Skipped quietly until the first release is live.
+ConditionPathExists=/srv/r2c2/current
+
+[Service]
+User=r2c2
+Group=r2c2
+# `current` links to the live release, which links .env and storage from /srv/r2c2/shared.
+WorkingDirectory=/srv/r2c2/current
+ExecStart=/srv/r2c2/current/server
+Restart=always
+RestartSec=2
+# Longer than the server's own 20-second SERVER_SHUTDOWN_TIMEOUT, so it exits cleanly.
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

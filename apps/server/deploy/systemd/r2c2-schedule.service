@@ -1,0 +1,13 @@
+# Runs the tasks due this minute; started by r2c2-schedule.timer.
+[Unit]
+Description=r2c2 scheduler
+
+# Skipped quietly until the first release is live.
+ConditionPathExists=/srv/r2c2/current
+
+[Service]
+Type=oneshot
+User=r2c2
+Group=r2c2
+WorkingDirectory=/srv/r2c2/current
+ExecStart=/srv/r2c2/current/server schedule:run

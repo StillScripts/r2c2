@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-041](ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md): the Laravel app serves `lofty.page` itself, with `__Host-` cookies in place of keeping cookies off the domain.
 
 ## Date
 

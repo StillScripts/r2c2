@@ -2,6 +2,7 @@
 title: Wire the server app into Vite+ and CI
 created: 2026-12-05
 plan: docs/plans/replace-convex-with-laravel-rust.md
+completed: 2026-12-06
 ---
 
 End [ADR-031](../../docs/decisions/ADR-031-isolate-server-until-cutover.md)'s isolation once `apps/server` is ready to replace Convex. `vp check` and `vp test` are Vite+ built-ins that can't run cargo, so add `rust:check` (`cargo fmt --check` and clippy) and `rust:test` scripts in `apps/server`, run with `vp run --filter server <script>`. Format staged `.rs` files in the pre-commit hook. CI already runs the Rust checks in `.github/workflows/server.yml` ([ADR-035](../../docs/decisions/ADR-035-run-server-checks-in-ci-before-cutover.md)). Point the root AGENTS.md at the app's own agent docs and the two scripts. Then delete the installer's unused `apps/server/.github/` and mark ADR-031 `Deprecated`.
