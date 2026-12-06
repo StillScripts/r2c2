@@ -8,6 +8,8 @@ Host the app at `lofty.page` on an Amazon Lightsail instance in Sydney, behind a
 
 Done when merging a PR deploys the app, and a rebuilt VM can restore the database from R2.
 
+- Waiting on: a green Deploy run, `/up` answering 200 at `lofty.page`, and the restore drill, since 2026-12-06
+
 Part of [Replace Convex with Laravel Rust](replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: decide-laravel-rust-architecture, port-edge-sync-to-laravel, port-enquiry-intake-to-laravel.
 
 Related: [ADR-016](../../docs/decisions/ADR-016-deploy-production-from-github-actions.md)
