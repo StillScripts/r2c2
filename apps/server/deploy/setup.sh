@@ -36,9 +36,11 @@ apt-get full-upgrade -yq -o Dpkg::Options::=--force-confold
 apt-get install -yq curl sqlite3 unattended-upgrades cloudflared
 
 if [ "$(litestream version 2>/dev/null || true)" != "$litestream_version" ]; then
+  # Litestream names the x86 build x86_64, where Debian says amd64.
+  [ "$arch" = amd64 ] && litestream_arch=x86_64 || litestream_arch=$arch
   deb=$(mktemp --suffix=.deb)
   curl -fsSL -o "$deb" \
-    "https://github.com/benbjohnson/litestream/releases/download/v$litestream_version/litestream-$litestream_version-linux-$arch.deb"
+    "https://github.com/benbjohnson/litestream/releases/download/v$litestream_version/litestream-$litestream_version-linux-$litestream_arch.deb"
   dpkg -i "$deb"
   rm -f "$deb"
 fi
