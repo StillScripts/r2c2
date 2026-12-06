@@ -1,0 +1,59 @@
+---
+source: tests/mcp.rs
+expression: "refused.0.join(\"\\n\")"
+---
+2. A create_page with an inline style and a script:
+The page wasn't saved. Fix these errors and try again:
+Line 10: style attributes aren't allowed. Use theme classes. (no-style)
+Line 10: <script> isn't allowed. (allowed-tags)
+
+3. A rename_site to an empty name:
+A site needs a name of 1 to 255 characters.
+
+3. A rename_site to 300 characters:
+A site needs a name of 1 to 255 characters.
+
+4. A add_member with an email that has no account:
+There's no account for that email. Ask them to sign up first, then add them.
+
+4. A add_member B again:
+They're already a member of the site.
+
+4. A (the only owner) remove_member A:
+A site needs an owner. Make someone else an owner first.
+
+4. A (the only owner) change_member_role A to editor:
+A site needs an owner. Make someone else an owner first.
+
+5. B (editor) update_theme:
+Only the site's owners can change its theme.
+
+5. B (editor) launch_site:
+Only the site's owners can launch it.
+
+5. B (editor) rename_site:
+Only the site's owners can rename it.
+
+5. B (editor) add_member:
+Only the site's owners can add people.
+
+5. B (editor) change_member_role:
+Only the site's owners can change roles.
+
+5. B (editor) remove_member:
+Only the site's owners can remove people.
+
+6. B (not a member) list_pages:
+You have no site "test-bread". list_sites gives the ones you can work on.
+
+6. B list_pages on a site that doesn't exist:
+You have no site "no-such-site". list_sites gives the ones you can work on.
+
+7. A (now an editor) remove_member B:
+Only the site's owners can remove people.
+
+7. B (the only owner) remove_member B:
+A site needs an owner. Make someone else an owner first.
+
+7. B (the only owner) change_member_role B to editor:
+A site needs an owner. Make someone else an owner first.

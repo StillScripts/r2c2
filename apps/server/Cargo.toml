@@ -49,3 +49,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[dev-dependencies]
+# Snapshots the refusals an assistant reads over MCP, so wording changes show in review.
+insta = "1"
