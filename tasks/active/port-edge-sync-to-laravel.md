@@ -1,6 +1,7 @@
 ---
 title: Port edge sync to Laravel
 created: 2026-12-04
+plan: docs/plans/port-edge-sync-to-laravel.md
 ---
 
 The real edge client: R2 writes and KV host entries in today's key layout (`packages/core/src/keys.ts`, `routing.ts`), so the Worker doesn't change. A queued sync job pushes a site's state and sets `synced_revision`, skipping when it holds an older revision. A command rebuilds a site's edge state from the database, and lists or retries sites where `revision != synced_revision`. Also upload the shared elements bundle (embedded from the committed `packages/elements` build) and the per-site 404, ported from how Convex produces it today.

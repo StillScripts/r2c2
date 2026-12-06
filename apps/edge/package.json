@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev --env dev",
+    "dev:laravel": "wrangler dev --env laravel",
     "deploy": "wrangler deploy --env production",
     "spike:deploy": "wrangler deploy --config spike/wrangler.jsonc",
     "spike:deploy:zone": "wrangler deploy --config spike/wrangler.jsonc --route \"spike.lofty.page/*\"",

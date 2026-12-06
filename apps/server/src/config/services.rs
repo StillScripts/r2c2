@@ -21,3 +21,32 @@ pub struct Turnstile {
     #[env("TURNSTILE_SITE_KEY")]
     pub site_key: Option<String>,
 }
+
+/// Where the edge Worker reads sites from: an R2 bucket through its S3 API, and a KV namespace
+/// through Cloudflare's API (ADR-038). The edge counts as configured only when all are set.
+#[derive(Debug, Clone, Section)]
+pub struct CloudflareEdge {
+    /// The account's R2 S3 endpoint, such as `https://<account>.r2.cloudflarestorage.com`.
+    #[env("R2_ENDPOINT")]
+    pub r2_endpoint: Option<String>,
+    #[env("R2_BUCKET")]
+    pub r2_bucket: Option<String>,
+    #[env("R2_ACCESS_KEY_ID")]
+    pub r2_access_key_id: Option<String>,
+    #[env("R2_SECRET_ACCESS_KEY")]
+    pub r2_secret_access_key: Option<String>,
+    #[env("CLOUDFLARE_ACCOUNT_ID")]
+    pub account_id: Option<String>,
+    /// A token that can write the KV namespace.
+    #[env("CLOUDFLARE_API_TOKEN")]
+    pub api_token: Option<String>,
+    #[env("CLOUDFLARE_KV_NAMESPACE_ID")]
+    pub kv_namespace_id: Option<String>,
+}
+
+/// Every site's own address is `<slug>.<domain>` (ADR-015).
+#[derive(Debug, Clone, Section)]
+pub struct Sites {
+    #[env("SITES_DOMAIN", default = "localhost")]
+    pub domain: String,
+}

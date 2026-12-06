@@ -47,6 +47,37 @@
         },
       ],
     },
+    // Used by `vp run dev:laravel`: what the Laravel server (apps/server) syncs in development,
+    // kept apart from Convex dev's bucket and namespace (ADR-037).
+    "laravel": {
+      "r2_buckets": [
+        {
+          "binding": "SITES",
+          "bucket_name": "r2c2-laravel-dev",
+          "remote": true,
+        },
+      ],
+      "kv_namespaces": [
+        // R2C2_ROUTES_LARAVEL_DEV: must match apps/server's CLOUDFLARE_KV_NAMESPACE_ID
+        {
+          "binding": "ROUTES",
+          "id": "7da2dc2af38c44a49689842c1ba4f3f3",
+          "remote": true,
+        },
+      ],
+      "ratelimits": [
+        {
+          "name": "FORMS_LIMIT",
+          "namespace_id": "1001",
+          "simple": { "limit": 10, "period": 60 },
+        },
+        {
+          "name": "FORMS_NOJS_LIMIT",
+          "namespace_id": "1002",
+          "simple": { "limit": 3, "period": 60 },
+        },
+      ],
+    },
     // Deployed by .github/workflows/deploy.yml; one-time setup is in docs/deploy.md.
     // Rate limits use their own namespace ids so production doesn't share dev's counters.
     "production": {

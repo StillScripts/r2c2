@@ -1,9 +1,11 @@
 mod app;
 pub mod config;
 mod console;
+pub mod edge;
 pub mod events;
 pub mod html;
 pub mod http;
+pub mod jobs;
 pub mod listeners;
 pub mod mcp;
 pub mod models;

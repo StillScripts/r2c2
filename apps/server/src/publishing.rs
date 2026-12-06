@@ -1,22 +1,14 @@
 //! Publish, rollback and unpublish (spec 8.2–8.3): each moves a page's live pointer in one
-//! transaction, with a release recording who did it and where the page was served.
-
-use std::sync::LazyLock;
+//! transaction, with a release recording who did it and where the page was served. The site's
+//! sync then pushes the change to the edge (ADR-038).
 
 use laravel::db::{self, Json};
 use laravel::model::create;
-use laravel::storage;
 
 use crate::config::services::Turnstile;
-use crate::html::{ASSETS_PREFIX, FormDefinition, NodePipeline, Problem, ReleaseOptions, build_release, hash_content};
+use crate::edge::{ELEMENTS_HASH, ELEMENTS_PREFIX};
+use crate::html::{ASSETS_PREFIX, FormDefinition, NodePipeline, Problem, ReleaseOptions, build_release};
 use crate::models::{Domain, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
-
-/// The shared custom elements published pages load (`packages/elements`, ADR-012).
-const ELEMENTS_JS: &str = include_str!("../resources/elements/site-elements.js");
-static ELEMENTS_HASH: LazyLock<String> = LazyLock::new(|| hash_content(ELEMENTS_JS));
-
-/// What the edge Worker reads, as `packages/core/src/keys.ts` lays it out.
-const EDGE: &str = "edge";
 
 /// Why a page's live version didn't change.
 #[derive(Debug, PartialEq)]
@@ -54,7 +46,7 @@ pub async fn publish(
         None => None,
     };
     let sitekey = laravel::config().section::<Turnstile>().site_key.clone();
-    let elements_url = format!("/_elements/{}.js", *ELEMENTS_HASH);
+    let elements_url = format!("{ELEMENTS_PREFIX}{}.js", *ELEMENTS_HASH);
     let options = ReleaseOptions {
         theme_css: &site.draft_css,
         canonical_url: canonical_url.as_deref(),
@@ -75,23 +67,6 @@ pub async fn publish(
     if let Some(clash) = form_clash(page, &release.outline.forms).await? {
         return Ok(Err(clash));
     }
-
-    let edge = storage::disk(EDGE)?;
-    let elements = async {
-        if release.uses_elements {
-            edge.put(&elements_key(), ELEMENTS_JS).await?;
-        }
-        laravel::Result::Ok(())
-    };
-    let (version_key, css_key) = (
-        version_key(site.id, &release.hash),
-        asset_key(site.id, &release.css_hash, "css"),
-    );
-    tokio::try_join!(
-        edge.put(&version_key, release.html.as_str()),
-        edge.put(&css_key, release.css.as_str()),
-        elements,
-    )?;
 
     let outline = &release.outline;
     let (version, live) = db::transaction_with_attempts(3, async |_| {
@@ -159,21 +134,6 @@ pub async fn unpublish(page: &mut Page, user: &User) -> laravel::Result<Result<(
     *page = db::transaction_with_attempts(3, async |_| go_live(page, None, user).await).await?;
 
     Ok(Ok(()))
-}
-
-/// Where the edge keeps a version's HTML.
-pub fn version_key(site_id: u64, hash: &str) -> String {
-    format!("sites/{site_id}/versions/{hash}.html")
-}
-
-/// Where the edge keeps a site's asset, such as a page's CSS.
-pub fn asset_key(site_id: u64, hash: &str, extension: &str) -> String {
-    format!("sites/{site_id}/assets/{hash}.{extension}")
-}
-
-/// Where the edge keeps the shared elements script.
-pub fn elements_key() -> String {
-    format!("shared/elements/{}.js", *ELEMENTS_HASH)
 }
 
 /// The newest version in the page's releases that isn't the live one.
@@ -250,10 +210,7 @@ async fn go_live(page: &Page, version: Option<&PageVersion>, user: &User) -> lar
     }
     page.forms().sync(declared).await?;
 
-    Site::query()
-        .filter(Site::id.eq(page.site_id))
-        .increment(Site::revision, 1)
-        .await?;
+    Site::touch(page.site_id).await?;
 
     Ok(page)
 }

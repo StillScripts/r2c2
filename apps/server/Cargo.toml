@@ -11,7 +11,11 @@ name = "app"
 
 [dependencies]
 ammonia = "4.2.5"
+# Signs R2 requests sent through the framework's HTTP client (ADR-038); already in the tree via `sqs`.
+aws-credential-types = "1.3"
+aws-sigv4 = "1.6"
 ego-tree = "0.11"
+futures = "0.3"
 getrandom = "0.4.3"
 hex = "0.4.3"
 html5ever = "0.40"

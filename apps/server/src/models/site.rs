@@ -8,6 +8,8 @@ use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::config::services::Sites;
+use crate::jobs::SyncEdge;
 use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, Role, Theme, User};
 
 /// Slugs a site can't have, because its address (`<slug>.<SITES_DOMAIN>`, ADR-015) would clash
@@ -67,7 +69,7 @@ impl Hooks for Site {
 }
 
 impl Site {
-    /// Makes a site called `name`, with `owner` as its owner.
+    /// Makes a site called `name`, with `owner` as its owner, at its own address.
     pub async fn create_for(owner: &User, name: &str) -> laravel::Result<Self> {
         db::transaction(async |_| {
             let site = create!(Site {
@@ -79,10 +81,69 @@ impl Site {
                 .sites()
                 .attach((&site, joined!(Membership { role: Role::Owner })))
                 .await?;
+            site.ensure_address().await?;
+            Site::touch(site.id).await?;
 
             Ok(site)
         })
         .await
+    }
+
+    /// `<slug>.<SITES_DOMAIN>`: the hostname that serves the site until it has a primary domain
+    /// (ADR-015). Slugs never change, so this is always the same row.
+    pub fn address_hostname(&self) -> String {
+        format!("{}.{}", self.slug, laravel::config().section::<Sites>().domain)
+    }
+
+    /// Creates the site's address domain, verified, if it has none: sites made before addresses
+    /// existed lack one.
+    pub async fn ensure_address(&self) -> laravel::Result<Domain> {
+        Domain::first_or_create(
+            Domain::hostname.eq(self.address_hostname()),
+            create!(Domain {
+                site_id: self.id,
+                verified_at: laravel::now(),
+                ..
+            }),
+        )
+        .await
+    }
+
+    /// Marks that what the edge serves for the site changed, and queues the sync that pushes it
+    /// (ADR-038). Inside a transaction, the sync is queued when it commits.
+    pub async fn touch(site_id: u64) -> laravel::Result<()> {
+        let revision = Site::bump_revision(site_id).await?;
+        SyncEdge { site_id, revision }.dispatch().await?;
+        Ok(())
+    }
+
+    /// Increments the site's revision without queuing a sync, and returns the new one.
+    pub async fn bump_revision(site_id: u64) -> laravel::Result<i64> {
+        Site::query()
+            .filter(Site::id.eq(site_id))
+            .increment(Site::revision, 1)
+            .await?;
+        Ok(Site::find_or_fail(site_id).await?.revision)
+    }
+
+    /// Takes the site out of coming soon, or puts it back.
+    pub async fn launch(&mut self, launched: bool) -> laravel::Result<()> {
+        if launched == self.launched_at.is_some() {
+            return Ok(());
+        }
+        let id = self.id;
+        let launched_at = launched.then(Timestamp::now);
+        db::transaction(async |_| {
+            Site::query()
+                .filter(Site::id.eq(id))
+                .update()
+                .launched_at(launched_at)
+                .await?;
+            Site::touch(id).await
+        })
+        .await?;
+        *self = Site::find_or_fail(id).await?;
+        Ok(())
     }
 
     /// The site with `slug` and `user`'s membership of it, if they're one of its members. Owners
@@ -131,7 +192,8 @@ impl Site {
         update!(self {
             primary_domain_id: domain.map(|domain| domain.id)
         })
-        .await
+        .await?;
+        Site::touch(self.id).await
     }
 }
 

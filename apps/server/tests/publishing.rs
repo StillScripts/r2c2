@@ -1,10 +1,12 @@
 mod common;
 
+use app::edge::ELEMENTS_HASH;
 use app::html::StructureIssue;
+use app::jobs::SyncEdge;
 use app::models::{DraftError, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
-use app::publishing::{PublishError, publish, rollback, unpublish, version_key};
+use app::publishing::{PublishError, publish, rollback, unpublish};
 use common::html::Replay;
-use laravel::storage;
+use laravel::queue;
 use laravel::testing::prelude::*;
 
 /// A whole page titled `title`, with `body` in its main.
@@ -60,8 +62,8 @@ async fn revision(site: &Site) -> laravel::Result<i64> {
 }
 
 #[laravel::test]
-async fn publishing_puts_the_draft_live_and_on_the_edge(_app: Application) -> laravel::Result<()> {
-    let edge = storage::fake("edge")?;
+async fn publishing_puts_the_draft_live_and_queues_the_edge_sync(_app: Application) -> laravel::Result<()> {
+    let queue = queue::fake();
     let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
 
     let version = published(&site, &mut page, &user).await?;
@@ -71,13 +73,10 @@ async fn publishing_puts_the_draft_live_and_on_the_edge(_app: Application) -> la
     assert_eq!(version.user_id, Some(user.id));
     assert_eq!(version.title, "Home");
     assert!(version.html.contains(r#"<link rel="stylesheet" href="/assets/"#));
-    edge.assert_contents(&version_key(site.id, &version.hash), version.html.as_bytes())
-        .await;
-    let stylesheet = Stylesheet::find(version.stylesheet_id).await?.expect("stylesheet");
-    edge.assert_exists(&format!("sites/{}/assets/{}.css", site.id, stylesheet.hash))
-        .await;
     assert_eq!(page.releases().count().await?, 1);
     assert_eq!(revision(&site).await?, 1);
+    queue.assert_pushed_times::<SyncEdge>(1);
+    queue.assert_pushed_where::<SyncEdge>(|job| job.site_id == site.id && job.revision == 1);
 
     Ok(())
 }
@@ -86,7 +85,6 @@ async fn publishing_puts_the_draft_live_and_on_the_edge(_app: Application) -> la
 async fn republishing_identical_html_reuses_the_version_and_appends_a_release(
     _app: Application,
 ) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
 
     let first = published(&site, &mut page, &user).await?;
@@ -102,7 +100,6 @@ async fn republishing_identical_html_reuses_the_version_and_appends_a_release(
 
 #[laravel::test]
 async fn a_draft_with_errors_does_not_publish(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
     let strict = Replay {
         structure: vec![StructureIssue {
@@ -124,7 +121,6 @@ async fn a_draft_with_errors_does_not_publish(_app: Application) -> laravel::Res
 
 #[laravel::test]
 async fn a_form_page_loads_the_elements_script(_app: Application) -> laravel::Result<()> {
-    let edge = storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/contact", &document("Contact", &contact_form(&["email"]))).await?;
 
     let version = published(&site, &mut page, &user).await?;
@@ -135,7 +131,7 @@ async fn a_form_page_loads_the_elements_script(_app: Application) -> laravel::Re
         .nth(1)
         .and_then(|rest| rest.split(".js").next())
         .expect("the elements script");
-    edge.assert_exists(&format!("shared/elements/{script}.js")).await;
+    assert_eq!(script, ELEMENTS_HASH.as_str());
     assert!(version.html.contains("sitekey=\"1x00000000000000000000AA\""));
 
     Ok(())
@@ -145,7 +141,6 @@ async fn a_form_page_loads_the_elements_script(_app: Application) -> laravel::Re
 async fn a_form_with_different_fields_on_another_live_page_fails_and_changes_nothing(
     _app: Application,
 ) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut contact) = site_with_page("/contact", &document("Contact", &contact_form(&["email"]))).await?;
     published(&site, &mut contact, &user).await?;
     let mut footer = draft(&site, "/about", &document("About", &contact_form(&["email", "phone"]))).await?;
@@ -175,7 +170,6 @@ async fn a_form_with_different_fields_on_another_live_page_fails_and_changes_not
 
 #[laravel::test]
 async fn the_same_form_on_two_pages_publishes_and_unpublishing_one_keeps_it(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let form = contact_form(&["email"]);
     let (site, user, mut home) = site_with_page("/", &document("Home", &form)).await?;
     let mut about = draft(&site, "/about", &document("About", &form)).await?;
@@ -200,7 +194,6 @@ async fn the_same_form_on_two_pages_publishes_and_unpublishing_one_keeps_it(_app
 
 #[laravel::test]
 async fn a_page_that_drops_a_form_leaves_it(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/", &document("Home", &contact_form(&["email"]))).await?;
     published(&site, &mut page, &user).await?;
 
@@ -216,7 +209,6 @@ async fn a_page_that_drops_a_form_leaves_it(_app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn unpublishing_records_an_offline_release(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
     published(&site, &mut page, &user).await?;
 
@@ -234,7 +226,6 @@ async fn unpublishing_records_an_offline_release(_app: Application) -> laravel::
 
 #[laravel::test]
 async fn rolling_back_puts_the_previous_version_live_again(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
     let first = published(&site, &mut page, &user).await?;
     page.save_draft(&site.draft_css, Some(&document("Welcome", "")), None, &node())
@@ -267,7 +258,6 @@ async fn rolling_back_puts_the_previous_version_live_again(_app: Application) ->
 
 #[laravel::test]
 async fn rolling_back_an_offline_page_brings_back_its_last_version(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
     let version = published(&site, &mut page, &user).await?;
     unpublish(&mut page, &user).await?.expect("unpublished");
@@ -282,7 +272,6 @@ async fn rolling_back_an_offline_page_brings_back_its_last_version(_app: Applica
 
 #[laravel::test]
 async fn rolling_back_into_a_form_clash_is_refused(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut about) = site_with_page("/about", &document("About", &contact_form(&["email"]))).await?;
     published(&site, &mut about, &user).await?;
     unpublish(&mut about, &user).await?.expect("unpublished");
@@ -304,7 +293,6 @@ async fn rolling_back_into_a_form_clash_is_refused(_app: Application) -> laravel
 
 #[laravel::test]
 async fn a_move_goes_live_at_the_next_publish(_app: Application) -> laravel::Result<()> {
-    storage::fake("edge")?;
     let (site, user, mut page) = site_with_page("/about", &document("About", "")).await?;
     published(&site, &mut page, &user).await?;
 

@@ -187,6 +187,23 @@ pub struct PageChanges {
     pub new_path: Option<String>,
 }
 
+/// Whether a site is public.
+#[derive(Deserialize, JsonSchema)]
+pub struct Launch {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// True to launch the site, false to show the coming-soon page again.
+    pub launched: bool,
+}
+
+/// A site's launch state, and where it's served.
+#[derive(Serialize, JsonSchema)]
+pub struct Launched {
+    pub launched: bool,
+    /// The site's own address. Its pages show there within about a minute.
+    pub url: String,
+}
+
 /// Which version to put back.
 #[derive(Deserialize, JsonSchema)]
 pub struct RollbackTarget {
@@ -389,6 +406,28 @@ impl Loft {
         site.update().draft_css(&css).await?;
 
         Ok(Json(ThemeDetail::of(css)))
+    }
+
+    #[tool(
+        description = "Launch a site, so its published pages are public at its address, or set launched to \
+                       false to show the coming-soon page again. Owners only. Launch only when the user asks."
+    )]
+    async fn launch_site(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(Launch { site: slug, launched }): Parameters<Launch>,
+    ) -> Result<Json<Launched>, ToolError> {
+        let Joined { model: mut site, join } = site(&user, &slug).await?;
+        if join.role != Role::Owner {
+            return Err(ToolError::invalid("Only the site's owner can launch it."));
+        }
+
+        site.launch(launched).await?;
+
+        Ok(Json(Launched {
+            launched: site.launched_at.is_some(),
+            url: format!("https://{}", site.address_hostname()),
+        }))
     }
 
     #[tool(description = "List a site's pages, by path.")]

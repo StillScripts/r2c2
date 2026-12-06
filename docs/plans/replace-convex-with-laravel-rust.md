@@ -17,6 +17,8 @@ decisions:
   - docs/decisions/ADR-034-add-a-wont-do-task-status.md
   - docs/decisions/ADR-035-run-server-checks-in-ci-before-cutover.md
   - docs/decisions/ADR-036-let-assistants-publish-without-approval.md
+  - docs/decisions/ADR-037-give-laravel-its-own-dev-edge.md
+  - docs/decisions/ADR-038-sync-each-site-whole-from-one-job.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -135,6 +137,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 - [x] `add-site-pages-view` (parallel with the guidance): a site's pages on a glass list, read-only.
 - [x] `port-publishing-to-laravel`: publish, rollback and unpublish with the edge behind a trait, as MCP tools, with page history in the pages view. Starts with an ADR on whether an assistant may publish on its own.
 - [ ] `port-edge-sync-to-laravel`: R2 and KV client, the sync job with the stale-revision skip, the rebuild command and the elements bundle upload, writing to the dev bucket in development.
+- [ ] `move-html-pipeline-to-workers` (after edge sync): run `packages/html`'s Tailwind compile, class and theme checks and html-validate in a Cloudflare Worker that the server calls over HTTP, so the server no longer needs Node (replacing [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md)). See the follow-up in the [edge sync plan](port-edge-sync-to-laravel.md#follow-up-move-html-pipeline-to-workers-new-phase-3-task).
 
 ### Phase 4: the rest of the backend
 
@@ -185,9 +188,11 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-034](../decisions/ADR-034-add-a-wont-do-task-status.md): Add a won't do task status (Accepted)
 - [ADR-035](../decisions/ADR-035-run-server-checks-in-ci-before-cutover.md): Run the server's Rust checks in CI before cutover (Accepted)
 - [ADR-036](../decisions/ADR-036-let-assistants-publish-without-approval.md): Let assistants publish without approval (Accepted)
+- [ADR-037](../decisions/ADR-037-give-laravel-its-own-dev-edge.md): Give Laravel its own dev edge (Accepted)
+- [ADR-038](../decisions/ADR-038-sync-each-site-whole-from-one-job.md): Sync each site whole from one job (Accepted)
 
 ## Open questions
 
 - Does the sanitiser keep refusing a page it would change, or start fixing pages silently? The plan keeps today's behaviour.
 - ~~May an assistant publish on its own, or only ask for a publish the user approves in the Loft?~~ It may, with an owner's or editor's token: [ADR-036](../decisions/ADR-036-let-assistants-publish-without-approval.md).
-- Does Laravel share the dev bucket and KV namespace with the Convex dev deployment until cutover, or get its own? A shared namespace lets a Laravel site replace a Convex dev site's host entry with the same slug. `port-edge-sync-to-laravel` decides it.
+- ~~Does Laravel share the dev bucket and KV namespace with the Convex dev deployment until cutover, or get its own?~~ Its own bucket and namespace: [ADR-037](../decisions/ADR-037-give-laravel-its-own-dev-edge.md).
