@@ -2,15 +2,23 @@
 title: Deploy Laravel Rust to production
 depth: detailed
 created: 2026-12-06
+decisions:
+  - docs/decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md
 ---
 
 # Deploy Laravel Rust to production
 
-Run `apps/server` at `lofty.page` on an Oracle Cloud Always Free VM in Sydney, reached only
-through a Cloudflare Tunnel, with SQLite backed up to R2 by Litestream. The VM is set up from a script
-in the repo. Each deploy builds the binary and frontend on a GitHub ARM runner and copies
-them to the VM over SSH. This amends [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md),
-which built on the VM.
+Run `apps/server` at `lofty.page` on an Amazon Lightsail instance in Sydney, reached only
+through a Cloudflare Tunnel, with SQLite backed up to R2 by Litestream. The VM is set up from a
+script in the repo. Each deploy builds the binary and frontend on a GitHub runner and copies
+them to the VM over SSH. [ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md)
+supersedes [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md).
+
+> **Changed 2026-12-06: Lightsail instead of Oracle.** Oracle refused the sign-up, because an
+> expired university account matched the free tier's one-account rule. Production is now the
+> Lightsail instance `r2c2-production`: Ubuntu 24.04, 1 GB, dual-stack and x86_64, so the
+> runner is `ubuntu-24.04`. Where the text below still says Oracle, Ampere or the ARM runner,
+> read Lightsail and `ubuntu-24.04`. Nothing else in the design changed.
 
 ## Context
 
@@ -49,8 +57,7 @@ which built on the VM.
 
 ## Approach
 
-**On the VM** (Ubuntu 24.04, `VM.Standard.A1.Flex`; 2 OCPU and 12 GB is plenty, and the
-Always Free allowance goes up to 4 and 24):
+**On the VM** (Lightsail `r2c2-production`: Ubuntu 24.04, 1 GB, dual-stack, x86_64):
 
 ```
 /srv/r2c2/
@@ -83,8 +90,8 @@ Always Free allowance goes up to 4 and 24):
   `journalctl -u r2c2-*`.
 - **Network:**
   - The app listens on `127.0.0.1:8000`, the default, and only `cloudflared` reaches it.
-  - Oracle's Ubuntu image already blocks every inbound port except 22, and nothing else
-    gets opened.
+  - Lightsail's firewall allows only port 22. Its default HTTP rule is deleted, and
+    nothing else gets opened.
   - SSH takes keys only, with password login off.
 - **Tunnel:**
   - A remotely managed tunnel, created in the Cloudflare dashboard (✋).
@@ -152,7 +159,7 @@ rollback runs the old binary against the new schema (see Risks).
 
 **The workflow (`deploy.yml`, new jobs):**
 
-- **`build-server`**, on `ubuntu-24.04-arm`:
+- **`build-server`**, on `ubuntu-24.04`, matching the instance's x86_64 CPU:
   - has the same job-level `if` as `deploy`, so failed and PR CI runs don't start an ARM
     build;
   - checks out `github.event.workflow_run.head_sha || github.sha`, the commit CI checked;
@@ -309,13 +316,11 @@ before the PR is marked ready, the PR stays a draft until then.
 
 ## Risks
 
-- **Ampere capacity in Sydney:** Oracle may refuse to create an A1 instance. Retry later or in
-  another availability domain. The fallback is the AMD `VM.Standard.E2.1.Micro`, which is
-  x86 with 1 GB, so the runner would then build on `ubuntu-24.04`. The plan keeps the build
-  target in one place, so that's a one-line change.
-- **Idle reclamation:** Oracle reclaims idle Always Free instances on free-tier accounts. Pay
-  As You Go accounts are exempt, and Always Free shapes stay free there. The VM is also
-  rebuildable from `setup.sh` and the R2 backup.
+- **Memory on 1 GB:** the app, the queue worker, cloudflared and Litestream fit, with some
+  room to spare. If they don't, Lightsail moves to a bigger plan by restoring a snapshot
+  onto it.
+- **Cost:** about US$7 a month, covered at first by the account's sign-up credits. A budget
+  alert flags surprises.
 - **A migration that the old binary can't run against:** `migrate` runs before the restart,
   so for a few seconds the old build serves the new schema, and a rollback does the same
   for longer. Migrations are additive in
@@ -332,9 +337,7 @@ before the PR is marked ready, the PR stays a draft until then.
 
 ## Decisions
 
-- Needs ADR: build server releases on a GitHub ARM runner and copy them to the VM, with a
-  Cloudflare Tunnel in front, and serve the app at `lofty.page` (amends ADR-025 and
-  ADR-015).
+- [ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md): host on Lightsail at `lofty.page` behind a Cloudflare Tunnel, built on a GitHub runner, with `__Host-` session cookies. It supersedes ADR-025 and amends ADR-015.
 - [ADR-024](../decisions/ADR-024-use-sqlite-as-the-only-database.md): SQLite and Litestream.
 - [ADR-016](../decisions/ADR-016-deploy-production-from-github-actions.md): deploys from
   `deploy.yml`.

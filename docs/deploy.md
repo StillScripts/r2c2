@@ -2,13 +2,13 @@
 
 Production has five parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
 
-| Part     | Where                                                                                                                                                                        | Deploy command                                       |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Convex   | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                                                     | `vp exec convex deploy` in `packages/backend`        |
-| Edge     | Worker `r2c2-edge-production`, route `*.lofty.page/*`                                                                                                                        | `vp run --filter edge deploy`                        |
-| Loft     | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md))                                     | `vp run --filter loft deploy`                        |
-| Server   | The Laravel app at `https://lofty.page`, on an Oracle VM behind a Cloudflare Tunnel ([ADR-041](decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md))           | built on an ARM runner, copied over SSH; see step 10 |
-| Pipeline | Worker `r2c2-pipeline` at `https://r2c2-pipeline.stillscripts.workers.dev`, called by the Laravel server ([ADR-039](decisions/ADR-039-run-the-html-pipeline-in-a-worker.md)) | `vp run --filter pipeline deploy`                    |
+| Part     | Where                                                                                                                                                                        | Deploy command                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Convex   | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                                                     | `vp exec convex deploy` in `packages/backend`          |
+| Edge     | Worker `r2c2-edge-production`, route `*.lofty.page/*`                                                                                                                        | `vp run --filter edge deploy`                          |
+| Loft     | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md))                                     | `vp run --filter loft deploy`                          |
+| Server   | The Laravel app at `https://lofty.page`, on a Lightsail VM behind a Cloudflare Tunnel ([ADR-041](decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md))            | built on a GitHub runner, copied over SSH; see step 10 |
+| Pipeline | Worker `r2c2-pipeline` at `https://r2c2-pipeline.stillscripts.workers.dev`, called by the Laravel server ([ADR-039](decisions/ADR-039-run-the-html-pipeline-in-a-worker.md)) | `vp run --filter pipeline deploy`                      |
 
 Convex goes first so the schema and functions are live before the Workers call them. The server is built alongside, and goes out last, once the pipeline Worker it calls is live. A deploy step whose secrets aren't set yet skips with a notice instead of failing, so pushes before setup stay green. That also means the deploy that runs on merge skips if GitHub's secrets come later; run **Deploy** by hand once they're in.
 
@@ -117,15 +117,19 @@ A site's first member always becomes its owner. After that, owners manage member
 
 ### 10. The Laravel server ✋
 
-The app runs on one Oracle Cloud Always Free VM ([ADR-025](decisions/ADR-025-host-on-oracle-always-free-vm.md)). Each deploy builds it on GitHub's ARM runner, copies it to the VM over SSH and switches to it with `apps/server/deploy/release.sh` ([ADR-041](decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md)). Visitors reach it only through a Cloudflare Tunnel. The VM is set up from `apps/server/deploy/setup.sh`, and its database is backed up to R2 by Litestream.
+The app runs on one Amazon Lightsail instance in Sydney ([ADR-041](decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md)). Each deploy builds it on a GitHub runner, copies it to the VM over SSH and switches to it with `apps/server/deploy/release.sh`. Visitors reach it only through a Cloudflare Tunnel. The VM is set up from `apps/server/deploy/setup.sh`, and its database is backed up to R2 by Litestream.
 
-1. **Oracle account.** Sign up with **Australia Southeast (Sydney)** as the home region: Always Free resources exist only there, and it can't be changed. Then upgrade the account to **Pay As You Go**. Always Free shapes stay free, and Oracle stops reclaiming instances it thinks are idle.
-2. **The VM.** Create an instance:
-   - image Ubuntu 24.04, shape `VM.Standard.A1.Flex` with 2 OCPU and 12 GB;
-   - your own SSH key, for the `ubuntu` user;
-   - a public IPv4 address.
+1. **AWS account.** Turn on MFA for the root user. Upgrade from the Free plan to the **Paid plan**, which keeps the sign-up credits but stops the account expiring after 6 months. Add a budget alert under **Billing › Budgets**.
+2. **The instance.** In Lightsail, create an instance:
+   - region **Sydney (ap-southeast-2)**;
+   - platform **Linux operating system**, blueprint **Ubuntu 24.04 LTS**;
+   - your own SSH key, uploaded under **Advanced settings**, for the `ubuntu` user;
+   - plan type **General purpose**, network **Dual-stack**, the 1 GB plan;
+   - named `r2c2-production`, with automatic snapshots off, because Litestream backs up the database.
 
-   If Oracle says it's out of capacity, try another availability domain or try again later. Leave the security list as it is: only port 22 needs to be open.
+   Then, on its **Networking** tab, attach a static IP, which is free while attached. Delete the HTTP (80) rules in both the IPv4 and IPv6 firewalls, keeping only SSH (22). Check you can sign in with `ssh ubuntu@<vm-ip>`.
+
+   The plans are x86_64, which is why `build-server` runs on `ubuntu-24.04`. Don't pick the IPv6-only plans: GitHub's runners and `github.com` have no IPv6, so deploys and `setup.sh` would fail.
 
 3. **The deploy key.** On your machine, make a key for GitHub Actions and note the VM's host key:
 

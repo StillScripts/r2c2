@@ -75,11 +75,11 @@ jobs:
           fi
           vp run --filter pipeline deploy
 
-  # The same commit and conditions as `deploy`; runs alongside it on an arm64 runner, so the
-  # binary matches the Ampere VM.
+  # The same commit and conditions as `deploy`, run alongside it. The runner's CPU must match the
+  # Lightsail instance's (x86_64; ADR-041).
   build-server:
     if: *on-green-push
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     env:
       CARGO_TERM_COLOR: always
       # .cargo/config.toml builds outside the app; build in target/ so rust-cache finds it

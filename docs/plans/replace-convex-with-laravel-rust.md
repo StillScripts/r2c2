@@ -21,7 +21,7 @@ decisions:
   - docs/decisions/ADR-038-sync-each-site-whole-from-one-job.md
   - docs/decisions/ADR-039-run-the-html-pipeline-in-a-worker.md
   - docs/decisions/ADR-040-run-rust-checks-through-vp-run.md
-  - docs/decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md
+  - docs/decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md
 ---
 
 # Replace Convex with Laravel Rust
@@ -93,14 +93,14 @@ flowchart LR
 - **Phase 2, accounts and MCP:** sign-up and sign-in, the MCP endpoint with access tokens, and the first tools.
 - **Phase 3, the MCP-first MVP:** an assistant connected with a token makes a site and its pages, checks and saves drafts, publishes them, and the site serves from the dev bucket through the local Worker. The Loft shows sites and pages read-only, in the glass style. Writing good pages depends on what the assistant is told, so authoring guidance is its own task, improved from real use.
 - **Phase 4, the rest of the backend:** enquiry intake and roles, so the r2c2 site can run on it.
-- **Phase 5, cutover:** wire the app into the repo's checks, deploy to the Oracle VM, seed the r2c2 site, point the Worker and the Loft's domain at the new app, then delete Convex.
+- **Phase 5, cutover:** wire the app into the repo's checks, deploy to the production VM, seed the r2c2 site, point the Worker and the Loft's domain at the new app, then delete Convex.
 
 ## Alternatives considered
 
 - **Keep Convex and clean up the schema** (`tasks/wont-do/clean-up-convex-schema.md`): fixes the string keys and locks only partly, and leaves relational data in a document store. That task is superseded by this epic.
 - **Port the schema to a TypeScript stack (Drizzle and SQLite):** keeps one language, but gives up the reason for the move: Rust parsing and Laravel's conventions.
 - **Big-bang rewrite:** too risky on a beta framework. Building in parallel keeps the Convex code as the working reference until the new stack has matched it.
-- **Paid hosting (Laravel Cloud, Fly.io):** Laravel Cloud has no SQLite, and both cost money; the Always Free VM costs nothing.
+- **Paid hosting (Laravel Cloud, Fly.io):** Laravel Cloud has no SQLite, and both cost money; the Always Free VM costs nothing. _Update 2026-12-06:_ Oracle refused the sign-up, so production is a small paid Lightsail VM after all ([ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md)). Laravel Cloud is still out, because it has no SQLite.
 - **Keep the TanStack Loft and add a JSON API:** keeps two apps, two auth stacks and a client data layer, for screens the design spec replaces anyway.
 - **Port today's screens first, then redesign:** builds every screen twice. The design spec is the target, so build it once.
 - **Build the designed Loft (Home, site menu, "Open the HTML") before the MCP tools:** the original order. Since ADR-032 the assistant does the editing, so the tools come first and the Loft only needs read-only views.
@@ -150,7 +150,7 @@ Each line is a task in `tasks/` with the same slug, in `done/` once checked. Ord
 ### Phase 5: cutover
 
 - [x] `wire-server-into-vite-plus`: `vp run` wrappers for `cargo fmt`, clippy and `cargo test`, and the root AGENTS.md link to the app's agent docs ([ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md), ending [ADR-031](../decisions/ADR-031-isolate-server-until-cutover.md)).
-- [ ] `deploy-laravel-to-production`: an Oracle Cloud Always Free VM, SQLite on its disk with backups, the queue worker and scheduler, secrets, and a GitHub Actions job that deploys over SSH when a PR merges into `master`. The app serves `lofty.page` through a Cloudflare Tunnel, built on a GitHub ARM runner ([ADR-041](../decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md)).
+- [ ] `deploy-laravel-to-production`: a Lightsail VM in Sydney behind a Cloudflare Tunnel, at `lofty.page`. SQLite sits on its disk with Litestream backups to R2, with the queue worker, the scheduler and secrets alongside. A GitHub Actions job builds each release and deploys it over SSH when a PR merges into `master` ([ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md); Oracle refused the sign-up).
 - [ ] `seed-r2c2-site-in-laravel`: a seeder and staff commands that create the r2c2 site from `sites/r2c2`, its built-in domain and the first owner, then publish it to the edge.
 - [ ] `cut-edge-over-to-laravel`: point the Worker's intake, the KV host entries and the Loft's domain at Laravel.
 - [ ] `remove-convex-backend`: delete `packages/backend`, Convex, Better Auth and the Convex skills; update SPEC.md, AGENTS.md and `apps/docs`.
@@ -171,15 +171,15 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - **Beta framework:** syntax or features may be missing (composite keys, queue uniqueness, Inertia SSR). Mitigation: the spike comes first, and the spec's rule applies: stop and ask rather than redesign.
 - **Tailwind outside Node:** the compile is the one piece without a Rust equivalent. Mitigation: decide it in phase 0 and prove it on the real r2c2 theme before phase 1 ends.
 - **Parser drift:** `html5ever` and `htmlparser2` build different trees from malformed HTML, so outlines, IDs or sanitising can differ. Mitigation: the parity script, run on all real content before cutover.
-- **Always Free capacity:** Oracle can refuse new Ampere instances when a region is full, and can reclaim Always Free instances it judges idle. Mitigation: try another availability domain or the AMD micro shape, keep the app busy enough with real use, and keep the VM rebuildable from a script plus the SQLite backup in R2 (rule 6 means the edge rebuilds from the database).
-- **Building Rust on the VM:** a release build on a small ARM VM takes minutes and plenty of memory. Mitigation: build on the VM, as planned, with the Ampere shape's memory; if that's too slow, build an `aarch64` binary in GitHub Actions and copy it over SSH instead.
+- **Always Free capacity:** Oracle can refuse new Ampere instances when a region is full, and can reclaim Always Free instances it judges idle. _Update 2026-12-06:_ Oracle refused the sign-up itself, so the app runs on a paid Lightsail instance instead ([ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md)).
+- **Building Rust on the VM:** a release build on a small VM takes minutes and plenty of memory. Resolved by ADR-041: a GitHub runner builds each release, and the VM only runs it.
 - **One VM, no failover:** an outage there stops the Loft and intake, but not the sites, which the edge serves. Enquiries during an outage fail at the Worker. Acceptable for now.
 
 ## Decisions
 
 - [ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md): Rebuild the backend on Laravel Rust (Accepted)
 - [ADR-024](../decisions/ADR-024-use-sqlite-as-the-only-database.md): Use SQLite as the only database (Accepted)
-- [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md): Host on an Oracle Cloud Always Free VM (Accepted, build and front door amended by ADR-041)
+- [ADR-025](../decisions/ADR-025-host-on-oracle-always-free-vm.md): Host on an Oracle Cloud Always Free VM (Superseded by ADR-041)
 - [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md): Rebuild the Loft on Inertia and React (Accepted)
 - [ADR-027](../decisions/ADR-027-compile-tailwind-through-node.md): Compile Tailwind through packages/html in Node (Superseded by ADR-039)
 - [ADR-028](../decisions/ADR-028-use-database-ids-as-site-ids.md): Use the sites table's integer IDs as site IDs (Accepted)
@@ -195,7 +195,7 @@ Won't do, since ADR-032: `build-loft-shell-on-inertia`, `build-loft-html-escape-
 - [ADR-038](../decisions/ADR-038-sync-each-site-whole-from-one-job.md): Sync each site whole from one job (Accepted)
 - [ADR-039](../decisions/ADR-039-run-the-html-pipeline-in-a-worker.md): Run the HTML pipeline in a Worker (Accepted)
 - [ADR-040](../decisions/ADR-040-run-rust-checks-through-vp-run.md): Run the server's Rust checks through `vp run` tasks (Accepted)
-- [ADR-041](../decisions/ADR-041-serve-the-app-at-lofty-page-through-a-tunnel.md): Serve the app at `lofty.page` through a tunnel, built on an ARM runner (Accepted)
+- [ADR-041](../decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md): Host the app on Lightsail at `lofty.page`, behind a tunnel (Accepted)
 
 ## Open questions
 

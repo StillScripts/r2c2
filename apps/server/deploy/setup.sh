@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up the production VM (Ubuntu 24.04, arm64) for the Laravel server (ADR-025, ADR-041).
+# Sets up the production VM (Ubuntu 24.04, Lightsail) for the Laravel server (ADR-041).
 # Copy this folder to the VM and run it as root; it's safe to run again:
 #
 #   sudo ./deploy/setup.sh [deploy-key.pub]
