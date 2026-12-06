@@ -15,7 +15,7 @@ mod user;
 pub use access_token::{AccessToken, AccessTokenFactory, AccessTokenPolicy};
 pub use audit_log::{AuditLog, AuditLogFactory};
 pub use domain::{Domain, DomainFactory};
-pub use enquiry::{Enquiry, EnquiryFactory};
+pub use enquiry::{Enquiry, EnquiryFactory, Intake, MAX_ENQUIRY_BYTES, Receipt};
 pub use form::{Declaration, Form, FormFactory};
 pub use membership::{Membership, Role};
 pub use page::{DraftError, MAX_PATH_LENGTH, Page, PageFactory, PageSummary};

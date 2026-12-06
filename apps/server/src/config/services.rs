@@ -54,3 +54,16 @@ pub struct Sites {
     #[env("SITES_DOMAIN", default = "localhost")]
     pub domain: String,
 }
+
+/// Enquiry intake (spec 8.5): posts the edge has bot-checked and signed.
+#[derive(Debug, Clone, Section)]
+pub struct Enquiries {
+    /// The secret the edge signs with: its `R2C2_SIGNING_SECRET`. Intake refuses everything
+    /// without one.
+    #[env("R2C2_SIGNING_SECRET")]
+    pub signing_secret: Option<String>,
+    /// On unless set to false, so development never emails real members: every enquiry email
+    /// goes to Resend's test inbox instead.
+    #[env("RESEND_TEST_MODE", default = true)]
+    pub resend_test_mode: bool,
+}

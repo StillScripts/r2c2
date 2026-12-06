@@ -166,7 +166,7 @@ fn field(element: ElementRef) -> Option<FormField> {
 }
 
 /// `FORM_NAME` in `packages/core/src/enquiry.ts`, for a name already known not to be empty.
-fn is_form_name(name: &str) -> bool {
+pub(crate) fn is_form_name(name: &str) -> bool {
     name.bytes()
         .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }

@@ -1,9 +1,15 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use laravel::db::Json;
+use laravel::db::{self, Json};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
 use laravel::time::Timestamp;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
+use crate::html::{FormField, is_form_name};
+use crate::mail::NewEnquiry;
 use crate::models::{Form, Page, Site, User};
 
 #[model]
@@ -30,6 +36,185 @@ pub struct Enquiry {
     pub page: BelongsTo<Option<Page>>,
     #[belongs_to]
     pub handled_by: BelongsTo<Option<User>>,
+}
+
+/// The most bytes an enquiry body may have, as `MAX_ENQUIRY_BYTES` in `packages/core`.
+pub const MAX_ENQUIRY_BYTES: usize = 32 * 1024;
+/// A repeat of the same enquiry within this window is dropped.
+const DEDUPE_MINUTES: i64 = 10;
+
+/// Messages for each field that failed, keyed by field name.
+pub type FieldErrors = BTreeMap<String, Vec<String>>;
+
+/// What the edge forwards: `EnquiryIntake` in `packages/core/src/enquiry.ts`.
+#[derive(Debug, Deserialize)]
+pub struct Intake {
+    pub form: String,
+    pub data: HashMap<String, String>,
+    pub source: Option<Source>,
+}
+
+/// Where a post came from. Posts without JavaScript have none.
+#[derive(Debug, Deserialize)]
+pub struct Source {
+    pub page: String,
+    pub referrer: Option<String>,
+    #[serde(default)]
+    pub utm: HashMap<String, String>,
+}
+
+impl Intake {
+    /// The body as JSON, with a form name that's a URL-safe slug; `None` when it isn't one.
+    pub fn parse(body: &[u8]) -> Option<Self> {
+        let intake: Self = serde_json::from_slice(body).ok()?;
+        (!intake.form.is_empty() && is_form_name(&intake.form)).then_some(intake)
+    }
+}
+
+/// How intake went.
+#[derive(Debug)]
+pub enum Receipt {
+    Stored,
+    /// The same enquiry came in within the dedupe window, so nothing was stored.
+    Duplicate,
+    UnknownSite,
+    Invalid(FieldErrors),
+    RateLimited,
+}
+
+impl Enquiry {
+    /// Takes an enquiry for `site` (the edge's `x-r2c2-site`), stores it and queues the email to
+    /// the site's members (spec 8.5).
+    pub async fn receive(site: &str, intake: Intake) -> laravel::Result<Receipt> {
+        let site = match site.parse::<u64>() {
+            Ok(id) => Site::find(id).await?,
+            Err(_) => None,
+        };
+        let Some(site) = site else {
+            return Ok(Receipt::UnknownSite);
+        };
+
+        // A form no live page declares is retired, and refused like an unknown one.
+        let form = Form::query()
+            .filter(Form::site_id.eq(site.id) & Form::name.eq(&intake.form) & Form::pages.exists())
+            .first()
+            .await?;
+        let Some(form) = form else {
+            return Ok(Receipt::Invalid(BTreeMap::from([(
+                "form".to_owned(),
+                vec!["Unknown form.".to_owned()],
+            )])));
+        };
+        let errors = field_errors(&form.fields, &intake.data);
+        if !errors.is_empty() {
+            return Ok(Receipt::Invalid(errors));
+        }
+
+        let mut data = intake.data;
+        data.retain(|name, _| form.fields.iter().any(|field| &field.name == name));
+        let fingerprint = fingerprint(&form.name, &data);
+        let duplicate = Enquiry::query()
+            .filter(
+                Enquiry::site_id.eq(site.id)
+                    & Enquiry::fingerprint.eq(&fingerprint)
+                    & Enquiry::created_at.ge(laravel::now().minus(DEDUPE_MINUTES.minutes())),
+            )
+            .exists()
+            .await?;
+        if duplicate {
+            return Ok(Receipt::Duplicate);
+        }
+
+        // 20 a minute with bursts of 40: a bucket of 40 that refills over two minutes.
+        let limit = Limit::per(40, 2.minutes());
+        if rate_limit::attempt(&format!("enquiries:{}", site.id), limit)
+            .await?
+            .is_err()
+        {
+            return Ok(Receipt::RateLimited);
+        }
+
+        let (path, referrer, utm) = match intake.source {
+            Some(Source { page, referrer, utm }) => (Some(page), referrer, utm),
+            None => Default::default(),
+        };
+        let page = match path {
+            Some(path) => {
+                Page::query()
+                    .filter(Page::site_id.eq(site.id) & Page::live_path.eq(path))
+                    .first()
+                    .await?
+            }
+            None => None,
+        };
+        let members: Vec<String> = site.users().get().await?.into_iter().map(|user| user.email).collect();
+
+        db::transaction(async move |_| {
+            let enquiry = create!(Enquiry {
+                site_id: site.id,
+                form_id: form.id,
+                page_id: page.as_ref().map(|page| page.id),
+                data: Json(data),
+                referrer: referrer,
+                utm: Json(utm),
+                fingerprint: fingerprint,
+            })
+            .await?;
+            NewEnquiry::new(&site, &form, &enquiry, page.as_ref())
+                .queue_to(members)
+                .await
+        })
+        .await?;
+
+        Ok(Receipt::Stored)
+    }
+}
+
+/// Checks submitted values against the form's fields, as `fieldErrors` in Convex's
+/// `enquiries.ts` did. Fields the form doesn't declare are left for the caller to drop.
+fn field_errors(fields: &[FormField], data: &HashMap<String, String>) -> FieldErrors {
+    let mut errors = FieldErrors::new();
+    for field in fields {
+        let raw = data.get(&field.name).map(String::as_str).unwrap_or_default();
+        let value = raw.trim();
+        let mut add = |message: String| errors.entry(field.name.clone()).or_default().push(message);
+        if value.is_empty() {
+            if field.required {
+                add("Required.".to_owned());
+            }
+            continue;
+        }
+        if let Some(max) = field.max_length
+            && raw.encode_utf16().count() > max as usize
+        {
+            add(format!("Too long (max {max})."));
+        }
+        if field.kind == "email" && !looks_like_email(value) {
+            add("Enter a valid email.".to_owned());
+        }
+    }
+    errors
+}
+
+/// `^[^\s@]+@[^\s@]+\.[^\s@]+$`, the check the Loft and Convex use.
+fn looks_like_email(value: &str) -> bool {
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
+    let plain = |part: &str| !part.is_empty() && !part.contains(|c: char| c == '@' || c.is_whitespace());
+    plain(local)
+        && plain(domain)
+        && domain
+            .char_indices()
+            .any(|(at, c)| c == '.' && at > 0 && at + 1 < domain.len())
+}
+
+/// The hex SHA-256 of `[form, [[name, value], …]]` with the fields sorted by name.
+fn fingerprint(form: &str, data: &HashMap<String, String>) -> String {
+    let mut fields: Vec<(&String, &String)> = data.iter().collect();
+    fields.sort();
+    let json = serde_json::to_string(&(form, fields)).expect("strings always serialise");
+    hex::encode(Sha256::digest(json))
 }
 
 #[factory(Enquiry)]

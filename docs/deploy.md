@@ -99,6 +99,10 @@ The pipeline Worker answers only callers that hold its secret. From `apps/pipeli
 openssl rand -hex 32 | vp exec wrangler secret put PIPELINE_SECRET
 ```
 
+### 8. The Laravel server's enquiry settings ✋
+
+The server takes enquiries at `POST /api/enquiries`, signed by the edge as Convex's intake is. Give it the edge's `R2C2_SIGNING_SECRET` (the one step 4 set on Convex). Without it, intake answers 503. Enquiry emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge keeps posting to Convex until cutover points `CONVEX_SITE_URL` at the server.
+
 ## First deploy
 
 1. Run **Deploy** from the Actions tab (or `gh workflow run deploy.yml`). The Loft step prints its `workers.dev` URL.
