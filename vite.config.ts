@@ -3,8 +3,7 @@ import { defineConfig } from "vite-plus"
 export default defineConfig({
   staged: {
     "*": "vp check --fix",
-    // rustfmt reads apps/server/rustfmt.toml; the edition matches its Cargo.toml
-    "*.rs": "rustfmt --edition 2024",
+    "*.rs": "rustfmt",
   },
   lint: {
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

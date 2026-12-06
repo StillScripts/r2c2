@@ -55,12 +55,7 @@ Use these project skills (in `.claude/skills/`) for each step:
 
 `apps/server` is the Laravel Rust backend that replaces Convex. Working on it? Read [`apps/server/AGENTS.md`](apps/server/AGENTS.md) first: it lists the framework's skills in `apps/server/.agents/skills/` and how to write Rust there.
 
-`vp check` and `vp test` don't run cargo. When a change touches `apps/server`, `packages/core` or `packages/html`, also run:
-
-- `vp run --filter server rust:check`: `cargo fmt --check` and clippy, with warnings as errors.
-- `vp run --filter server rust:test`: `cargo test`.
-
-The pre-commit hook formats staged `.rs` files, and CI runs both in `.github/workflows/server.yml` ([ADR-040](docs/decisions/ADR-040-run-rust-checks-through-vp-run.md)).
+`vp check` and `vp test` don't run cargo ([ADR-040](docs/decisions/ADR-040-run-rust-checks-through-vp-run.md)). When a change touches `apps/server`, `packages/core` or `packages/html`, also run `vp run --filter server rust:check` and `vp run --filter server rust:test`.
 
 ## Convex
 

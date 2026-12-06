@@ -20,7 +20,7 @@ With cutover next, `wire-server-into-vite-plus` ends the isolation. But `vp chec
   - `rust:check` runs `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
   - `rust:test` runs `cargo test --locked`.
   - Run them from anywhere with `vp run --filter server <script>`. `vp check` and `vp test` stay as they are and don't cover Rust.
-- **Pre-commit:** the `staged` block in the root `vite.config.ts` runs `rustfmt` on staged `.rs` files, so formatting is fixed before it reaches CI.
+- **Pre-commit:** the `staged` block in the root `vite.config.ts` runs `rustfmt` on staged `.rs` files, so formatting is fixed before it reaches CI. The edition lives in `apps/server/rustfmt.toml`, where rustfmt finds it.
 - **CI:** stays as ADR-035 set it up, in its own path-filtered `server.yml`.
 - **Agent docs:** the root AGENTS.md links to `apps/server/AGENTS.md` and says when to run the two scripts.
 
@@ -43,6 +43,7 @@ This replaces ADR-030's "so `vp check` and `vp test` still cover the whole repo"
 ## Consequences
 
 - A green `vp check` and `vp test` still says nothing about Rust. CI's `server.yml` is the gate, and AGENTS.md tells agents to run the scripts when they change the server or what it depends on.
+- `server.yml` runs the same cargo commands as the scripts, not the scripts themselves, so its Rust job needs no Node and keeps its cache step between format and clippy. A change to the flags goes in both places.
 - Anyone who commits a `.rs` file needs `rustfmt` installed. Only people working on the server do that, and they have Rust anyway.
 
 ## Related
