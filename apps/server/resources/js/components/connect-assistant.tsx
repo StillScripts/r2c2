@@ -1,4 +1,15 @@
 import { Form, usePage } from "@inertiajs/react"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@workspace/ui/components/alert-dialog"
 import { Button } from "@workspace/ui/components/button"
 import { Check, Copy, Trash2 } from "lucide-react"
 import { useState } from "react"
@@ -30,6 +41,47 @@ function CopyButton({ text }: { text: string }) {
       {copied ? <Check strokeWidth={1.8} /> : <Copy strokeWidth={1.8} />}
       {copied ? "Copied" : "Copy"}
     </Button>
+  )
+}
+
+function RevokeButton({ token }: { token: AccessToken }) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Revoke ${token.name}`}
+          />
+        }
+      >
+        <Trash2 strokeWidth={1.8} />
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Revoke {token.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Any assistant using this token loses access to your sites straight
+            away. You can't undo this.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <Form action={`/access-tokens/${token.id}`} method="delete">
+          {({ processing }) => (
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                type="submit"
+                variant="destructive"
+                disabled={processing}
+              >
+                {processing ? "Revoking…" : "Revoke"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          )}
+        </Form>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
@@ -122,17 +174,7 @@ export function ConnectAssistant({
                     : "Not used yet"}
                 </span>
               </div>
-              <Form action={`/access-tokens/${token.id}`} method="delete">
-                <Button
-                  type="submit"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Revoke ${token.name}`}
-                  className="rounded-full"
-                >
-                  <Trash2 strokeWidth={1.8} />
-                </Button>
-              </Form>
+              <RevokeButton token={token} />
             </li>
           ))}
         </ul>
