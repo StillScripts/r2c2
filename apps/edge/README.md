@@ -24,6 +24,15 @@ With the seed site imported and published, open <http://r2c2.localhost:8787>, or
 curl -H "Host: r2c2.localhost" http://localhost:8787/
 ```
 
+### Against the Laravel server
+
+`vp run --filter edge dev:laravel` runs `wrangler dev --env laravel` instead: `SITES` is the
+`r2c2-laravel-dev` bucket and `ROUTES` is `R2C2_ROUTES_LARAVEL_DEV`, which `apps/server` syncs
+to ([ADR-037](../../docs/decisions/ADR-037-give-laravel-its-own-dev-edge.md)). Publish and
+launch a site over MCP, keep `laravel queue:work` running in `apps/server`, then open
+`http://<slug>.localhost:8787`. Forms still post to Convex until
+`port-enquiry-intake-to-laravel`.
+
 Redirects (a domain added with `domains:add` as `redirect`) point at `https://` on the
 default port, which nothing listens on locally; check them with `curl -i`.
 

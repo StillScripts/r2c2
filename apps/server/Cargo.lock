@@ -4347,7 +4347,10 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "ammonia",
+ "aws-credential-types",
+ "aws-sigv4",
  "ego-tree",
+ "futures",
  "getrandom 0.4.3",
  "hex",
  "html5ever",

@@ -1,3 +1,4 @@
+mod edge_sync;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};

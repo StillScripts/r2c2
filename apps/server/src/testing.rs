@@ -15,6 +15,11 @@ pub fn configure() -> ApplicationBuilder {
             ("BCRYPT_ROUNDS", "4"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
+            // No edge, so a developer's Cloudflare settings never reach tests: syncs skip.
+            // `tests/sync_edge.rs` sets fake ones and fakes the HTTP client.
+            ("CLOUDFLARE_ACCOUNT_ID", ""),
+            ("CLOUDFLARE_API_TOKEN", ""),
+            ("CLOUDFLARE_KV_NAMESPACE_ID", ""),
             // A database of its own per test, built from the migrations. File copies are reused
             // between tests, and a copy can come back before the last test's connection has let
             // go of it, which fails the next test's boot with "database is locked".
@@ -24,8 +29,13 @@ pub fn configure() -> ApplicationBuilder {
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
             ("QUEUE_CONNECTION", "sync"),
+            ("R2_ACCESS_KEY_ID", ""),
+            ("R2_BUCKET", ""),
+            ("R2_ENDPOINT", ""),
+            ("R2_SECRET_ACCESS_KEY", ""),
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
+            ("SITES_DOMAIN", "localhost"),
             ("SMS_SENDER", "log"),
             // Cloudflare's always-passes test key, so pages with forms publish.
             ("TURNSTILE_SITE_KEY", "1x00000000000000000000AA"),

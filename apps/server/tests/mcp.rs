@@ -1,7 +1,6 @@
-use app::models::{AccessToken, Membership, Page, Role, Site, User};
+use app::models::{AccessToken, Domain, Membership, Page, Role, Site, User};
 use laravel::model::{create, joined};
 use laravel::process::{self, Invocation, ProcessFake};
-use laravel::storage;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -142,6 +141,7 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "get_page",
             "get_page_history",
             "get_theme",
+            "launch_site",
             "list_pages",
             "list_sites",
             "publish_page",
@@ -220,6 +220,12 @@ async fn create_site_makes_a_site_the_caller_owns(app: Application) -> laravel::
     assert_eq!(sites.len(), 1);
     assert_eq!(sites[0].name, "Harbour Bakery");
     assert_eq!(sites[0].join.role, Role::Owner);
+    let address = Domain::first_where(Domain::site_id.eq(sites[0].id))
+        .await?
+        .expect("an address");
+    assert_eq!(address.hostname, "harbour-bakery.localhost");
+    assert!(address.verified_at.is_some());
+    assert_eq!(sites[0].revision, 1);
 
     Ok(())
 }
@@ -569,7 +575,6 @@ async fn an_editor_reads_the_theme_but_cant_change_it(app: Application) -> larav
 #[laravel::test]
 async fn an_editor_publishes_rolls_back_and_unpublishes_a_page(app: Application) -> laravel::Result<()> {
     let _node = fake_node();
-    storage::fake("edge")?;
     let (user, site, token) = member(Role::Editor).await?;
     let page = |path: &str| json!({ "site": site.slug, "path": path });
     call(
@@ -644,7 +649,6 @@ async fn an_editor_publishes_rolls_back_and_unpublishes_a_page(app: Application)
 #[laravel::test]
 async fn a_publish_that_breaks_the_rules_lists_the_errors(app: Application) -> laravel::Result<()> {
     let _node = fake_node();
-    storage::fake("edge")?;
     let (_, site, token) = member(Role::Owner).await?;
     call(
         &app,
@@ -669,6 +673,61 @@ async fn a_publish_that_breaks_the_rules_lists_the_errors(app: Application) -> l
             "result.content.0.text",
             "The page wasn't published. Fix these errors in the draft with update_page, then publish again:\nLine 1: The page needs one non-empty <title>. (page-title)",
         );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_can_launch_a_site_and_take_it_back(app: Application) -> laravel::Result<()> {
+    let (_, site, token) = member(Role::Owner).await?;
+
+    call(
+        &app,
+        &token,
+        "launch_site",
+        json!({ "site": site.slug, "launched": true }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path(
+        "result.structuredContent",
+        json!({ "launched": true, "url": format!("https://{}.localhost", site.slug) }),
+    );
+    let launched = Site::find_or_fail(site.id).await?;
+    assert!(launched.launched_at.is_some());
+    assert_eq!(launched.revision, 1);
+
+    call(
+        &app,
+        &token,
+        "launch_site",
+        json!({ "site": site.slug, "launched": false }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.launched", false);
+    let back = Site::find_or_fail(site.id).await?;
+    assert!(back.launched_at.is_none());
+    assert_eq!(back.revision, 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_editor_cannot_launch_a_site(app: Application) -> laravel::Result<()> {
+    let (_, site, token) = member(Role::Editor).await?;
+
+    call(
+        &app,
+        &token,
+        "launch_site",
+        json!({ "site": site.slug, "launched": true }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", true)
+    .assert_json_path("result.content.0.text", "Only the site's owner can launch it.");
+    assert!(Site::find_or_fail(site.id).await?.launched_at.is_none());
 
     Ok(())
 }

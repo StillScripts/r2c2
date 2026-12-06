@@ -25,17 +25,18 @@ The MCP-first MVP:
 12. [add-page-authoring-guidance](../done/add-page-authoring-guidance.md)
 13. [add-site-pages-view](../done/add-site-pages-view.md)
 14. [port-publishing-to-laravel](../done/port-publishing-to-laravel.md)
-15. [port-edge-sync-to-laravel](port-edge-sync-to-laravel.md)
+15. [port-edge-sync-to-laravel](../done/port-edge-sync-to-laravel.md)
+16. [move-html-pipeline-to-workers](move-html-pipeline-to-workers.md)
 
 The rest of the migration:
 
-16. [port-enquiry-intake-to-laravel](port-enquiry-intake-to-laravel.md)
-17. [port-auth-and-access-to-laravel](port-auth-and-access-to-laravel.md)
-18. [wire-server-into-vite-plus](wire-server-into-vite-plus.md)
-19. [deploy-laravel-to-production](deploy-laravel-to-production.md)
-20. [seed-r2c2-site-in-laravel](seed-r2c2-site-in-laravel.md)
-21. [cut-edge-over-to-laravel](cut-edge-over-to-laravel.md)
-22. [remove-convex-backend](remove-convex-backend.md)
+17. [port-enquiry-intake-to-laravel](port-enquiry-intake-to-laravel.md)
+18. [port-auth-and-access-to-laravel](port-auth-and-access-to-laravel.md)
+19. [wire-server-into-vite-plus](wire-server-into-vite-plus.md)
+20. [deploy-laravel-to-production](deploy-laravel-to-production.md)
+21. [seed-r2c2-site-in-laravel](seed-r2c2-site-in-laravel.md)
+22. [cut-edge-over-to-laravel](cut-edge-over-to-laravel.md)
+23. [remove-convex-backend](remove-convex-backend.md)
 
 Done when production runs on Laravel Rust, `packages/backend` is gone, and people make, publish and roll back their sites' pages through an assistant over MCP.
 
