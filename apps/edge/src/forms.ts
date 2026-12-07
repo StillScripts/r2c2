@@ -38,7 +38,7 @@ function bodyKind(type: string | null): BodyKind | null {
   return null
 }
 
-/** Split a post into its bot-check parts and the fields Convex checks. */
+/** Split a post into its bot-check parts and the fields the server checks. */
 function parse(kind: BodyKind, body: Uint8Array) {
   const text = new TextDecoder().decode(body)
   let raw: RawSubmission
@@ -122,7 +122,7 @@ function answer(request: Request, url: URL, form: string) {
 
 async function forward(
   secret: string,
-  convexUrl: string,
+  serverUrl: string,
   siteId: string,
   intake: EnquiryIntake
 ) {
@@ -133,14 +133,14 @@ async function forward(
     path: ENQUIRY_INTAKE_PATH,
     body,
   })
-  return fetch(new URL(ENQUIRY_INTAKE_PATH, convexUrl), {
+  return fetch(new URL(ENQUIRY_INTAKE_PATH, serverUrl), {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
     body,
   })
 }
 
-/** `POST /_api/forms/:form`: check a form post and forward it, signed, to Convex. */
+/** `POST /_api/forms/:form`: check a form post and forward it, signed, to the server. */
 export async function handleForm(
   request: Request,
   env: Cloudflare.Env,
@@ -159,9 +159,9 @@ export async function handleForm(
   const origin = request.headers.get("origin")
   if (origin && origin !== url.origin) return reply(403)
 
-  const { R2C2_SIGNING_SECRET, TURNSTILE_SECRET, CONVEX_SITE_URL } = env
-  if (!R2C2_SIGNING_SECRET || !TURNSTILE_SECRET || !CONVEX_SITE_URL) {
-    console.error("The forms route is missing a secret or CONVEX_SITE_URL")
+  const { R2C2_SIGNING_SECRET, TURNSTILE_SECRET, SERVER_URL } = env
+  if (!R2C2_SIGNING_SECRET || !TURNSTILE_SECRET || !SERVER_URL) {
+    console.error("The forms route is missing a secret or SERVER_URL")
     return reply(503)
   }
 
@@ -194,7 +194,7 @@ export async function handleForm(
   try {
     const response = await forward(
       R2C2_SIGNING_SECRET,
-      CONVEX_SITE_URL,
+      SERVER_URL,
       entry.site,
       { form, data, source }
     )
@@ -203,9 +203,9 @@ export async function handleForm(
       return reply(400, result.ok ? undefined : result.errors)
     }
     if ([201, 404, 429].includes(response.status)) return reply(response.status)
-    console.error(`Convex refused an enquiry with ${response.status}`)
+    console.error(`The server refused an enquiry with ${response.status}`)
   } catch (error) {
-    console.error("Couldn't reach Convex", error)
+    console.error("Couldn't reach the server", error)
   }
   return reply(502)
 }

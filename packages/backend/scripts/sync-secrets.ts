@@ -51,7 +51,6 @@ const workers = [
     secrets: {
       R2C2_SIGNING_SECRET: convexEnv("R2C2_SIGNING_SECRET"),
       TURNSTILE_SECRET: turnstileSecret(convexEnv("TURNSTILE_SITE_KEY")),
-      CONVEX_SITE_URL: siteUrl,
     },
   },
   {

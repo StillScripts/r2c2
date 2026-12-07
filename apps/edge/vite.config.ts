@@ -7,7 +7,7 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: {
-          CONVEX_SITE_URL: "https://convex.test",
+          SERVER_URL: "https://server.test",
           R2C2_SIGNING_SECRET: "test-signing-secret",
           TURNSTILE_SECRET: "test-turnstile-secret",
         },
