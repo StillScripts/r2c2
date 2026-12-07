@@ -21,10 +21,9 @@ jobs:
         with:
           cache: true
       - run: vp check
-      - name: Check the committed elements bundle is current
-        run: |
-          vp run --filter @workspace/elements build
-          git diff --exit-code apps/server/resources/elements
       - run: vp exec --filter @workspace/elements playwright install --with-deps chromium
       - run: vp test
       - run: vp run build
+      # The elements build copies its bundle into the server, which commits it
+      - name: Check the committed elements bundle is current
+        run: git diff --exit-code apps/server/resources/elements

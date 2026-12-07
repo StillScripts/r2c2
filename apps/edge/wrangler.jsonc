@@ -65,7 +65,7 @@
       "vars": { "SERVER_URL": "https://lofty.page" },
       "r2_buckets": [{ "binding": "SITES", "bucket_name": "r2c2-sites" }],
       "kv_namespaces": [
-        // R2C2_ROUTES_PROD: must match the production deployment's CLOUDFLARE_KV_NAMESPACE_ID
+        // R2C2_ROUTES_PROD: must match CLOUDFLARE_KV_NAMESPACE_ID in the VM's .env
         { "binding": "ROUTES", "id": "e8b454708a764955b7cdc54d98f5a541" },
       ],
       "ratelimits": [

@@ -40,19 +40,13 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
-      - name: Deploy the edge
+      - name: Deploy the Workers
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the edge wasn't deployed. See docs/deploy.md."
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the Workers weren't deployed. See docs/deploy.md."
             exit 0
           fi
           vp run --filter edge deploy
-      - name: Deploy the pipeline
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the pipeline wasn't deployed. See docs/deploy.md."
-            exit 0
-          fi
           vp run --filter pipeline deploy
 
   # The same commit and conditions as `deploy`, run alongside it. The runner's CPU must match the

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { parseEnv } from "node:util"
 
 // Sets the production edge's secrets from the server's, so nobody copies one by hand
 // (docs/deploy.md step 5). Reads two keys from the VM's .env over SSH as r2c2, with the
@@ -29,22 +30,17 @@ const run = (command: string, args: string[], input?: string) =>
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "inherit"],
   }).trim()
 
-const serverEnv = new Map(
+// Only the two lines leave the VM; parseEnv reads them as dotenv would
+const serverEnv = parseEnv(
   run("ssh", [
     ...(existsSync(DEPLOY_KEY) ? ["-i", DEPLOY_KEY] : []),
     `r2c2@${host}`,
-    `grep -E '^(R2C2_SIGNING_SECRET|TURNSTILE_SITE_KEY)=' ${ENV_FILE} || true`,
+    `grep -E '^(export +)?(R2C2_SIGNING_SECRET|TURNSTILE_SITE_KEY) *=' ${ENV_FILE} || true`,
   ])
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [name, ...value] = line.split("=")
-      return [name, value.join("=").replace(/^(["'])(.*)\1$/, "$2")] as const
-    })
 )
 
 const env = (name: string) =>
-  serverEnv.get(name) || fail(`${name} isn't set in ${ENV_FILE} on ${host}.`)
+  serverEnv[name] || fail(`${name} isn't set in ${ENV_FILE} on ${host}.`)
 
 const turnstileSecret = (sitekey: string) => {
   const widget = JSON.parse(
