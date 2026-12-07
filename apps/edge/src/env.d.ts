@@ -4,7 +4,7 @@ declare namespace Cloudflare {
     ROUTES: KVNamespace
     FORMS_LIMIT: RateLimit
     FORMS_NOJS_LIMIT: RateLimit
-    CONVEX_SITE_URL?: string
+    SERVER_URL?: string
     R2C2_SIGNING_SECRET?: string
     TURNSTILE_SECRET?: string
   }

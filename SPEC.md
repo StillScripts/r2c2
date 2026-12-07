@@ -218,7 +218,7 @@ Indexes on site-owned tables start with `siteId`. Every function that touches si
 | Where  | Name                                                                                                                           | Purpose                       |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
 | Worker | `SITES` (R2 binding), `ROUTES` (KV binding)                                                                                    | storage and routing           |
-| Worker | `R2C2_SIGNING_SECRET`, `TURNSTILE_SECRET`, `CONVEX_SITE_URL`                                                                   | signing, bot check, backend   |
+| Worker | `R2C2_SIGNING_SECRET`, `TURNSTILE_SECRET`, `SERVER_URL`                                                                        | signing, bot check, intake    |
 | Convex | `R2C2_SIGNING_SECRET`                                                                                                          | signing                       |
 | Convex | `R2_*` (per `@convex-dev/r2`), `RESEND_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID`, `CLOUDFLARE_ACCOUNT_ID` | storage, email, KV sync       |
 | Convex | `BETTER_AUTH_SECRET`, `SITE_URL`                                                                                               | Loft auth                     |

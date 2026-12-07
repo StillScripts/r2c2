@@ -1,6 +1,7 @@
 ---
 title: Cut the edge over to Laravel
 created: 2026-12-04
+plan: docs/plans/cut-edge-over-to-laravel.md
 ---
 
 Point the Worker's intake at Laravel (renaming `CONVEX_SITE_URL`), let Laravel write the KV host entries under the new site IDs, and move the Loft's domain to the Inertia app on the VM. There's no live data, so there's nothing to freeze or copy. Check a publish, an enquiry and its email end to end.

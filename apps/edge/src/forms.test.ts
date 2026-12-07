@@ -6,7 +6,7 @@ type Forwarded = { siteId: string | null; body: unknown }
 
 let forwarded: Forwarded[]
 let turnstilePasses: boolean
-let convexReply: () => Response
+let serverReply: () => Response
 
 let sites = 0
 async function site() {
@@ -21,14 +21,14 @@ async function site() {
 beforeEach(() => {
   forwarded = []
   turnstilePasses = true
-  convexReply = () => Response.json({ ok: true }, { status: 201 })
+  serverReply = () => Response.json({ ok: true }, { status: 201 })
   const realFetch = globalThis.fetch
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init)
     if (request.url.startsWith("https://challenges.cloudflare.com/")) {
       return Response.json({ success: turnstilePasses })
     }
-    if (request.url.startsWith("https://convex.test/")) {
+    if (request.url.startsWith("https://server.test/")) {
       const body = new Uint8Array(await request.arrayBuffer())
       const siteId = await verifyRequest(
         env.R2C2_SIGNING_SECRET!,
@@ -39,7 +39,7 @@ beforeEach(() => {
         siteId,
         body: JSON.parse(new TextDecoder().decode(body)),
       })
-      return convexReply()
+      return serverReply()
     }
     return realFetch(input, init)
   })
@@ -101,7 +101,7 @@ const jsBody = {
 }
 
 describe("forms route: JavaScript posts", () => {
-  it("forwards a verified post to Convex, signed for the site", async () => {
+  it("forwards a verified post to the server, signed for the site", async () => {
     const { host, siteId } = await site()
     const response = await postJson(host, jsBody)
 
@@ -127,10 +127,10 @@ describe("forms route: JavaScript posts", () => {
     expect(forwarded).toEqual([])
   })
 
-  it("passes Convex's field errors through", async () => {
+  it("passes the server's field errors through", async () => {
     const { host } = await site()
     const errors = { email: ["Enter a valid email."] }
-    convexReply = () => Response.json({ ok: false, errors }, { status: 400 })
+    serverReply = () => Response.json({ ok: false, errors }, { status: 400 })
     const response = await postJson(host, jsBody)
 
     expect(response.status).toBe(400)
@@ -142,9 +142,9 @@ describe("forms route: JavaScript posts", () => {
     [404, 404],
     [500, 502],
     [401, 502],
-  ])("maps a Convex %i to %i", async (from, to) => {
+  ])("maps a server %i to %i", async (from, to) => {
     const { host } = await site()
-    convexReply = () => new Response(null, { status: from })
+    serverReply = () => new Response(null, { status: from })
     expect((await postJson(host, jsBody)).status).toBe(to)
   })
 })
@@ -180,7 +180,7 @@ describe("forms route: posts without JavaScript", () => {
 
   it("shows field errors as an escaped HTML list", async () => {
     const { host } = await site()
-    convexReply = () =>
+    serverReply = () =>
       Response.json(
         { ok: false, errors: { "<b>": ["Too long (max 20)."] } },
         { status: 400 }
