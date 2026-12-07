@@ -28,7 +28,7 @@ beforeEach(() => {
     if (request.url.startsWith("https://challenges.cloudflare.com/")) {
       return Response.json({ success: turnstilePasses })
     }
-    if (request.url.startsWith("https://server.test/")) {
+    if (request.url.startsWith(env.SERVER_URL!)) {
       const body = new Uint8Array(await request.arrayBuffer())
       const siteId = await verifyRequest(
         env.R2C2_SIGNING_SECRET!,

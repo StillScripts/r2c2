@@ -42,8 +42,6 @@ const turnstileSecret = (sitekey: string) => {
 
 const cloudUrl = convexEnv("CONVEX_CLOUD_URL")
 const siteUrl = convexEnv("CONVEX_SITE_URL")
-// The edge posts enquiries to the Laravel app since the cutover; the Loft still uses Convex.
-const serverUrl = "https://lofty.page"
 
 const workers = [
   {
@@ -53,7 +51,6 @@ const workers = [
     secrets: {
       R2C2_SIGNING_SECRET: convexEnv("R2C2_SIGNING_SECRET"),
       TURNSTILE_SECRET: turnstileSecret(convexEnv("TURNSTILE_SITE_KEY")),
-      SERVER_URL: serverUrl,
     },
   },
   {

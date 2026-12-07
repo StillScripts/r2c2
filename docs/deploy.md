@@ -77,7 +77,7 @@ Once both Workers exist (after the first deploy), set their secrets:
 vp run --filter @workspace/backend secrets:sync
 ```
 
-It copies `R2C2_SIGNING_SECRET` from Convex, fetches `TURNSTILE_SECRET` from the widget whose site key is on Convex, and takes both Convex URLs from the deployment. Then it pipes them to `wrangler secret bulk`: the edge gets `R2C2_SIGNING_SECRET`, `TURNSTILE_SECRET` and `SERVER_URL` (`https://lofty.page`, where it posts enquiries), and the Loft gets `VITE_CONVEX_URL` and `CONVEX_SITE_URL`. Nothing is written to disk or printed. Run it again after rotating any of them.
+It copies `R2C2_SIGNING_SECRET` from Convex, fetches `TURNSTILE_SECRET` from the widget whose site key is on Convex, and takes both Convex URLs from the deployment. Then it pipes them to `wrangler secret bulk`: the edge gets `R2C2_SIGNING_SECRET` and `TURNSTILE_SECRET`, and the Loft gets `VITE_CONVEX_URL` and `CONVEX_SITE_URL`. Nothing is written to disk or printed. Run it again after rotating any of them.
 
 ### 6. GitHub ✋
 
@@ -106,7 +106,7 @@ Only the Laravel server uses this secret, so if the value is lost, run the comma
 
 ### 8. The Laravel server's enquiry settings ✋
 
-The server takes enquiries at `POST /api/enquiries`, signed by the edge as Convex's intake is. Give it the edge's `R2C2_SIGNING_SECRET` (the one step 4 set on Convex). Without it, intake answers 503. Enquiry emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there once its `SERVER_URL` points at the server ([Cut the edge over to Laravel](#cut-the-edge-over-to-laravel)).
+The server takes enquiries at `POST /api/enquiries`, signed by the edge as Convex's intake is. Give it the edge's `R2C2_SIGNING_SECRET` (the one step 4 set on Convex). Without it, intake answers 503. Enquiry emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there once its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`, points at the server ([Cut the edge over to Laravel](#cut-the-edge-over-to-laravel)).
 
 ### 9. Laravel staff commands
 
@@ -295,19 +295,13 @@ Then sign in to the Loft, publish each page and take the site live. `r2c2.lofty.
 Once, to move the edge from Convex to the Laravel server ([plan](plans/cut-edge-over-to-laravel.md)). Afterwards the edge posts every enquiry to `https://lofty.page/api/enquiries`, and the server writes its own sites' files to R2 and their host entries to KV. Convex keeps writing the entries of the sites it published, such as `r2c2-site.lofty.page`, until `remove-convex-backend`. Their pages still load, but their forms stop working: the server doesn't know Convex's site IDs, so it answers 404.
 
 1. **Check the server's enquiry settings (step 8).** On the VM, `/srv/r2c2/shared/.env` must hold the same `R2C2_SIGNING_SECRET` as the edge and the same `TURNSTILE_SITE_KEY` as Convex. From `packages/backend`, `vp exec convex env get --prod <name>` prints each one to compare.
-2. **Give the edge its `SERVER_URL` before the deploy.** The new edge code reads only `SERVER_URL`, and the forms route answers 503 until it's set. The running code ignores the new name, so set it first, from `apps/edge`:
-
-   ```bash
-   echo https://lofty.page | vp exec wrangler secret put SERVER_URL --env production
-   ```
-
-3. **Merge the PR.** The **Deploy** workflow ships the new edge. Then remove the old secret, from `apps/edge`:
+2. **Merge the PR.** The **Deploy** workflow ships the new edge, with `SERVER_URL=https://lofty.page` as a var in `wrangler.jsonc`. Then remove the old secret, from `apps/edge`:
 
    ```bash
    vp exec wrangler secret delete CONVEX_SITE_URL --env production
    ```
 
-4. **Turn on edge sync.** Add the edge block from `apps/server/deploy/env.production.example` to the VM's `.env`. Convex's own values work: from `packages/backend`, `vp exec convex env get --prod R2_ACCESS_KEY_ID` (and `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`) prints each one. Then restart the server and the queue worker, which runs the sync jobs:
+3. **Turn on edge sync.** Add the edge block from `apps/server/deploy/env.production.example` to the VM's `.env`. Convex's own values work: from `packages/backend`, `vp exec convex env get --prod R2_ACCESS_KEY_ID` (and `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`) prints each one. Then restart the server and the queue worker, which runs the sync jobs:
 
    ```bash
    ssh ubuntu@<vm-ip>
@@ -315,7 +309,7 @@ Once, to move the edge from Convex to the Laravel server ([plan](plans/cut-edge-
    sudo systemctl restart r2c2-server r2c2-queue
    ```
 
-5. **Publish the R2C2 site.** Load the latest `sites/r2c2` and push it to the edge. If the site doesn't exist yet, run `site:create` first (step 9).
+4. **Publish the R2C2 site.** Load the latest `sites/r2c2` and push it to the edge. If the site doesn't exist yet, run `site:create` first (step 9).
 
    ```bash
    scp -r sites/r2c2 ubuntu@<vm-ip>:/tmp/r2c2-site   # from the repo root
@@ -328,18 +322,13 @@ Once, to move the edge from Convex to the Laravel server ([plan](plans/cut-edge-
    sudo rm -r /tmp/r2c2-site
    ```
 
-6. **Launch it**, if it isn't already: ask your AI to `launch_site` for `r2c2` over MCP. Until then, `r2c2.lofty.page` shows the coming-soon page.
-7. **Check it end to end.** KV and the Worker's cache can take about 60 seconds to catch up.
+5. **Launch it**, if it isn't already: ask your AI to `launch_site` for `r2c2` over MCP. Until then, `r2c2.lofty.page` shows the coming-soon page.
+6. **Check it end to end.** KV and the Worker's cache can take about 60 seconds to catch up.
    - `curl -sI https://r2c2.lofty.page/ | head -1` answers `HTTP/2 200`, and the page matches `sites/r2c2/index.html`.
    - Send the contact form on `r2c2.lofty.page`. Its email arrives (in Resend's test inbox while `RESEND_TEST_MODE=true`). `journalctl -u r2c2-server -f` shows the `POST /api/enquiries`.
    - Change a page over MCP, publish it, and see the change live.
 
-To roll back, point the edge at Convex again: Convex's intake takes the same path and signature.
-
-```bash
-vp exec convex env get --prod CONVEX_SITE_URL     # from packages/backend
-echo <that url> | vp exec wrangler secret put SERVER_URL --env production   # from apps/edge
-```
+To roll back, point the edge at Convex again, since Convex's intake takes the same path and signature: set `SERVER_URL` in `apps/edge/wrangler.jsonc` to the URL `vp exec convex env get --prod CONVEX_SITE_URL` prints (from `packages/backend`), and deploy.
 
 ## Smoke checks
 
