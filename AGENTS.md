@@ -53,13 +53,9 @@ Use these project skills (in `.claude/skills/`) for each step:
 
 ## The server app
 
-`apps/server` is the Laravel Rust backend that replaces Convex. Working on it? Read [`apps/server/AGENTS.md`](apps/server/AGENTS.md) first: it lists the framework's skills in `apps/server/.agents/skills/` and how to write Rust there.
+`apps/server` is the Loft: the Laravel Rust server, its React front end and the MCP server. Working on it? Read [`apps/server/AGENTS.md`](apps/server/AGENTS.md) first: it lists the framework's skills in `apps/server/.agents/skills/` and how to write Rust there.
 
 `vp check` and `vp test` don't run cargo ([ADR-040](docs/decisions/ADR-040-run-rust-checks-through-vp-run.md)). When a change touches `apps/server`, `packages/core` or `packages/html`, also run `vp run --filter server rust:check` and `vp run --filter server rust:test`.
-
-## Convex
-
-Working on Convex code (`packages/backend/convex/`, or Convex calls in `apps/loft`)? Read `packages/backend/convex/_generated/ai/guidelines.md` first and use the `convex-*` skills. Otherwise, ignore them. See [ADR-014](docs/decisions/ADR-014-install-convex-skills-at-root.md).
 
 # Installing Agent Skills
 
@@ -78,7 +74,7 @@ npx skills add <owner/repo> -s <skill-name> -a claude-code --copy -y
 
 Skills here are usually adapted from others and renamed to short verb-first names. When you change or rename one (see [ADR-001](docs/decisions/ADR-001-adopt-and-adapt-agent-skills.md)):
 
-- Remove its entry from `skills-lock.json` so `npx skills update` doesn't overwrite it. Only unmodified skills stay in the lock file (`find-skills` and the `convex-*` skills).
+- Remove its entry from `skills-lock.json` so `npx skills update` doesn't overwrite it. Only unmodified skills stay in the lock file (`find-skills`).
 - Credit the original right under the skill's heading with one line: ``> **Source:** adapted from [`owner/repo` › `path`](link), copied <date> (<licence>, see `LICENSE.txt`). **Changes:** <what changed>.``
 - Copy the source repository's licence into the skill folder as `LICENSE.txt`.
 

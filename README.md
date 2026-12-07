@@ -11,8 +11,6 @@
 
 The Loft runs at [lofty.page](https://lofty.page). See `SPEC.md` for what we're building, `docs/deploy.md` for production and `tasks/` for the work.
 
-> Convex is still in the repo (`packages/backend` and the TanStack Loft in `apps/loft`) until the edge cuts over to the Rust server. Then it's removed: see `tasks/someday/remove-convex-backend.md`.
-
 ## The repo
 
 | Path                | What it is                                                                  |

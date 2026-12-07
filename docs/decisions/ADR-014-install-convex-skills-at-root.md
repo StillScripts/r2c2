@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Deprecated: `remove-convex-backend` deleted Convex and its skills.
 
 ## Date
 

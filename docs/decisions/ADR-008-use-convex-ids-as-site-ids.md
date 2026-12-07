@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-028](ADR-028-use-database-ids-as-site-ids.md): site IDs are the server's `sites.id`, and Convex is gone.
 
 ## Date
 

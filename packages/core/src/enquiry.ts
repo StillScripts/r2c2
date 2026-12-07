@@ -29,10 +29,10 @@ export type FieldErrors = Record<string, string[]>
 
 export type EnquiryResponse = { ok: true } | { ok: false; errors: FieldErrors }
 
-/** The path the edge signs and posts enquiries to on the Convex site URL. */
+/** The path on `SERVER_URL` the edge signs and posts enquiries to. */
 export const ENQUIRY_INTAKE_PATH = "/api/enquiries"
 
-/** What the edge forwards to Convex, with bot-check fields already stripped. */
+/** What the edge forwards to the server, with bot-check fields already stripped. */
 export const enquiryIntakeSchema = z.object({
   form: z.string().regex(FORM_NAME),
   data: z.record(z.string(), z.string()),

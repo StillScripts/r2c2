@@ -1,5 +1,5 @@
-//! Staff commands for sites and their members, in place of Convex's `staff.ts`. Run them on the
-//! server over SSH: a new account needs a password typed at a prompt.
+//! Staff commands for sites and their members. Run them on the server over SSH: a new account
+//! needs a password typed at a prompt.
 
 use std::path::Path;
 

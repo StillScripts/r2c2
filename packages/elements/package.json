@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "vp pack"
+    "build": "vp pack && vpx scripts/copy-to-server.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

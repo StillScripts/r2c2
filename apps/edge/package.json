@@ -5,8 +5,8 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev --env dev",
-    "dev:laravel": "wrangler dev --env laravel",
     "deploy": "wrangler deploy --env production",
+    "secrets:sync": "vpx scripts/sync-secrets.ts",
     "spike:deploy": "wrangler deploy --config spike/wrangler.jsonc",
     "spike:deploy:zone": "wrangler deploy --config spike/wrangler.jsonc --route \"spike.lofty.page/*\"",
     "spike:check": "vpx spike/check.ts",
@@ -18,6 +18,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@types/node": "catalog:",
     "wrangler": "catalog:",
     "vite-plus": "catalog:"
   }

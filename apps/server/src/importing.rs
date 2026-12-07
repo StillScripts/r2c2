@@ -1,5 +1,5 @@
 //! Loads a site's source folder, such as the repo's `sites/r2c2`, into a site: its theme and
-//! every page as drafts, published too when asked. In place of Convex's `seed:importSite`.
+//! every page as drafts, published too when asked.
 
 use std::fmt;
 use std::path::Path;
