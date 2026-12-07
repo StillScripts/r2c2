@@ -9,13 +9,12 @@ The page uses system fonts and no images until sites can upload media. The conta
 
 ## Loading it into the Loft
 
-With the Convex dev deployment running and seeded, load the theme and every `*.html` page as drafts (`index.html` is `/`, `about.html` would be `/about`). Each import shows up in the page's history as "Imported":
+With the pipeline Worker running (`vp run --filter pipeline dev`), seed the database, which makes `test@example.com` and the `r2c2` site, then load the theme and every `*.html` page (`index.html` is `/`, `about.html` would be `/about`):
 
 ```bash
-vp run --filter @workspace/backend seed
-vp run --filter @workspace/backend site:import
+cd apps/server
+cargo run -- db:seed
+cargo run -- site:import r2c2 ../../sites/r2c2 --publish
 ```
 
-To load it into a site with a different slug, such as a test site, add `--into <slug>`: `vp run --filter @workspace/backend site:import -- r2c2 --into r2c2-site`. An owner can also paste `theme.css` into the site's **Theme** page in the Loft and `index.html` into a page.
-
-Then publish the home page from the Loft. Importing again overwrites the drafts, not what's live. Any draft edits not yet in history get a snapshot first, so you can restore them. The script checks that the theme compiles and that every page fits before it writes anything.
+Without `--publish`, the pages load as drafts only. Importing again overwrites the drafts, not what's live, unless `--publish` is given. To load it into production, see step 9 of [`docs/deploy.md`](../../docs/deploy.md).

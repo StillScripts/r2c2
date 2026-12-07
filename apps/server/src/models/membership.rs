@@ -144,6 +144,15 @@ impl Site {
         .await
     }
 
+    /// The site's earliest owner, who acts for staff commands.
+    pub async fn first_owner(&self) -> laravel::Result<Option<User>> {
+        self.users()
+            .query()
+            .filter(Membership::role.eq(Role::Owner))
+            .first()
+            .await
+    }
+
     async fn owner_count(&self) -> laravel::Result<u64> {
         self.users()
             .query()

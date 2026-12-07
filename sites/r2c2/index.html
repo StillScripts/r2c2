@@ -6,7 +6,7 @@
     <title>R2C2: websites that are just HTML again</title>
     <meta
       name="description"
-      content="R2C2 is an open-source architecture that runs hundreds of websites from one Cloudflare Worker. Pages are written in the R2C2 Loft, frozen to plain HTML in R2 and served from the edge."
+      content="R2C2 is Rust, React, Cloudflare and Claude: an open-source architecture that runs hundreds of websites from one Cloudflare Worker. Your AI writes the pages over MCP, the Loft freezes them to plain HTML, and the edge serves them."
     />
   </head>
   <body>
@@ -45,14 +45,15 @@
         class="section flex flex-wrap items-center gap-16 pt-22 pb-24"
       >
         <div class="flex min-w-0 grow-999 basis-130 flex-col gap-7">
-          <p class="eyebrow">React + R2 · Convex + Cloudflare</p>
+          <p class="eyebrow">Rust + React · Cloudflare + Claude</p>
           <h1 class="headline text-display">
             Websites that are just HTML again.
           </h1>
           <p class="prose text-lead text-xl leading-normal">
-            R2C2 runs hundreds of websites from one Cloudflare Worker. Pages are
-            written in the R2C2 Loft, frozen to plain HTML in R2, and served
-            from the edge, so a visit almost never runs any code.
+            R2C2 runs hundreds of websites from one Cloudflare Worker. Ask
+            Claude, or any AI that speaks MCP, for a page. The Loft checks it
+            and freezes it to plain HTML, and Cloudflare serves it from the
+            edge, so a visit almost never runs any code.
           </p>
           <div class="flex flex-wrap gap-3">
             <a
@@ -74,42 +75,42 @@
           <div class="flex flex-col gap-3">
             <div class="part-label">
               <span class="mark text-mark">R<sub>2</sub></span>
-              <span class="note">React + R2</span>
+              <span class="note">Rust + React</span>
             </div>
             <div class="tile part">
-              <span class="note">Loft</span>
-              <span class="mark text-tile">Re</span>
-              <strong>React</strong>
+              <span class="note">Loft server</span>
+              <span class="mark text-tile">Rs</span>
+              <strong>Rust</strong>
               <span class="part-text"
-                >Where sites are written and published</span
+                >Sites, drafts, versions and publishing</span
               >
             </div>
             <div class="tile part">
-              <span class="note">Storage</span>
-              <span class="mark text-tile text-brand">R2</span>
-              <strong>R2</strong>
-              <span class="part-text">Where every published page lives</span>
+              <span class="note">Loft app</span>
+              <span class="mark text-tile text-brand">Re</span>
+              <strong>React</strong>
+              <span class="part-text">Where you see and manage your sites</span>
             </div>
           </div>
           <div class="flex flex-col gap-3 pt-10">
             <div class="part-label">
               <span class="mark text-mark">C<sub>2</sub></span>
-              <span class="note">Convex + Cloudflare</span>
-            </div>
-            <div class="tile part">
-              <span class="note">Database</span>
-              <span class="mark text-tile">Cx</span>
-              <strong>Convex</strong>
-              <span class="part-text"
-                >Sites, drafts, versions and publishing</span
-              >
+              <span class="note">Cloudflare + Claude</span>
             </div>
             <div class="tile part bg-ink text-paper">
               <span class="note text-night-muted">Edge</span>
               <span class="mark text-tile">Cf</span>
               <strong>Cloudflare</strong>
               <span class="part-text text-night-muted"
-                >Domains, certificates, cache and serving</span
+                >Domains, storage, cache and serving</span
+              >
+            </div>
+            <div class="tile part">
+              <span class="note">Agent</span>
+              <span class="mark text-tile text-brand">Cl</span>
+              <strong>Claude</strong>
+              <span class="part-text"
+                >Or Copilot, ChatGPT or Cursor. Any C will do.</span
               >
             </div>
           </div>
@@ -124,9 +125,9 @@
               You're reading an R2C2 site right now.
             </h2>
             <p class="prose text-night-soft text-lg">
-              This page was written in the R2C2 Loft, published to R2 as plain
-              HTML, and served by the same Worker that serves every other R2C2
-              site. The architecture is its own first customer.
+              This page was loaded into the R2C2 Loft, published as plain HTML
+              and served by the same Worker that serves every other R2C2 site.
+              The architecture is its own first customer.
             </p>
           </div>
           <figure class="flex min-w-0 grow basis-110 flex-col gap-2.5">
@@ -167,18 +168,18 @@ etag: "3f9a1c"</pre>
               Edit the real page
             </h3>
             <p class="text-slate">
-              AI and people edit the actual HTML in the Loft, one element at a
-              time. There is no block schema between what you write and what
-              visitors get.
+              Your AI writes the actual HTML and saves it to the Loft over MCP.
+              There is no block schema between what it writes and what visitors
+              get.
             </p>
           </li>
           <li class="step">
             <span class="text-brand font-mono text-sm">02 · Publish</span>
             <h3 class="text-2xl font-bold tracking-tight">Freeze a version</h3>
             <p class="text-slate">
-              Publishing cleans the HTML, compiles its Tailwind in about 20 ms
-              and saves an unchangeable version to R2. The edge picks it up
-              within a minute.
+              The Loft's Rust server checks the page against the site's theme,
+              compiles its Tailwind and saves an unchangeable version. The edge
+              picks it up within a minute.
             </p>
           </li>
           <li class="step">
@@ -202,8 +203,9 @@ etag: "3f9a1c"</pre>
           <div class="card">
             <h3 class="card-title">Generate when editing, not when visiting</h3>
             <p class="card-text">
-              AI writes pages in the Loft. Visitors get the frozen result, so
-              every visitor and every search engine sees the same approved page.
+              AI writes pages through the Loft. Visitors get the frozen result,
+              so every visitor and every search engine sees the same approved
+              page.
             </p>
           </div>
           <div class="card">
@@ -241,16 +243,15 @@ etag: "3f9a1c"</pre>
             class="flex flex-wrap items-end justify-between gap-x-16 gap-y-6"
           >
             <div class="flex min-w-0 grow basis-130 flex-col gap-3.5">
-              <p class="eyebrow">The Loft</p>
+              <p class="eyebrow">The Loft · Rust + React</p>
               <h2 id="loft-heading" class="headline text-title">
-                A quiet place to get things done.
+                A quiet place to see what your AI did.
               </h2>
             </div>
             <p class="text-slate min-w-0 grow basis-90 text-lg">
-              The Loft is where you shape your sites. Say what you want, see it,
-              and publish when it's right. It's simple, clean and free of
-              distraction, with every site, page, version and enquiry in one
-              calm place.
+              The Loft is a Rust server with a React front end. Your AI does the
+              writing through it; you come here to check the result. Every site,
+              page, version and enquiry is in one calm place.
             </p>
           </div>
 
@@ -309,55 +310,44 @@ etag: "3f9a1c"</pre>
                     <span class="skeleton w-3/4"></span>
                   </div>
                   <div class="card gap-2.5 px-4 py-3.5">
-                    <span class="text-small"
-                      >Make this headline warmer and mention Saturday
-                      hours</span
-                    >
+                    <span class="text-small">History</span>
                     <span class="text-mono flex flex-col font-mono leading-7">
-                      <span class="text-red">− Gentle care, close to home</span>
                       <span class="text-green"
-                        >+ Gentle care, now open Saturdays</span
+                        >v14 · published by Claude over MCP</span
                       >
-                    </span>
-                    <span class="flex flex-wrap gap-2">
-                      <span class="btn btn-small bg-ink text-white"
-                        >Apply edit</span
-                      >
-                      <span
-                        class="btn btn-small border-line bg-white font-normal"
-                        >Try again</span
-                      >
+                      <span>v13 · published by Cursor over MCP</span>
+                      <span>v12 · published by you</span>
                     </span>
                   </div>
                 </div>
               </div>
             </div>
             <figcaption class="note">
-              Loft concept with example sites. The edit changes one element, and
-              you see it before it lands.
+              Loft concept with example sites. Every publish is a version, with
+              who made it.
             </figcaption>
           </figure>
 
           <div class="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
             <div class="flex flex-col gap-2">
-              <h3 class="card-title">Edit with AI, one element at a time</h3>
+              <h3 class="card-title">Rust on the server</h3>
               <p class="card-text">
-                Select any part of a page and ask for a change. You review the
-                exact edit before it's applied.
+                One small binary holds every site, draft and version in SQLite,
+                backed up continuously to R2.
               </p>
             </div>
             <div class="flex flex-col gap-2">
               <h3 class="card-title">Every publish is kept</h3>
               <p class="card-text">
-                Preview a draft, publish in one click, and roll back to any
-                earlier version straight away.
+                Every publish is kept, so you can roll back to any earlier
+                version straight away.
               </p>
             </div>
             <div class="flex flex-col gap-2">
-              <h3 class="card-title">Domains without the DNS headaches</h3>
+              <h3 class="card-title">React in the browser</h3>
               <p class="card-text">
-                Add a client's domain, send them one DNS record, and
-                certificates are issued for you.
+                Sites, pages, history and enquiries, rendered by React through
+                Inertia. No API layer to keep in sync.
               </p>
             </div>
             <div class="flex flex-col gap-2">
@@ -383,31 +373,31 @@ etag: "3f9a1c"</pre>
             <div class="flex flex-wrap items-center gap-3">
               <p class="eyebrow text-brand-glow">Model Context Protocol</p>
               <span class="chip border-night-pill bg-ink text-night-soft border"
-                >planned</span
+                >live</span
               >
             </div>
             <h2 id="mcp-heading" class="headline text-title">
               Run your website from the AI you already use.
             </h2>
             <p class="text-night-soft max-w-xl text-lg">
-              Every R2C2 site gets an MCP server. Connect Claude, ChatGPT or any
-              MCP client, and manage your site in the same conversation you use
-              for the rest of your business. The AI drafts, shows you a private
-              preview, and publishes only when you say so.
+              The Loft is an MCP server. Connect Claude, Copilot, ChatGPT,
+              Cursor or any MCP client with an access token, and run your sites
+              from the same conversation you use for the rest of your business.
+              The AI drafts, checks and publishes only when you say so.
             </p>
             <dl class="border-night-line flex flex-col gap-4 border-t pt-5">
               <div class="flex flex-col gap-1">
-                <dt class="font-bold">Drafts on a private link</dt>
+                <dt class="font-bold">Checked before it's saved</dt>
                 <dd class="text-small text-night-muted">
-                  Every draft gets an unlisted preview on your own domain. It
-                  expires, and search engines are told not to index it.
+                  Every draft is checked against the site's theme and house
+                  rules, with line numbers the AI can fix on its own.
                 </dd>
               </div>
               <div class="flex flex-col gap-1">
                 <dt class="font-bold">The same rules as the Loft</dt>
                 <dd class="text-small text-night-muted">
                   The AI gets the same permissions, checks and version history
-                  as the Loft, so anything it changes can be rolled back.
+                  as you do, so anything it changes can be rolled back.
                 </dd>
               </div>
               <div class="flex flex-col gap-1">
@@ -427,33 +417,32 @@ etag: "3f9a1c"</pre>
                 goes live.
               </p>
               <p class="note text-night-muted flex flex-col gap-1.5">
-                <span>r2c2 · get_page home</span>
-                <span>r2c2 · edit_element #hours</span>
-                <span>r2c2 · preview_draft</span>
+                <span>r2c2 · get_page /</span>
+                <span>r2c2 · update_page /</span>
+                <span>r2c2 · check_page /</span>
               </p>
               <p class="text-small">
-                I've added "Saturday 9am to 1pm" under your opening hours.
-                Here's the draft:
+                I've added "Saturday 9am to 1pm" under your opening hours. The
+                draft passes every check:
               </p>
               <p class="preview-card">
-                <strong class="text-small">Draft preview · Home</strong>
+                <strong class="text-small">Draft · Home</strong>
                 <span class="note text-night-muted wrap-anywhere"
-                  >harbourdental.com.au/_draft/k7Qx…/ · not indexed · expires in
-                  24 h</span
+                  >harbour-dental.lofty.page/ · 0 errors · 0 warnings</span
                 >
               </p>
               <p class="bubble">Looks good. Publish it.</p>
               <p class="flex flex-col gap-1.5">
                 <span class="note text-mint"
-                  >r2c2 · publish_draft approved by you</span
+                  >r2c2 · publish_page approved by you</span
                 >
                 <span class="text-small"
-                  >Published as version 16. You can roll back any time.</span
+                  >Published. You can roll back any time.</span
                 >
               </p>
             </div>
             <figcaption class="note text-night-muted">
-              Concept conversation with an example site, in any MCP client.
+              Example conversation with an example site, in any MCP client.
             </figcaption>
           </figure>
         </div>
@@ -474,7 +463,7 @@ etag: "3f9a1c"</pre>
             <code>&lt;site-form&gt;</code>,
             <code>&lt;site-booking&gt;</code> and <code>&lt;site-buy&gt;</code>.
             They send to <code>/_api</code> on the site's own domain, never
-            straight to the database.
+            straight to the Loft.
           </p>
         </div>
 
@@ -494,7 +483,7 @@ etag: "3f9a1c"</pre>
             </div>
             <span class="arrow" aria-hidden="true">→</span>
             <div class="tile bg-ink text-paper grow basis-55">
-              <strong>Convex</strong>
+              <strong>Loft server</strong>
               <span class="note text-night-muted leading-relaxed"
                 >verifies the signature · internal functions only</span
               >
@@ -503,8 +492,8 @@ etag: "3f9a1c"</pre>
           <p class="text-slate max-w-3xl">
             Spam stops at the edge before it costs anything. The site always
             comes from the domain, so a request can't claim to be another
-            business. Convex only accepts calls signed by the Worker, and checks
-            every field again.
+            business. The Loft only accepts calls signed by the Worker, and
+            checks every field again.
           </p>
         </div>
 
@@ -574,14 +563,14 @@ etag: "3f9a1c"</pre>
             <div class="stat">
               <dt class="mark text-5xl tabular-nums">0</dt>
               <dd class="card-text">
-                servers, load balancers or certificates to manage
+                servers in the path that serves a visitor
               </dd>
             </div>
           </dl>
           <p class="note">
             Estimate at Cloudflare list prices in October 2026, in US dollars.
-            Excludes the Cloudflare zone plan, image resizing and the Convex
-            backend.
+            Excludes the Cloudflare zone plan, image resizing and the Loft's
+            server.
           </p>
         </div>
       </section>
@@ -632,8 +621,8 @@ etag: "3f9a1c"</pre>
           <p class="text-slate max-w-2xl">
             Publishing runs the other way: the Loft writes a new version to R2,
             and the edge picks it up when its cached copy expires, within a
-            minute. Convex holds the drafts and history; it is never in the path
-            that serves a visitor.
+            minute. The Loft's Rust server holds the drafts and history; it is
+            never in the path that serves a visitor.
           </p>
         </div>
       </section>
@@ -742,8 +731,8 @@ etag: "3f9a1c"</pre>
           >. Served by R2C2.
         </p>
         <p>
-          An independent project, not affiliated with Cloudflare, Convex or
-          Meta.
+          An independent project, not affiliated with Cloudflare, Anthropic,
+          Meta or the Rust Foundation.
         </p>
       </div>
     </footer>
