@@ -1,22 +1,18 @@
 # Deploying to production
 
-Production has five parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
+Production has three parts, all deployed by `.github/workflows/deploy.yml` once CI passes on `master` (or by hand from the Actions tab with **Run workflow**):
 
 | Part     | Where                                                                                                                                                                        | Deploy command                                         |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Convex   | production deployment of project `r2c2`, US East ([ADR-007](decisions/ADR-007-run-convex-in-us-east.md))                                                                     | `vp exec convex deploy` in `packages/backend`          |
 | Edge     | Worker `r2c2-edge-production`, route `*.lofty.page/*`                                                                                                                        | `vp run --filter edge deploy`                          |
-| Loft     | Worker `r2c2-loft` at `https://r2c2-loft.stillscripts.workers.dev` ([ADR-010](decisions/ADR-010-host-the-loft-on-cloudflare-workers.md))                                     | `vp run --filter loft deploy`                          |
 | Server   | The Laravel app at `https://lofty.page`, on a Lightsail VM behind a Cloudflare Tunnel ([ADR-041](decisions/ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md))            | built on a GitHub runner, copied over SSH; see step 10 |
 | Pipeline | Worker `r2c2-pipeline` at `https://r2c2-pipeline.stillscripts.workers.dev`, called by the Laravel server ([ADR-039](decisions/ADR-039-run-the-html-pipeline-in-a-worker.md)) | `vp run --filter pipeline deploy`                      |
 
-Convex goes first so the schema and functions are live before the Workers call them. The server is built alongside, and goes out last, once the pipeline Worker it calls is live. A deploy step whose secrets aren't set yet skips with a notice instead of failing, so pushes before setup stay green. That also means the deploy that runs on merge skips if GitHub's secrets come later; run **Deploy** by hand once they're in.
-
-The Loft stays off `lofty.page`: site pages are served from its subdomains and could set cookies for it ([ADR-015](decisions/ADR-015-give-each-site-a-lofty-page-address.md)). `workers.dev` is on the Public Suffix List, so it's safe there.
+The two Workers go first. The server is built alongside, and goes out last, once the pipeline Worker it calls is live. A deploy step whose secrets aren't set yet skips with a notice instead of failing, so pushes before setup stay green. That also means the deploy that runs on merge skips if GitHub's secrets come later; run **Deploy** by hand once they're in.
 
 ## One-time setup
 
-Steps marked ✋ need the account owner. Run the `wrangler` commands from `apps/edge` (or `apps/loft` where noted) after `vp exec wrangler login`.
+Steps marked ✋ need the account owner. Run the `wrangler` commands from `apps/edge` after `vp exec wrangler login`.
 
 ### 1. DNS ✋
 
@@ -42,42 +38,23 @@ In Resend, add the domain `mail.lofty.page` and copy the records it lists into t
 
 Then create an API key with **Sending access** on `mail.lofty.page` only.
 
-### 4. Convex ✋
+### 4. Turnstile ✋
 
-1. In the Convex dashboard for project `r2c2`, create the production deployment in **US East**.
-2. Under its settings, generate a **production deploy key** with only `deployment:deploy`, which is all CI runs.
-3. Set its environment (from `packages/backend`, `--prod` targets production). Leave `RESEND_TEST_MODE` unset until `mail.lofty.page` verifies, or real sends fail:
+Create the widget that guards every site's forms. Its site key goes in the server's `.env` as `TURNSTILE_SITE_KEY` (step 10), which renders it on published forms, and step 5 gives the edge its secret:
 
 ```bash
-npx convex env set --prod SITES_DOMAIN lofty.page
-npx convex env set --prod SITE_URL https://r2c2-loft.<account>.workers.dev   # after the first Loft deploy prints it
-npx convex env set --prod BETTER_AUTH_SECRET "$(openssl rand -base64 32)"
-npx convex env set --prod R2C2_SIGNING_SECRET "<new secret, also given to the edge>"
-npx convex env set --prod TURNSTILE_SITE_KEY <site key>   # vp exec wrangler turnstile widget create r2c2-prod-forms --domain lofty.page --mode managed
-npx convex env set --prod EMAIL_FROM "R2C2 <enquiries@mail.lofty.page>"
-npx convex env set --prod RESEND_TEST_MODE false
-npx convex env set --prod RESEND_API_KEY <key>
-# R2: an R2 API token with Object Read & Write on r2c2-sites only (R2 › Manage API tokens; its
-# create button can hang, so retry in a window without extensions)
-npx convex env set --prod R2_ACCESS_KEY_ID …
-npx convex env set --prod R2_SECRET_ACCESS_KEY …
-npx convex env set --prod R2_ENDPOINT https://<account-id>.r2.cloudflarestorage.com
-npx convex env set --prod R2_BUCKET r2c2-sites
-# KV sync: an account API token with only Workers KV Storage: Edit (not the CI token below)
-npx convex env set --prod CLOUDFLARE_API_TOKEN …
-npx convex env set --prod CLOUDFLARE_ACCOUNT_ID <account-id>
-npx convex env set --prod CLOUDFLARE_KV_NAMESPACE_ID e8b454708a764955b7cdc54d98f5a541
+vp exec wrangler turnstile widget create r2c2-prod-forms --domain lofty.page --mode managed
 ```
 
 ### 5. Worker secrets
 
-Once both Workers exist (after the first deploy), set their secrets:
+Once the edge exists (after the first deploy) and the VM's `.env` is filled in (step 10), set the edge's secrets from the server's:
 
 ```bash
-vp run --filter @workspace/backend secrets:sync
+vp run --filter edge secrets:sync <vm-ip>
 ```
 
-It copies `R2C2_SIGNING_SECRET` from Convex, fetches `TURNSTILE_SECRET` from the widget whose site key is on Convex, and takes both Convex URLs from the deployment. Then it pipes them to `wrangler secret bulk`: the edge gets `R2C2_SIGNING_SECRET` and `TURNSTILE_SECRET`, and the Loft gets `VITE_CONVEX_URL` and `CONVEX_SITE_URL`. Nothing is written to disk or printed. Run it again after rotating any of them.
+It reads `R2C2_SIGNING_SECRET` and `TURNSTILE_SITE_KEY` from `/srv/r2c2/shared/.env` over SSH as `r2c2`, with the deploy key from step 10 (`~/.ssh/r2c2-deploy`), and fetches `TURNSTILE_SECRET` from the widget with that site key. Then it pipes both secrets to `wrangler secret bulk`. Nothing is written to disk or printed. Run it again after rotating either of them.
 
 ### 6. GitHub ✋
 
@@ -85,12 +62,10 @@ Create a Cloudflare API token for deploys from the **Edit Cloudflare Workers** t
 
 Do this only once the zone is **Active**, because the edge deploy fails while its routes point at a zone that doesn't exist yet. Then, in the repo's **Settings › Environments**, create `production`, limit its deployment branches to `master`, and add:
 
-| Kind     | Name                    | Value                         |
-| -------- | ----------------------- | ----------------------------- |
-| Secret   | `CONVEX_DEPLOY_KEY`     | the production deploy key     |
-| Secret   | `CLOUDFLARE_API_TOKEN`  | the deploy token above        |
-| Variable | `CLOUDFLARE_ACCOUNT_ID` | the account id                |
-| Variable | `VITE_CONVEX_URL`       | `https://<prod>.convex.cloud` |
+| Kind     | Name                    | Value                  |
+| -------- | ----------------------- | ---------------------- |
+| Secret   | `CLOUDFLARE_API_TOKEN`  | the deploy token above |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | the account id         |
 
 ### 7. The pipeline's secret ✋
 
@@ -102,11 +77,11 @@ secret=$(openssl rand -hex 32); echo "$secret" | vp exec wrangler secret put PIP
 
 Only the Laravel server uses this secret, so if the value is lost, run the command again and update the server's `.env`.
 
-`wrangler` is installed in `apps/edge`, `apps/loft` and `apps/pipeline` only. `vp exec wrangler` at the repo root answers "Command 'wrangler' not found".
+`wrangler` is installed in `apps/edge` and `apps/pipeline` only. `vp exec wrangler` at the repo root answers "Command 'wrangler' not found".
 
 ### 8. The Laravel server's enquiry settings ✋
 
-The server takes enquiries at `POST /api/enquiries`, signed by the edge as Convex's intake is. Give it the edge's `R2C2_SIGNING_SECRET` (the one step 4 set on Convex). Without it, intake answers 503. Enquiry emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there once its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`, points at the server ([Cut the edge over to Laravel](#cut-the-edge-over-to-laravel)).
+The server takes enquiries at `POST /api/enquiries`, signed by the edge. Its `R2C2_SIGNING_SECRET` (step 10) is the source of the edge's copy, which step 5 sets. Without it, intake answers 503. Enquiry emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there through its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`.
 
 ### 9. Laravel staff commands
 
@@ -135,7 +110,7 @@ exit
 sudo rm -r /tmp/r2c2-site
 ```
 
-The site lives at `r2c2.lofty.page` and stays on the coming-soon page until it's launched: ask your AI to `launch_site` over MCP. Publishing queues an edge sync, which is skipped until the server has the edge's R2 and Cloudflare settings: see [Cut the edge over to Laravel](#cut-the-edge-over-to-laravel).
+The site lives at `r2c2.lofty.page` and stays on the coming-soon page until it's launched: ask your AI to `launch_site` over MCP. Publishing queues an edge sync, which is skipped until the server has the edge's R2 and Cloudflare settings (step 10). To push a site again by hand, run `./server edge:sync r2c2` (or `--behind` or `--all`).
 
 ### 10. The Laravel server ✋
 
@@ -190,15 +165,20 @@ The app runs on one Amazon Lightsail instance in Sydney ([ADR-041](decisions/ADR
      sudo nano /srv/r2c2/shared/.env
      ```
 
-     Then fill in the five blanks:
+     Then fill in the blanks:
 
-     | Key                    | Where it comes from                                                   |
-     | ---------------------- | --------------------------------------------------------------------- |
-     | `APP_KEY`              | `cargo run -- key:generate --show` in `apps/server`, on your machine  |
-     | `R2C2_SIGNING_SECRET`  | `npx convex env get --prod R2C2_SIGNING_SECRET` in `packages/backend` |
-     | `TURNSTILE_SITE_KEY`   | `npx convex env get --prod TURNSTILE_SITE_KEY`                        |
-     | `RESEND_API_KEY`       | `npx convex env get --prod RESEND_API_KEY`                            |
-     | `HTML_PIPELINE_SECRET` | the value step 7 printed                                              |
+     | Key                                        | Where it comes from                                                                                                                                 |
+     | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+     | `APP_KEY`                                  | `cargo run -- key:generate --show` in `apps/server`, on your machine                                                                                |
+     | `R2C2_SIGNING_SECRET`                      | `openssl rand -hex 32`; step 5 gives the edge the same one                                                                                          |
+     | `TURNSTILE_SITE_KEY`                       | the widget from step 4                                                                                                                              |
+     | `RESEND_API_KEY`                           | the key from step 3                                                                                                                                 |
+     | `HTML_PIPELINE_SECRET`                     | the value step 7 printed                                                                                                                            |
+     | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | an R2 API token with **Object Read & Write** on `r2c2-sites` only (R2 › Manage API tokens; its create button can hang, so retry without extensions) |
+     | `R2_ENDPOINT`, `CLOUDFLARE_ACCOUNT_ID`     | your Cloudflare account id                                                                                                                          |
+     | `CLOUDFLARE_API_TOKEN`                     | an account API token with only **Workers KV Storage: Edit**, not the deploy token from step 6                                                       |
+
+     Leave any of the last five blank and the server still publishes, but nothing reaches the edge. After changing `.env`, run `sudo systemctl restart r2c2-server r2c2-queue`: the queue worker runs the edge syncs.
 
    - **`/etc/litestream.env`**, `root:r2c2`, mode 640, with the R2 token from step 4:
 
@@ -245,8 +225,6 @@ The app runs on one Amazon Lightsail instance in Sydney ([ADR-041](decisions/ADR
 
    A failed release never switches `current`, so the previous release (or none) keeps serving. `/up` answering 502 means the tunnel reaches the VM but nothing listens on port 8000 yet.
 
-Edge sync is off while `.env` leaves any R2 or KV key blank. [Cut the edge over to Laravel](#cut-the-edge-over-to-laravel) fills them in.
-
 #### Logs, rollback and the restore drill
 
 ```bash
@@ -273,73 +251,25 @@ To rebuild the VM, create a new one, update the tunnel's token if you made a new
 
 ## First deploy
 
-1. Run **Deploy** from the Actions tab (or `gh workflow run deploy.yml`). The Loft step prints its `workers.dev` URL.
-2. Set `SITE_URL` on Convex to that origin, then run `vp run --filter @workspace/backend secrets:sync` (step 5). The Workers pick their secrets up straight away, with no second deploy.
+1. Run **Deploy** from the Actions tab (or `gh workflow run deploy.yml`).
+2. Run `vp run --filter edge secrets:sync <vm-ip>` (step 5). The edge picks its secrets up straight away, with no second deploy.
 
 ## Going live
 
-From `packages/backend`:
-
-```bash
-vp exec convex run --prod sites:create '{"name": "R2C2", "slug": "r2c2"}'
-vp exec convex run --prod staff:create '{"email": "…", "name": "…", "password": "…", "site": "r2c2"}'
-vp run site:import -- r2c2 --prod   # add --into <slug> to load sites/r2c2 into a site with another slug
-vp exec convex run --prod domains:attach '{"slug": "r2c2", "hostname": "lofty.page", "kind": "primary"}'
-vp exec convex run --prod domains:attach '{"slug": "r2c2", "hostname": "www.lofty.page", "kind": "redirect"}'
-```
-
-Then sign in to the Loft, publish each page and take the site live. `r2c2.lofty.page` and `www.lofty.page` now redirect to `lofty.page`.
-
-## Cut the edge over to Laravel
-
-Once, to move the edge from Convex to the Laravel server ([plan](plans/cut-edge-over-to-laravel.md)). Afterwards the edge posts every enquiry to `https://lofty.page/api/enquiries`, and the server writes its own sites' files to R2 and their host entries to KV. Convex keeps writing the entries of the sites it published, such as `r2c2-site.lofty.page`, until `remove-convex-backend`. Their pages still load, but their forms stop working: the server doesn't know Convex's site IDs, so it answers 404.
-
-1. **Check the server's enquiry settings (step 8).** On the VM, `/srv/r2c2/shared/.env` must hold the same `R2C2_SIGNING_SECRET` as the edge and the same `TURNSTILE_SITE_KEY` as Convex. From `packages/backend`, `vp exec convex env get --prod <name>` prints each one to compare.
-2. **Merge the PR.** The **Deploy** workflow ships the new edge, with `SERVER_URL=https://lofty.page` as a var in `wrangler.jsonc`. Then remove the old secret, from `apps/edge`:
-
-   ```bash
-   vp exec wrangler secret delete CONVEX_SITE_URL --env production
-   ```
-
-3. **Turn on edge sync.** Add the edge block from `apps/server/deploy/env.production.example` to the VM's `.env`. Convex's own values work: from `packages/backend`, `vp exec convex env get --prod R2_ACCESS_KEY_ID` (and `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`) prints each one. Then restart the server and the queue worker, which runs the sync jobs:
-
-   ```bash
-   ssh ubuntu@<vm-ip>
-   sudo -u r2c2 nano /srv/r2c2/shared/.env
-   sudo systemctl restart r2c2-server r2c2-queue
-   ```
-
-4. **Publish the R2C2 site.** Load the latest `sites/r2c2` and push it to the edge. If the site doesn't exist yet, run `site:create` first (step 9).
-
-   ```bash
-   scp -r sites/r2c2 ubuntu@<vm-ip>:/tmp/r2c2-site   # from the repo root
-   ssh -t ubuntu@<vm-ip>
-   sudo -u r2c2 -i
-   cd /srv/r2c2/current
-   ./server site:import r2c2 /tmp/r2c2-site --publish
-   ./server edge:sync r2c2                             # prints "Synced `r2c2` at revision N."
-   exit
-   sudo rm -r /tmp/r2c2-site
-   ```
-
-5. **Launch it**, if it isn't already: ask your AI to `launch_site` for `r2c2` over MCP. Until then, `r2c2.lofty.page` shows the coming-soon page.
-6. **Check it end to end.** KV and the Worker's cache can take about 60 seconds to catch up.
-   - `curl -sI https://r2c2.lofty.page/ | head -1` answers `HTTP/2 200`, and the page matches `sites/r2c2/index.html`.
-   - Send the contact form on `r2c2.lofty.page`. Its email arrives (in Resend's test inbox while `RESEND_TEST_MODE=true`). `journalctl -u r2c2-server -f` shows the `POST /api/enquiries`.
-   - Change a page over MCP, publish it, and see the change live.
-
-To roll back, point the edge at Convex again, since Convex's intake takes the same path and signature: set `SERVER_URL` in `apps/edge/wrangler.jsonc` to the URL `vp exec convex env get --prod CONVEX_SITE_URL` prints (from `packages/backend`), and deploy.
+Sign up at `lofty.page`, create the R2C2 site and publish it (step 9), then ask your AI to `launch_site` for `r2c2` over MCP. Until then, `r2c2.lofty.page` shows the coming-soon page. KV and the Worker's cache can take about 60 seconds to catch up.
 
 ## Smoke checks
 
 ```bash
-curl -sI https://lofty.page/ | grep -iE 'cf-cache-status|content-security-policy|strict-transport-security|x-content-type-options'
-curl -sI https://lofty.page/ | grep -i cf-cache-status     # HIT on the second request
+curl -sI https://r2c2.lofty.page/ | grep -iE 'cf-cache-status|content-security-policy|strict-transport-security|x-content-type-options'
+curl -sI https://r2c2.lofty.page/ | grep -i cf-cache-status     # HIT on the second request
 curl -sI https://www.lofty.page/about | grep -iE '^(HTTP|location)'   # 301 to https://lofty.page/about
-curl -sI https://nobody.lofty.page/ | head -1               # 404
+curl -sI https://nobody.lofty.page/ | head -1                   # 404
+curl -sI https://lofty.page/up | head -1                        # 200, the Laravel app
 ```
 
-- Send the contact form on `lofty.page` and check the enquiry email arrives and shows in the Loft's inbox.
+- Send the contact form on `r2c2.lofty.page` and check the enquiry email arrives (in Resend's test inbox while `RESEND_TEST_MODE=true`). `journalctl -u r2c2-server -f` shows the `POST /api/enquiries`.
+- Change a page over MCP, publish it, and see the change live.
 - Sign out of the Loft and back in.
 
 ## Cache purge re-test

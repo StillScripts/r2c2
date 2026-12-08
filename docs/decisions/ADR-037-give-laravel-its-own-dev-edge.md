@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Since `remove-convex-backend`, Laravel's dev edge is the only one: it's the edge's `dev` environment, and the Convex dev bucket and namespace are unused.
 
 ## Date
 

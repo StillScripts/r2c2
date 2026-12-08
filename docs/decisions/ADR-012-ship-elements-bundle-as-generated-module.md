@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-038](ADR-038-sync-each-site-whole-from-one-job.md) and `remove-convex-backend`: `vp run --filter @workspace/elements build` writes the bundle to `apps/server/resources/elements/site-elements.js`, which is committed, compiled into the server and uploaded by the edge sync. CI still fails if it drifts.
 
 ## Date
 

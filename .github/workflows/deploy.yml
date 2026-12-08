@@ -1,9 +1,8 @@
 name: Deploy
 
-# Deploys production once CI passes on master: Convex first, so the schema and functions
-# are live before the Workers that call them, then the edge, then the Loft, then the pipeline
-# Worker the Laravel server calls. Meanwhile an ARM runner builds the Laravel server, which
-# goes to the VM over SSH once the Workers are live (ADR-041).
+# Deploys production once CI passes on master: the edge, then the pipeline Worker the Laravel
+# server calls. Meanwhile another runner builds the Laravel server, which goes to the VM over
+# SSH once the Workers are live (ADR-041).
 # One-time setup (secrets, variables, DNS) is in docs/deploy.md.
 on:
   workflow_run:
@@ -30,12 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     env:
-      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      # Inlined into the Loft's browser bundle at build time; its server reads its own
-      # copy from the Worker's secrets
-      VITE_CONVEX_URL: ${{ vars.VITE_CONVEX_URL }}
     # Each step skips with a notice until its secrets are set (a job-level `if` can't
     # read secrets), and a failed step stops the ones after it
     steps:
@@ -45,34 +40,13 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
-      - name: Deploy Convex
-        working-directory: packages/backend
-        run: |
-          if [ -z "$CONVEX_DEPLOY_KEY" ]; then
-            echo "::notice::CONVEX_DEPLOY_KEY isn't set, so Convex wasn't deployed. See docs/deploy.md."
-            exit 0
-          fi
-          vp exec convex deploy
-      - name: Deploy the edge
+      - name: Deploy the Workers
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the edge wasn't deployed. See docs/deploy.md."
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the Workers weren't deployed. See docs/deploy.md."
             exit 0
           fi
           vp run --filter edge deploy
-      - name: Deploy the Loft
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$VITE_CONVEX_URL" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID or VITE_CONVEX_URL isn't set, so the Loft wasn't deployed. See docs/deploy.md."
-            exit 0
-          fi
-          vp run --filter loft deploy
-      - name: Deploy the pipeline
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID isn't set, so the pipeline wasn't deployed. See docs/deploy.md."
-            exit 0
-          fi
           vp run --filter pipeline deploy
 
   # The same commit and conditions as `deploy`, run alongside it. The runner's CPU must match the

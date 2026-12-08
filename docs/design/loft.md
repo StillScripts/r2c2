@@ -4,9 +4,9 @@ How the Loft should look and behave from here on: a calm, conversation-first pla
 
 - **Source:** the "The Loft — Concepts" canvas in Claude Design, page "Talk to it" (private to Daniel).
 - **Reference markup:** [`loft/reference/`](loft/reference/) holds the canvas source for every screen. See [Reading the reference files](#13-reading-the-reference-files).
-- **Scenes:** [`apps/loft/public/views/`](../../apps/loft/public/views/) holds the three views as standalone SVG, served by the Loft as they are.
+- **Scenes:** [`apps/server/resources/images/views/`](../../apps/server/resources/images/views/) holds the three views as standalone SVG, bundled by the Loft as they are.
 - **Status:** draft, 28 October 2026.
-- **Stack (4 December 2026):** the Loft is being rebuilt from this spec on Laravel Rust with Inertia and React ([ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md), [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md)). Where this spec names Convex, `apps/loft` or TanStack routes (§5, §9, §12), read the equivalent in `apps/server`; the [epic plan](../plans/replace-convex-with-laravel-rust.md) maps the tasks.
+- **Stack (8 December 2026):** the Loft runs on Laravel Rust with Inertia and React in `apps/server` ([ADR-023](../decisions/ADR-023-rebuild-backend-on-laravel-rust.md), [ADR-026](../decisions/ADR-026-rebuild-the-loft-on-inertia.md)), and the TanStack Loft it replaced is gone. Where this spec names TanStack routes or live queries (§5, §9, §12), read the equivalent Inertia pages and server routes.
 
 Related: [ADR-017](../decisions/ADR-017-call-loft-scenes-views.md) (views, not themes), [SPEC §1](../../SPEC.md#1-milestone-1) (the Loft should feel calm), [SPEC §11](../../SPEC.md#11-later-specs-outlines) (AI editing), [SPEC §12](../../SPEC.md#12-html-house-rules) (house rules).
 
@@ -222,11 +222,11 @@ Then add `glass` and `lamp` variants to the `Button` cva in `packages/ui/src/com
 
 ## 5. Views
 
-| Id        | Label   | Mood                                                          | File                                                      |
-| --------- | ------- | ------------------------------------------------------------- | --------------------------------------------------------- |
-| `harbour` | Harbour | City at dusk: skyline, an arch bridge, lit windows on water   | [`harbour.svg`](../../apps/loft/public/views/harbour.svg) |
-| `coast`   | Coast   | Golden afternoon: sandstone cliff, sea, a lighthouse, a beach | [`coast.svg`](../../apps/loft/public/views/coast.svg)     |
-| `alps`    | Alps    | Blue hour: snowy peaks, pines, a lit chalet, the moon         | [`alps.svg`](../../apps/loft/public/views/alps.svg)       |
+| Id        | Label   | Mood                                                          | File                                                                  |
+| --------- | ------- | ------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `harbour` | Harbour | City at dusk: skyline, an arch bridge, lit windows on water   | [`harbour.svg`](../../apps/server/resources/images/views/harbour.svg) |
+| `coast`   | Coast   | Golden afternoon: sandstone cliff, sea, a lighthouse, a beach | [`coast.svg`](../../apps/server/resources/images/views/coast.svg)     |
+| `alps`    | Alps    | Blue hour: snowy peaks, pines, a lit chalet, the moon         | [`alps.svg`](../../apps/server/resources/images/views/alps.svg)       |
 
 In the canvas source the Harbour view's id is `city`. Use `harbour` in code.
 
@@ -234,7 +234,7 @@ In the canvas source the Harbour view's id is `city`. Use `harbour` in code.
 
 1. **Scene SVG.** It's 1440×900 and fills the screen, cropped like `preserveAspectRatio="xMidYMax slice"`: centred horizontally, bottom-anchored, so the horizon and foreground stay in frame at any size. As an `<img>`, that's `object-fit: cover; object-position: center bottom`. The files are self-contained, with no scripts or external references.
 2. **Vignette.** `radial-gradient(130% 100% at 50% 35%, transparent 55%, rgba(5,7,15,0.5) 100%)`.
-3. **Window frame (desktop only).** All colour `#0b0e18`: a 14px top beam, a 6px transom at 22% height (85% opacity), and 10px mullions centred at 33.333% and 66.666% (90% opacity). Add [`window-plant.svg`](../../apps/loft/public/views/window-plant.svg) at 300×340, `left: -30px; bottom: -20px`. The frame is what makes it feel like you're inside a room. Leave it off on phones, where it crowds a narrow screen.
+3. **Window frame (desktop only).** All colour `#0b0e18`: a 14px top beam, a 6px transom at 22% height (85% opacity), and 10px mullions centred at 33.333% and 66.666% (90% opacity). Add [`window-plant.svg`](../../apps/server/resources/images/views/window-plant.svg) at 300×340, `left: -30px; bottom: -20px`. The frame is what makes it feel like you're inside a room. Leave it off on phones, where it crowds a narrow screen.
 4. **Screen dim**, if the screen asks for one (§4.2).
 5. **Content.**
 
@@ -242,7 +242,7 @@ All of these layers are decorative: `aria-hidden="true"` and `pointer-events: no
 
 **Behaviour:**
 
-- Each user picks a view, saved in Convex so it follows them across devices. Default to Harbour for new users (§14).
+- Each user picks a view, saved on their account (`users.view`) so it follows them across devices. Default to Harbour for new users (§14).
 - The switcher lives in the menu that the view pill (the view's name, the time and your avatar) opens, on every screen size, next to your email and Sign out. Switching cross-fades the views.
 - The view pill shows the view's name and the local time, in mono (`7:12 pm`). On a phone it shrinks to the avatar.
 - Picking a view by time of day (Coast in the morning, Harbour at night) is a nice later idea, not part of v1.
@@ -394,7 +394,7 @@ Build the AI's tools in v1 as plain backend functions with zod inputs, so the MC
 ## 12. Fitting it into the codebase (_suggested_)
 
 - **`packages/ui`:** the tokens and utilities from §4.7, fonts, `glass` and `lamp` button variants, and glass versions of Input and Card.
-- **`apps/loft/src/components/loft/`:** `LoftView`, `Shell`, `CoreInput`, `ActivityList`, `Message`, `ResultCard`, `BackgroundPanel`, `PlanCard`, `VoiceOrb` and `PublishSheet`.
+- **`apps/server/resources/js/components/`:** `LoftView`, `Shell`, `CoreInput`, `ActivityList`, `Message`, `ResultCard`, `BackgroundPanel`, `PlanCard`, `VoiceOrb` and `PublishSheet`.
 - **Routes:** Home becomes `_authed/index.tsx`. Conversations get their own route (for example `_authed/talk/$threadId.tsx`) so they can be linked and resumed. The existing site, page, editor, history and enquiry routes stay, inside the new shell, and are reached from the site switcher, result cards and "Open the HTML".
 - **Previews:** thumbnails and Preview reuse `PreviewFrame` and `usePreview` from `components/page-preview.tsx`.
 - **Backend:** a per-user preferences table (`view`, `lastSeenAt` for "since your last visit"), conversation threads and messages, and a jobs table with progress. All of them are read through live queries, so the jobs pill and "Lately" update by themselves.
@@ -406,7 +406,7 @@ The `.dc.html` files are Claude Design source, not production code. Read them fo
 - **Values are exact.** Inline `style="…"` attributes are the real sizes, colours and spacing. Shared materials (`.glass`, `.lamp`) are defined in each file's `<helmet><style>`.
 - **Markup is a template.** `{{name}}` is a value from `renderVals()` in the script at the bottom of the file, `<sc-for list>` repeats, and `<sc-if value>` branches.
 - **Sample data lives in the script.** Activity rows, tool steps and the voice bars are in `renderVals()`.
-- **Scenes are imported.** `<dc-import name="Scene" view="coast">` places the view (`Scene.dc.html`). The standalone SVGs in [`apps/loft/public/views/`](../../apps/loft/public/views/) are the same art.
+- **Scenes are imported.** `<dc-import name="Scene" view="coast">` places the view (`Scene.dc.html`). The standalone SVGs in [`apps/server/resources/images/views/`](../../apps/server/resources/images/views/) are the same art.
 - **Build accessible, responsive React** with the shared components, not a copy of the markup. All copy in the files is final unless it's in `[BRACKETS]`.
 
 ## 14. Open questions

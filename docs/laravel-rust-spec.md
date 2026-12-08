@@ -5,7 +5,7 @@ A spec for rebuilding r2c2 as a Laravel Rust application. Written for a coding a
 > **Amended 2026-12-04.** The review in [the epic plan](plans/replace-convex-with-laravel-rust.md) and ADR-023 to ADR-030 are folded in below. Section 11 holds the spike's answers. SQLite is the only database (ADR-024), and nothing is imported from Convex.
 
 - Visual reference for this design: https://claude.ai/artifact/LRtR6v7cNQ84SFEs1qwudD
-- Existing app (Convex + TypeScript), the reference for behaviour: this repo
+- Existing app (Convex + TypeScript), the reference for behaviour: this repo before `remove-convex-backend`, in its git history
 - Framework docs: https://laravel.com/rust/docs
 
 ## 1. What we are building

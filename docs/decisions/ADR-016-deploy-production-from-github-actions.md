@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-041](ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md) and `remove-convex-backend`: the workflow deploys the edge and the pipeline Worker, then the Laravel server over SSH. The Convex and TanStack Loft steps and their secrets are gone.
 
 ## Date
 

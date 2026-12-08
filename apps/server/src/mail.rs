@@ -7,7 +7,7 @@ use crate::models::{Enquiry, Form, Page, Site};
 /// Resend's inbox for test sends, which gets every enquiry email while test mode is on.
 pub const TEST_INBOX: &str = "delivered@resend.dev";
 
-/// Tells a site's members about a new enquiry, in plain text, as Convex's `enquiryEmailText` did.
+/// Tells a site's members about a new enquiry, in plain text.
 #[derive(Debug, Clone)]
 pub struct NewEnquiry {
     pub subject: String,

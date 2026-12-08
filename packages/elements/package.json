@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "vp pack"
+    "build": "vp pack && (cmp -s dist/site-elements.js ../../apps/server/resources/elements/site-elements.js || cp dist/site-elements.js ../../apps/server/resources/elements/)"
   },
   "devDependencies": {
     "@types/node": "catalog:",
