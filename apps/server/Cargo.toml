@@ -20,7 +20,7 @@ getrandom = "0.4.3"
 hex = "0.4.3"
 hmac = "0.13"
 html5ever = "0.40"
-laravel-rust = { version = "0.2", features = [
+laravel-rust = { version = "0.3", features = [
   "database-sqlite",
   "redis",
   "sqs",
