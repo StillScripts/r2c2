@@ -25,11 +25,7 @@ export default defineConfig({
     ignorePatterns: [
       "pnpm-lock.yaml",
       "**/*.gen.ts",
-      "**/convex/_generated/**",
-      ".claude/skills/convex*/**",
-      "packages/backend/{AGENTS,CLAUDE}.md",
       "docs/design/loft/**",
-      "apps/loft/public/views/**",
       // Written by packages/html/src/parity.test.ts, which compares it byte for byte
       "apps/server/tests/fixtures/html-parity.json",
       // The built elements bundle, which apps/server hashes as it is

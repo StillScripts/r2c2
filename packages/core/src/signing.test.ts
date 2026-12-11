@@ -115,7 +115,7 @@ describe("verify", () => {
 describe("verifyRequest", () => {
   const encoded = new TextEncoder().encode(body)
   const signedRequest = (headers: Record<string, string>) =>
-    new Request(`https://convex.test${request.path}`, {
+    new Request(`https://server.test${request.path}`, {
       method: "POST",
       headers,
     })

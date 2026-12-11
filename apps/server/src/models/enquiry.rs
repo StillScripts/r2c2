@@ -170,8 +170,8 @@ impl Enquiry {
     }
 }
 
-/// Checks submitted values against the form's fields, as `fieldErrors` in Convex's
-/// `enquiries.ts` did. Fields the form doesn't declare are left for the caller to drop.
+/// Checks submitted values against the form's fields. Fields the form doesn't declare are left
+/// for the caller to drop.
 fn field_errors(fields: &[FormField], data: &HashMap<String, String>) -> FieldErrors {
     let mut errors = FieldErrors::new();
     for field in fields {
@@ -196,7 +196,7 @@ fn field_errors(fields: &[FormField], data: &HashMap<String, String>) -> FieldEr
     errors
 }
 
-/// `^[^\s@]+@[^\s@]+\.[^\s@]+$`, the check the Loft and Convex use.
+/// `^[^\s@]+@[^\s@]+\.[^\s@]+$`: a loose check of the address's shape.
 fn looks_like_email(value: &str) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
         return false;

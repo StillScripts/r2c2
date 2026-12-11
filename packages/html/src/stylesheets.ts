@@ -1,4 +1,4 @@
-// Finds the stylesheets Tailwind's compiler imports, on disk (Node, including Convex). Under
+// Finds the stylesheets Tailwind's compiler imports, on disk (Node, as in tests). Under
 // workerd, the package's `#stylesheets` import resolves to `stylesheets.worker.ts` instead.
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -12,8 +12,7 @@ const isTailwind = (id: string) =>
 
 async function loadStylesheet(id: string, base: string) {
   const file = isTailwind(id)
-    ? // Convex installs external packages outside the module tree, where only
-      // the ESM resolver can find them
+    ? // The ESM resolver finds Tailwind wherever it's installed, whatever `base` is
       fileURLToPath(
         import.meta.resolve(id === "tailwindcss" ? "tailwindcss/index.css" : id)
       )

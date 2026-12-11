@@ -4,39 +4,21 @@ packages:
 
 catalog:
   "@astrojs/starlight": 0.42.6
-  "@aws-sdk/client-s3": 3.1156.0
   "@cloudflare/vite-plugin": 1.65.0
   "@cloudflare/vitest-plugin": 1.4.7
-  "@convex-dev/better-auth": 0.12.5
-  "@convex-dev/react-query": 0.1.0
-  "@convex-dev/resend": 0.2.10
-  "@convex-dev/table-history": 0.1.6
-  "@convex-dev/r2": 0.10.4
-  "@convex-dev/rate-limiter": 0.4.2
-  "@edge-runtime/vm": 5.0.0
   "@cloudflare/workers-types": 5.20261019.1
   "@base-ui/react": 1.9.0
   "@fontsource-variable/archivo": 5.3.0
   "@fontsource-variable/inter": 5.3.0
   "@fontsource-variable/jetbrains-mono": 5.3.0
   "@fontsource/instrument-serif": 5.3.0
-  "@tailwindcss/vite": 4.3.3
   "@types/sanitize-html": 2.16.2
-  "@tanstack/react-query": 5.104.5
-  "@tanstack/react-router": 1.170.46
-  "@tanstack/react-router-ssr-query": 1.167.3
-  "@tanstack/react-start": 1.169.4
   "@types/node": 24.19.2
   "@types/react": 19.3.0
   "@types/react-dom": 19.3.0
-  "@vitejs/plugin-react": 6.1.2
   astro: 7.3.8
   class-variance-authority: 0.7.1
-  better-auth: 1.6.33
   cn: 0.5.0
-  convex: 1.48.0
-  convex-helpers: 0.1.129
-  convex-test: 0.0.65
   dom-serializer: 3.1.1
   domhandler: 6.0.1
   domutils: 4.0.2
@@ -62,16 +44,9 @@ overrides:
 peerDependencyRules:
   allowedVersions:
     vite: "*"
-    "better-auth>vitest": "5"
 
 allowBuilds:
   esbuild: true
   workerd: true
   "@vgpu/adapter-node": false
   webgpu: false
-
-permissions:
-  "@tanstack/react-router":
-    skills: true
-  "@tanstack/react-start":
-    skills: true

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Its Convex rule ended when `remove-convex-backend` deleted Convex; the Rust server returns failures as `Result` values, which fits the same house style.
 
 ## Date
 

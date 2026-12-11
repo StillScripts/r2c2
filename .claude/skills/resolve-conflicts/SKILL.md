@@ -5,7 +5,7 @@ description: Resolve Git merge conflicts by understanding why each side changed,
 
 # Resolve Conflicts
 
-> **Source:** adapted from [`warpdotdev/common-skills` › `.agents/skills/resolve-merge-conflicts`](https://github.com/warpdotdev/common-skills/tree/main/.agents/skills/resolve-merge-conflicts), copied 2026-10-25 (MIT, see `LICENSE.txt`). **Changes:** renamed from `resolve-merge-conflicts`; script path points at `.claude/skills/`; adds bringing the default branch into a PR by merge, never rebase; adds reading each side's intent before resolving and never dropping behaviour (an idea from Matt Pocock's `resolving-merge-conflicts`); adds rules for this repo's lockfile, generated Convex API and task files; validates with `vp` and names the merge commit to match ADR-002.
+> **Source:** adapted from [`warpdotdev/common-skills` › `.agents/skills/resolve-merge-conflicts`](https://github.com/warpdotdev/common-skills/tree/main/.agents/skills/resolve-merge-conflicts), copied 2026-10-25 (MIT, see `LICENSE.txt`). **Changes:** renamed from `resolve-merge-conflicts`; script path points at `.claude/skills/`; adds bringing the default branch into a PR by merge, never rebase; adds reading each side's intent before resolving and never dropping behaviour (an idea from Matt Pocock's `resolving-merge-conflicts`); adds rules for this repo's lockfile and task files; validates with `vp` and names the merge commit to match ADR-002.
 
 Resolve conflicts so that both sides' intended behaviour survives. Keep context small: start with a summary, then work through one conflicted file at a time, and open a whole file only when the compact view isn't enough.
 
@@ -58,7 +58,6 @@ This prints nearby context, the `ours` / `base` / `theirs` sections for each hun
 | File                                                           | Resolution                                                                                                                                                               |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pnpm-lock.yaml`                                               | Never hand-edit. Take either side (`git checkout --theirs -- pnpm-lock.yaml`), resolve `package.json` and `pnpm-workspace.yaml`, then run `vp install` to regenerate it. |
-| `packages/backend/convex/_generated/*`                         | Keep both sides' modules and components. These are hand-edited until `convex dev` regenerates them.                                                                      |
 | `tasks/**`, `docs/plans/**`, `docs/decisions/**`               | Keep both sides' entries. If both added an ADR with the same number, renumber this branch's ADR to the next free number and update links to it.                          |
 | `skills-lock.json`, `.claude/settings.json`, `AGENTS.md` lists | Keep both sides' entries, in alphabetical order where the list already is.                                                                                               |
 

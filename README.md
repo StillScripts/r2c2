@@ -1,37 +1,55 @@
 # R2C2
 
-React + R2, Convex + Cloudflare. See `SPEC.md` for what we're building and `tasks/` for the work.
+**Rust + React, Cloudflare + Claude.** An open-source architecture for running many websites from one Cloudflare Worker. Your AI writes the pages, the Loft freezes them to plain HTML, and Cloudflare serves them from the edge, so a visit almost never runs any code.
+
+| Letter | Part           | What it does                                                                                                                               |
+| ------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **R**  | **Rust**       | The Loft's server (`apps/server`, Laravel for Rust): sites, drafts, versions, publishing, enquiries and the MCP server                     |
+| **R**  | **React**      | The Loft's front end, rendered through Inertia                                                                                             |
+| **C**  | **Cloudflare** | The edge: domains, R2 storage, KV routing, the cache and the Worker that serves every site                                                 |
+| **C**  | **Claude**     | The way in: connect Claude (or Copilot, ChatGPT, Cursor or any MCP client) to the Loft's MCP server and run your sites from a conversation |
+
+The Loft runs at [lofty.page](https://lofty.page). See `SPEC.md` for what we're building, `docs/deploy.md` for production and `tasks/` for the work.
+
+## The repo
+
+| Path                | What it is                                                                  |
+| ------------------- | --------------------------------------------------------------------------- |
+| `apps/server`       | The Loft: Rust server, React front end, MCP at `/api/mcp`                   |
+| `apps/edge`         | The Worker that serves every site from R2 and takes their form posts        |
+| `apps/pipeline`     | The Worker the server calls to compile Tailwind and validate page structure |
+| `apps/docs`         | The docs site                                                               |
+| `packages/html`     | The page checks and Tailwind compile the pipeline Worker runs               |
+| `packages/core`     | Contracts shared by the edge, the pipeline and the server                   |
+| `packages/elements` | The custom elements sites use, such as `<site-form>`                        |
+| `packages/ui`       | Shared React components                                                     |
+| `sites/r2c2`        | The R2C2 marketing site, the first site on R2C2                             |
 
 ## Getting started
 
-Needs Node 24 and [Vite+](https://viteplus.dev/guide/) (`vp`), which manages pnpm for you.
+Needs Node 24, [Vite+](https://viteplus.dev/guide/) (`vp`), which manages pnpm for you, and a Rust toolchain for `apps/server`.
 
 ```bash
-vp install   # install every workspace package
-vp run dev   # start the Loft (:3000), the edge (:8787) and convex dev
-vp run --filter docs dev # start the docs site
-vp check     # format, lint and type check the whole repo
-vp test      # run every package's tests
-vp run build # build every app
+vp install                        # install every workspace package
+vp run --filter server dev        # the Loft: server, queue worker and Vite
+vp run --filter pipeline dev      # the pipeline Worker (:8788), which saving a page needs
+vp run --filter edge dev          # the edge Worker (:8787)
+vp run --filter docs dev          # the docs site
+vp check                          # format, lint and type check the whole repo
+vp test                           # run every package's tests
+vp run --filter server rust:check # cargo fmt and clippy
+vp run --filter server rust:test  # the server's tests
 ```
 
-Versions are pinned once, in the `catalog` in `pnpm-workspace.yaml`; packages depend on
-`catalog:`. Internal packages ship as source and are used with `workspace:*`.
-
-## Adding components
-
-To add shadcn components for the Loft, run this from the repo root:
+To load the marketing site locally, seed the database (it makes `test@example.com` and the `r2c2` site), then import `sites/r2c2` with the pipeline Worker running:
 
 ```bash
-vp dlx shadcn@latest add button -c apps/loft
+cd apps/server
+cargo run -- db:seed
+cargo run -- site:import r2c2 ../../sites/r2c2 --publish
 ```
 
-This puts the components in `packages/ui/src/components`. Import them from the `ui`
-package:
-
-```tsx
-import { Button } from "@workspace/ui/components/button"
-```
+Versions are pinned once, in the `catalog` in `pnpm-workspace.yaml`; packages depend on `catalog:`. Internal packages ship as source and are used with `workspace:*`.
 
 ## License
 

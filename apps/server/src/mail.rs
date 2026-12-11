@@ -24,7 +24,7 @@ pub async fn send_verification_link(verification: &EmailVerification<User>, user
     }
 }
 
-/// Tells a site's members about a new enquiry, in plain text, as Convex's `enquiryEmailText` did.
+/// Tells a site's members about a new enquiry, in plain text.
 #[derive(Debug, Clone)]
 pub struct NewEnquiry {
     pub subject: String,

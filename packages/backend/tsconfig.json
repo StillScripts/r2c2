@@ -1,8 +1,0 @@
-{
-  "extends": "../../tsconfig.json",
-  "include": ["convex", "test", "*.ts"],
-  "compilerOptions": {
-    "lib": ["ES2022", "DOM"],
-    "types": ["vite-plus/client"]
-  }
-}
