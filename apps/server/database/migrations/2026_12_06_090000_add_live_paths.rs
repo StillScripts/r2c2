@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// Where each page is served, so a page moved with `update_page` keeps serving at its old path
 /// until its next release (plan: port-publishing-to-laravel).
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("pages", |table| {
             table.string("live_path").nullable();

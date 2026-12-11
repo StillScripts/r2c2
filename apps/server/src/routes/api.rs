@@ -18,6 +18,4 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate::via::<AccessTokens>()).group(|route| {
         route.any("/mcp", mcp::handle);
     });
-
-    route.fallback(async || laravel::abort(404));
 }
