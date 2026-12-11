@@ -1,3 +1,5 @@
+mod common;
+
 use app::html::FormField;
 use app::mail::{NewEnquiry, TEST_INBOX};
 use app::models::{Enquiry, Form, Membership, Page, Role, Site, User};
@@ -139,13 +141,7 @@ async fn takes_a_post_without_a_source(app: Application) -> laravel::Result<()> 
     Ok(())
 }
 
-fn test_mode_app() -> Application {
-    app::testing::configure()
-        .with_envs([("RESEND_TEST_MODE", "true")])
-        .create()
-}
-
-#[laravel::test(app = test_mode_app)]
+#[laravel::test(app = common::test_mode_app)]
 async fn sends_to_the_test_inbox_in_test_mode(app: Application) -> laravel::Result<()> {
     let Setup { site, .. } = setup().await?;
     let mail = mail::fake();

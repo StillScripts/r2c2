@@ -1,11 +1,28 @@
+use laravel::auth::{EmailVerification, VerificationEmail};
 use laravel::mail::{self, Mailable, Message};
 use laravel::url;
 
-use crate::config::services::Enquiries;
-use crate::models::{Enquiry, Form, Page, Site};
+use crate::config::services::Resend;
+use crate::models::{Enquiry, Form, Page, Site, User};
 
-/// Resend's inbox for test sends, which gets every enquiry email while test mode is on.
+/// Resend's inbox for test sends, which gets every email while test mode is on.
 pub const TEST_INBOX: &str = "delivered@resend.dev";
+
+fn is_test_mode() -> bool {
+    laravel::config().section::<Resend>().test_mode
+}
+
+/// Queues the link that verifies `user`'s email, or sends it to Resend's test inbox in test mode.
+pub async fn send_verification_link(verification: &EmailVerification<User>, user: &User) -> laravel::Result<()> {
+    let email = VerificationEmail {
+        url: verification.url(user)?,
+    };
+    if is_test_mode() {
+        mail::to(TEST_INBOX).queue(email).await
+    } else {
+        mail::to(user).queue(email).await
+    }
+}
 
 /// Tells a site's members about a new enquiry, in plain text.
 #[derive(Debug, Clone)]
@@ -70,7 +87,7 @@ impl NewEnquiry {
         if members.is_empty() {
             return Ok(());
         }
-        if laravel::config().section::<Enquiries>().resend_test_mode {
+        if is_test_mode() {
             self.text
                 .push_str(&format!("\n\n(Test mode: for {})", members.join(", ")));
             mail::to(TEST_INBOX).queue(self).await?;

@@ -62,8 +62,12 @@ pub struct Enquiries {
     /// without one.
     #[env("R2C2_SIGNING_SECRET")]
     pub signing_secret: Option<String>,
-    /// On unless set to false, so development never emails real members: every enquiry email
-    /// goes to Resend's test inbox instead.
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct Resend {
+    /// On unless set to false, so development never emails real people: every enquiry and
+    /// verification email goes to Resend's test inbox instead.
     #[env("RESEND_TEST_MODE", default = true)]
-    pub resend_test_mode: bool,
+    pub test_mode: bool,
 }
