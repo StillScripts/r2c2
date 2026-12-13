@@ -1,6 +1,7 @@
 ---
 title: Add a media library to each site
 created: 2026-12-13
+completed: 2026-12-13
 plan: docs/plans/add-site-media-library.md
 ---
 
