@@ -22,6 +22,8 @@ What we know:
 
 The site's KV entry carries its revision, and the gateway passes `props: { siteId, revision }` to the renderer. A publish, rollback or any other sync gives the site a new revision, so Workers Cache looks the pages up under new keys and old entries age out. Pages and the site's 404 get `public, max-age=0, must-revalidate, s-maxage=31536000`: the edge keeps them until the next revision, and browsers check back on every visit with the etag.
 
+Only the renderer caches. `wrangler.jsonc` turns Workers Cache off for the default entrypoint, the gateway, through `exports`. Otherwise the gateway's own response is cached too, keyed on path without the host, and a hit returns before the gateway reads the revision. The first deploy left it on, and a new revision changed nothing in production until this was fixed. That is also the likely reason purge from the renderer appeared to fail in the T05 spike: the gateway's cached copy answered first.
+
 Nothing purges a site. An entry without a revision (one written before this change) caches under `"0"` until its next sync.
 
 Lofty's own home page isn't served by the Worker. It goes through the zone's cache under a Cache Rule, with `s-maxage=31536000`, and the deploy workflow purges `https://lofty.page/` by URL after each release.

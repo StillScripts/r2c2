@@ -48,6 +48,10 @@ After deploying, run `edge:sync` for every site so their route entries carry a r
 
 `/_drafts` (no trailing slash, or nothing after the prefix) is normalised to a page path and gets the site's 404 with the 60 s cache. Send it to the draft branch so it gets `no-store` like any other missing draft.
 
+### Follow-up: turn off caching for the gateway
+
+After deploy, a new revision didn't refresh `r2c2.lofty.page/`. Workers Cache caches every entrypoint by default, the gateway included, and its key has no host, so the gateway's cached response answered before it read KV. `wrangler.jsonc` now turns caching off for the `default` entrypoint and keeps it for `Renderer` (per-entrypoint `exports`, Wrangler 4.107+).
+
 ## Alternatives considered
 
 - **Re-test `ctx.cache.purge` on the zone and bring back the signed purge route (T08).** This adds a signed route, a secret, and a purge call from the sync job, and it depends on a feature that failed once. Revisions need none of that. Rejected; T08 moves to `wont-do/`.
