@@ -20,6 +20,8 @@ getrandom = "0.4.3"
 hex = "0.4.3"
 hmac = "0.13"
 html5ever = "0.40"
+# Turns a client domain typed in Unicode into the ASCII form DNS and Cloudflare use.
+idna = "1.1"
 # Reads an image's type and size from its first bytes, for the media library.
 imagesize = { version = "0.14", default-features = false, features = [
   "gif",
@@ -37,6 +39,9 @@ laravel-rust = { version = "0.3", features = [
 lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
 lol_html = "3.0.3"
 mimalloc = "0.1"
+# The Public Suffix List: refuses bare suffixes like `co.uk` as client domains, and finds the
+# registrable domain Turnstile lists.
+psl = "2.1.277"
 rmcp = { version = "3.12", features = [
   "server",
   "macros",

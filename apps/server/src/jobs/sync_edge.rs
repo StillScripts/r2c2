@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::edge::{
     CONCURRENT_PUTS, CSS, ELEMENTS_JS, ELEMENTS_PREFIX, Edge, HTML, JS, Put, asset_key, elements_key, live_key,
-    put_all, route_key, version_key,
+    put_all, route_key, sync_lock, version_key,
 };
 use crate::models::{Domain, Page, PageVersion, Release, Site, Stylesheet};
 
@@ -35,7 +35,7 @@ impl SyncEdge {
         };
 
         site.ensure_address().await?;
-        let synced = cache::lock(&format!("edge-sync:{}", site.id), 10.minutes())?
+        let synced = cache::lock(&sync_lock(site.id), 10.minutes())?
             .get(async || sync(&edge, &site).await)
             .await?;
         if synced.is_none() {
@@ -49,6 +49,40 @@ impl SyncEdge {
             .synced_revision(self.revision)
             .await?;
 
+        Ok(())
+    }
+}
+
+/// Deletes the route of a hostname the site no longer has, which `SyncEdge` can't see once its
+/// row is gone. It holds the site's sync lock, so a sync that read the hostname before it was
+/// removed can't write the route back afterwards.
+#[derive(Queueable)]
+pub struct ForgetHostname {
+    pub site_id: u64,
+    pub hostname: String,
+}
+
+#[job(name = "edge.forget-hostname", retry_for = 1.hours(), max_errors = 5, backoff = [5.seconds(), 30.seconds(), 2.minutes(), 10.minutes()])]
+impl ForgetHostname {
+    async fn handle(self, attempt: &Attempt) -> laravel::Result<()> {
+        let Some(edge) = Edge::configured() else {
+            return Ok(());
+        };
+        // Another site may have added the hostname since, and its sync owns the route now.
+        if Domain::query()
+            .filter(Domain::hostname.eq(&self.hostname))
+            .exists()
+            .await?
+        {
+            return Ok(());
+        }
+        let key = route_key(&self.hostname);
+        let forgot = cache::lock(&sync_lock(self.site_id), 10.minutes())?
+            .get(async || edge.delete_routes(std::slice::from_ref(&key)).await)
+            .await?;
+        if forgot.is_none() {
+            attempt.release(10.seconds());
+        }
         Ok(())
     }
 }

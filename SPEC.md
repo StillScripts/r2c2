@@ -251,7 +251,7 @@ If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and
 
 **MCP server.** Live at `/api/mcp` on the Loft (Streamable HTTP, `rmcp`), authenticated with personal access tokens made in the Loft ([ADR-033](docs/decisions/ADR-033-serve-mcp-with-rmcp-and-access-tokens.md)). Its tools cover sites, members, pages, drafts, publishing and launching. Still to come: OAuth 2.1 with dynamic client registration, so claude.ai and ChatGPT connectors can connect (`add-mcp-server`), and enquiry tools. Treat enquiry text as untrusted data in tool results.
 
-**Client domains.** Cloudflare for SaaS custom hostnames created from the Loft, CNAME to the fallback hostname, KV entry written when the certificate is active. Apex domains need CNAME flattening, a `www` redirect, or the Enterprise apex proxying add-on. Check Turnstile's hostname limits per widget.
+**Client domains.** Built over MCP ([ADR-044](docs/decisions/ADR-044-serve-client-domains-through-cloudflare-for-saas.md)): `add_domain` makes a Cloudflare for SaaS custom hostname and gives the owner a CNAME to `domains.lofty.page`. A scheduled check verifies it once its certificate is active and adds it to the Turnstile widget, and `set_primary_domain` serves the site there, with every other domain redirecting. A root domain needs a DNS provider that flattens CNAMEs, or a `www` primary. Still to come: the Loft's Domains section (`support-client-custom-domains`), and more Turnstile hostnames than a free widget's 10.
 
 **Live-data tags.** `<site-hours>`, `<site-listings>`: a cached data entrypoint (60 s, purge by `data-<key>` tag) and HTMLRewriter in the renderer. Pages that bake site data republish automatically when it changes.
 

@@ -65,8 +65,14 @@
     // Rate limits use their own namespace ids so production doesn't share dev's counters.
     "production": {
       "workers_dev": false,
-      // Sites only: lofty.page itself is the Laravel app, through its tunnel (ADR-041).
-      "routes": [{ "pattern": "*.lofty.page/*", "zone_name": "lofty.page" }],
+      // Sites only: lofty.page itself is the Laravel app, through its tunnel (ADR-041). `*/*` catches
+      // client domains, which reach the zone as Cloudflare for SaaS custom hostnames (ADR-044). It
+      // would catch lofty.page too, so a route with no Worker, `lofty.page/*`, set up in the
+      // dashboard (docs/deploy.md step 13), keeps the Laravel app off the edge.
+      "routes": [
+        { "pattern": "*.lofty.page/*", "zone_name": "lofty.page" },
+        { "pattern": "*/*", "zone_name": "lofty.page" },
+      ],
       // Where the forms route posts enquiries: the Laravel app's intake.
       "vars": { "SERVER_URL": "https://lofty.page" },
       "r2_buckets": [{ "binding": "SITES", "bucket_name": "r2c2-sites" }],

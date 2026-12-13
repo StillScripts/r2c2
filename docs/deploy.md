@@ -285,6 +285,19 @@ The edge caches a site's pages under its revision, which comes from the site's K
 ./server edge:sync --all
 ```
 
+### 13. Client domains ✋
+
+Owners can move a site to a domain of their own ([ADR-044](decisions/ADR-044-serve-client-domains-through-cloudflare-for-saas.md)). Each one is a Cloudflare for SaaS custom hostname on the `lofty.page` zone, pointed by a CNAME at `domains.lofty.page`. Do these in order, and do the first two **before** the release that adds the `*/*` route deploys: without the `lofty.page/*` exclusion, that route sends the Loft to the edge.
+
+1. **Keep the Loft off the edge.** In the `lofty.page` zone, open **Workers Routes** (`https://dash.cloudflare.com/?to=/:account/:zone/workers`) and add the route `lofty.page/*` with Worker **None**. The more specific route wins, so `*/*` never reaches the Loft.
+2. **Turn on Cloudflare for SaaS.** In the zone, open **SSL/TLS › Custom Hostnames** (`https://dash.cloudflare.com/?to=/:account/:zone/ssl-tls/custom-hostnames`) and enable it. The first 100 custom hostnames are free, then $0.10 a month each.
+3. **The fallback origin.** Under **DNS › Records**, add a proxied `AAAA domains → 100::`. Then, back in **Custom Hostnames**, set the fallback origin to `domains.lofty.page` and wait for it to show **Active**. The `*.lofty.page/*` route sends that hostname to the edge, so it never needs an origin of its own.
+4. **The server's token.** Edit the server's `CLOUDFLARE_API_TOKEN` account token (`https://dash.cloudflare.com/?to=/:account/api-tokens`) to add **Zone › SSL and Certificates › Edit** on `lofty.page` and **Account › Turnstile › Edit**. Its value doesn't change.
+5. **The zone id.** Copy the zone id from the zone's **Overview** page into `/srv/r2c2/shared/.env` on the VM as `CLOUDFLARE_ZONE_ID`, then run `sudo systemctl restart r2c2-server r2c2-queue`. The scheduled check reads it on its next run.
+6. **Check the Loft.** Once the release is out, `curl -sI https://lofty.page/up` still answers 200. A 404 means `*/*` caught the Loft: check the route from 1.
+
+The server checks pending domains every minute and verifies each one once Cloudflare has issued its certificate. It also lists each verified client domain on the Turnstile widget, so forms on it pass. A free widget allows 10 hostnames, and `lofty.page` takes one.
+
 ## First deploy
 
 1. Run **Deploy** from the Actions tab (or `gh workflow run deploy.yml`).

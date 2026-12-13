@@ -10,6 +10,7 @@ Work on the user's R2C2 websites: their sites, each site's theme, and its pages.
 6. To undo a publish, use `rollback_page`, which puts the version live before it back (or one named by its hash from `get_page_history`). `unpublish_page` takes a page offline. A page moved with `update_page` keeps being served at its old path until it's next published.
 7. A new site shows a coming-soon page at its address until `launch_site` makes it public (owners only). Launch only when the user asks. Changes reach the address within about a minute.
 8. Owners manage the site: its name (`rename_site`), its theme, launching, and who works on it (`list_members`, `add_member`, `change_member_role`, `remove_member`). Editors work on pages: they write, publish and roll back. Someone needs an account before they can be added.
+9. A site can move from its lofty.page address to a domain the user owns. `add_domain` (owners only) gives a DNS record for the user to add at their DNS provider, and Lofty verifies the domain once that record works; `list_domains` shows its progress and any problem. Once it's verified, `set_primary_domain` serves the site there and redirects its other domains, the address included. Move the site only when the user asks.
 
 ## A page
 
