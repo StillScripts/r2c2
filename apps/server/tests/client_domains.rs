@@ -161,6 +161,7 @@ async fn an_owner_moves_a_site_to_their_own_domain(app: Application) -> laravel:
             "hostname": "www.harbour.example",
             "state": "pending",
             "address": false,
+            "root": false,
             "dns": [{ "type": "CNAME", "name": "www.harbour.example", "target": "domains.localhost" }],
             "redirects_to": null,
             "problem": null,
@@ -455,6 +456,7 @@ async fn a_root_domain_gets_an_a_record_and_only_redirects(app: Application) -> 
             "hostname": "harbour.example",
             "state": "pending",
             "address": false,
+            "root": true,
             "dns": [{ "type": "A", "name": "harbour.example", "target": ROOT_IP }],
             "redirects_to": format!("https://{}", site.address_hostname()),
             "problem": null,
@@ -584,6 +586,112 @@ async fn caddy_may_get_certificates_only_for_root_domains_on_lofty(app: Applicat
         .header("x-forwarded-for", "203.0.113.5")
         .await
         .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_moves_a_site_to_their_own_domain_in_the_loft(app: Application) -> laravel::Result<()> {
+    let (user, site, _) = owner().await?;
+    let page = format!("/sites/{}", site.slug);
+    let domains = format!("{page}/domains");
+
+    app.post(&domains)
+        .acting_as(&user)
+        .from(&page)
+        .form(json!({ "hostname": "https://www.harbour.example/" }))
+        .await
+        .assert_redirect_to(&page);
+    app.post(&domains)
+        .acting_as(&user)
+        .from(&page)
+        .form(json!({ "hostname": "not a domain" }))
+        .await
+        .assert_redirect_back_with_errors(&["hostname"]);
+
+    app.get(&page)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .component("Site")
+        .has_count("domains", 2)
+        .equals("domains.0.address", true)
+        .equals("domains.1.hostname", "www.harbour.example")
+        .equals("domains.1.state", "pending")
+        .equals(
+            "domains.1.dns",
+            json!([{ "type": "CNAME", "name": "www.harbour.example", "target": "domains.localhost" }]),
+        );
+
+    let www = format!("{domains}/www.harbour.example");
+    app.put(&www)
+        .acting_as(&user)
+        .from(&page)
+        .await
+        .assert_redirect_back_with_errors(&["domain"]);
+
+    app.command("domain:verify www.harbour.example")
+        .await
+        .assert_successful();
+    app.put(&www)
+        .acting_as(&user)
+        .from(&page)
+        .await
+        .assert_redirect_to(&page);
+    app.get(&page)
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("host", "www.harbour.example")
+        .equals("domains.1.state", "primary");
+
+    app.delete(&www)
+        .acting_as(&user)
+        .from(&page)
+        .await
+        .assert_redirect_to(&page);
+    assert_eq!(Site::find_or_fail(site.id).await?.primary_domain_id, None);
+    app.delete(format!("{domains}/{}", site.address_hostname()))
+        .acting_as(&user)
+        .from(&page)
+        .await
+        .assert_redirect_back_with_errors(&["domain"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_owners_change_domains_in_the_loft(app: Application) -> laravel::Result<()> {
+    let (editor, site, _) = member(Role::Editor).await?;
+    let stranger = User::factory().create().await?;
+    create!(Domain::factory() { site: &site, hostname: "www.harbour.example" }).await?;
+    let domains = format!("/sites/{}/domains", site.slug);
+    let www = format!("{domains}/www.harbour.example");
+
+    app.get(format!("/sites/{}", site.slug))
+        .acting_as(&editor)
+        .await
+        .assert_inertia()
+        .has_count("domains", 2);
+
+    for user in [&editor, &stranger] {
+        let refused = |response: laravel::testing::TestResponse| {
+            if user.id == editor.id {
+                response.assert_forbidden();
+            } else {
+                response.assert_not_found();
+            }
+        };
+        refused(
+            app.post(&domains)
+                .acting_as(user)
+                .form(json!({ "hostname": "shop.harbour.example" }))
+                .await,
+        );
+        refused(app.put(&www).acting_as(user).await);
+        refused(app.delete(&www).acting_as(user).await);
+    }
+    assert_eq!(Domain::query().count().await?, 2);
 
     Ok(())
 }

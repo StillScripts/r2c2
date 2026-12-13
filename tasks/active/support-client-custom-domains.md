@@ -20,7 +20,11 @@ After PR 1 merges (`docs/deploy.md` step 13):
 
 Then:
 
-- [ ] PR 2: the Loft's Domains section.
+- [x] PR 2: the Loft's Domains section.
 - [x] Acceptance: move R2C2 to `www.r2c2.site` as an ordinary owner, using only what the Loft and MCP show (see the plan). Done over MCP on 2026-12-13; `r2c2.site` redirects there through Caddy (redirect-root-client-domains).
+
+After PR 2 merges:
+
+- [ ] Open R2C2's site page in the Loft (https://lofty.page/sites/r2c2) and check the Domains section shows `www.r2c2.site` as primary and `r2c2.site` redirecting to it.
 
 Related: [ADR-044](../../docs/decisions/ADR-044-serve-client-domains-through-cloudflare-for-saas.md), [ADR-015](../../docs/decisions/ADR-015-give-each-site-a-lofty-page-address.md)

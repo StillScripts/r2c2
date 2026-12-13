@@ -107,8 +107,8 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 
 ### PR 2: Loft UI
 
-- [ ] Add a Domains section to `Site.tsx`, backed by a `sites/domains` sub-resource handler (`index`, `store`, `update` for primary, `destroy`), using the same `Site` methods.
-- [ ] Add feature tests for the handler, and run the copy and design skills on the section.
+- [x] Add a Domains section to `Site.tsx`, backed by a `sites/domains` sub-resource handler (`store`, `update` for primary, `destroy`), using the same `Site` methods. The site page's own props list the domains, so there's no `index`. `DomainSummary` gained `root`, so the section can leave Make primary off root domains.
+- [x] Add feature tests for the handler, and run the copy and design skills on the section.
 
 ### Platform setup (production, by the project owner)
 
@@ -120,12 +120,13 @@ These are one-off steps for the platform that a customer never sees, in `docs/de
 
 ### Acceptance: the project owner moves R2C2 as a customer would
 
-After PR 2 is live, the project owner moves the R2C2 site by hand, as an ordinary owner, with no help from an agent or the CLI. This is the test that the experience works. The Loft and MCP responses alone have to be enough to get through it.
+The project owner moved the R2C2 site as an ordinary owner would, with an agent following only what Lofty's MCP tools said, on 2026-12-13. `r2c2.site` was bought on Vercel and its DNS is there, so it's the case of an owner whose domain isn't on Cloudflare.
 
-- [ ] From the Loft's Domains section (and/or over MCP), add `www.r2c2.site` and `r2c2.site`, then follow only the instructions shown: the CNAME records go in r2c2.site's own Cloudflare zone.
-- [ ] Watch both domains go from pending to verified without asking anyone, then make `www.r2c2.site` primary.
-- [ ] Check that `r2c2.site` and `r2c2.lofty.page` redirect to `https://www.r2c2.site`, and that a form posts from it.
-- [ ] Note anything confusing or slow, and fix it or file a task for it, before the task moves to done.
+- [x] Over MCP, add `www.r2c2.site` and `r2c2.site`, then follow only the instructions shown: a CNAME for `www.r2c2.site` and, for the root, an A record to the VM, both at Vercel DNS. The root's first instructions (a CNAME, flattened as an ALIAS) couldn't work through Cloudflare for SaaS, which led to [redirect-root-client-domains](redirect-root-client-domains.md) and [ADR-045](../decisions/ADR-045-redirect-root-client-domains-through-caddy.md).
+- [x] Watch both domains go from pending to verified without asking anyone, then make `www.r2c2.site` primary.
+- [x] Check that `r2c2.site` and `r2c2.lofty.page` redirect to `https://www.r2c2.site`, and that a form posts from it. The enquiry arrived, in junk, as the first email from the noreply sender.
+- [x] Note anything confusing or slow, and fix it or file a task for it. Fixed along the way: the CAA records each kind of domain needs, the wording for a verified domain that isn't primary yet, and `redirects_to` as a full https URL.
+- [ ] Once PR 2 is live, check R2C2's Domains section in the Loft shows `www.r2c2.site` as primary and `r2c2.site` redirecting.
 
 ## Testing
 
