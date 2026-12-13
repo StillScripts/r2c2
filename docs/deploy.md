@@ -38,6 +38,21 @@ In Resend, add the domain `mail.lofty.page` and copy the records it lists into t
 
 Then create an API key with **Sending access** on `mail.lofty.page` only.
 
+#### Keeping email out of junk ✋
+
+The app sends from `noreply@mail.lofty.page` (`MAIL_FROM_ADDRESS`, step 10). Enquiry emails set Reply-To to the visitor, so replies still reach a person. Resend's DKIM and SPF records above sign the mail, but mail providers, Outlook especially, also want to see a DMARC policy that tells them to act on mail that fails those checks. With `p=none` they treat the domain as unprotected, and a new domain's first emails go to Junk.
+
+In Cloudflare, under the zone's **Email › DMARC Management**, turn it on. It gives you a report address and a dashboard of who sends as `lofty.page`. Then set these two `TXT` records under **DNS › Records**:
+
+| Name     | Content                                                                    | Why                                                                                                 |
+| -------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `_dmarc` | `v=DMARC1; p=quarantine; adkim=r; aspf=r; rua=mailto:<the report address>` | Mail that fails DKIM and SPF goes to junk. The subdomain `mail.lofty.page` inherits this policy.    |
+| `@`      | `v=spf1 -all`                                                              | `lofty.page` itself sends no mail, so nobody can send as it. This doesn't affect `mail.lofty.page`. |
+
+Only Resend sends as the domain, so `quarantine` is safe straight away. After a couple of weeks of clean reports in DMARC Management, move to `p=reject`.
+
+Reputation builds with use. Until then, an email that lands in Junk should be marked **Not junk**, which teaches that provider to trust the sender. Resend's open and click tracking stay off, because tracking rewrites links to another domain, and filters count that against an email.
+
 ### 4. Turnstile ✋
 
 Create the widget that guards every site's forms. Its site key goes in the server's `.env` as `TURNSTILE_SITE_KEY` (step 10), which renders it on published forms, and step 5 gives the edge its secret:
@@ -81,7 +96,7 @@ Only the Laravel server uses this secret, so if the value is lost, run the comma
 
 ### 8. The Laravel server's enquiry settings ✋
 
-The server takes enquiries at `POST /api/enquiries`, signed by the edge. Its `R2C2_SIGNING_SECRET` (step 10) is the source of the edge's copy, which step 5 sets. Without it, intake answers 503. Enquiry emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there through its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`.
+The server takes enquiries at `POST /api/enquiries`, signed by the edge. Its `R2C2_SIGNING_SECRET` (step 10) is the source of the edge's copy, which step 5 sets. Without it, intake answers 503. Enquiry and verification emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS=noreply@mail.lofty.page`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. To keep email out of junk folders, see step 3. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there through its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`.
 
 ### 9. Laravel staff commands
 

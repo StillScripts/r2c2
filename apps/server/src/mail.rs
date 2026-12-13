@@ -15,7 +15,7 @@ fn is_test_mode() -> bool {
 
 /// The link that lets a new member into the Loft, in the Loft's colours.
 #[derive(Debug, Clone, Serialize, Mailable)]
-#[mail(subject = "Your key to the Loft")]
+#[mail(subject = "Verify your email for the Loft")]
 pub struct VerifyYourEmail {
     /// The member's first name, for the greeting.
     pub name: String,
