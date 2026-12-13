@@ -73,7 +73,7 @@ It reads `R2C2_SIGNING_SECRET` and `TURNSTILE_SITE_KEY` from `/srv/r2c2/shared/.
 
 ### 6. GitHub ✋
 
-Create a Cloudflare API token for deploys from the **Edit Cloudflare Workers** template, on your account and with its zone policy changed from all zones to **Specific zone › `lofty.page`**. The deploys need its Workers Scripts and Workers Routes permissions; the rest come with the template. Add **Zone › Cache Purge** to it too: after each release the deploy purges `https://lofty.page/`, which Cloudflare otherwise keeps for a year (step 11).
+Create a Cloudflare API token for deploys from the **Edit Cloudflare Workers** template, on your account and with its zone policy changed from all zones to **Specific zone › `lofty.page`**. The deploys need its Workers Scripts and Workers Routes permissions; the rest come with the template. It also needs to purge the cache: after each release the deploy purges `https://lofty.page/`, which Cloudflare otherwise keeps for a year (step 11). The token is an account token (`r2c2_ci_deploy`, under **Manage account → Account API tokens**, not My Profile). Edit it, open its `lofty.page` policy, search the permission groups for "purge", tick **Cache & Performance → Cache → Purge**, and save. The token's value doesn't change.
 
 Do this only once the zone is **Active**, because the edge deploy fails while its routes point at a zone that doesn't exist yet. Then, in the repo's **Settings › Environments**, create `production`, limit its deployment branches to `master`, and add:
 
