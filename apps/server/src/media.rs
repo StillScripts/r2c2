@@ -14,7 +14,7 @@ use laravel::stream::TryStreamExt;
 
 use crate::config::EDGE_DISK;
 use crate::edge::asset_key;
-use crate::html::{ASSETS_PREFIX, hash_bytes};
+use crate::html::hash_bytes;
 use crate::models::{Media, MediaUpload, Page, PageVersion, Site, Theme, User};
 
 /// The largest image a site can hold.
@@ -184,13 +184,7 @@ pub async fn sweep_uploads() -> laravel::Result<()> {
 /// Deletes the image at `url` (`/assets/<hash>.<ext>`) from `site`'s library, unless a draft, a
 /// version a rollback could bring back or the theme uses it, since a deleted image can't come back.
 pub async fn delete(site: &Site, url: &str) -> laravel::Result<Result<(), MediaError>> {
-    let file = url.strip_prefix(ASSETS_PREFIX).unwrap_or(url);
-    let Some((hash, extension)) = file.split_once('.') else {
-        return Ok(Err(MediaError::NoSuchImage));
-    };
-    let Some(media) =
-        Media::first_where(Media::site_id.eq(site.id) & Media::hash.eq(hash) & Media::extension.eq(extension)).await?
-    else {
+    let Some(media) = Media::find_by_url(site, url).await? else {
         return Ok(Err(MediaError::NoSuchImage));
     };
 

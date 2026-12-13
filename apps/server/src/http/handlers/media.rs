@@ -3,6 +3,7 @@ use laravel::http::UploadedFile;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
+use crate::html::ASSETS_PREFIX;
 use crate::media;
 use crate::models::{Site, SiteAccess, SitePolicy, User};
 
@@ -46,7 +47,7 @@ pub async fn destroy(
         SiteAccess::NotFound => return Err(laravel::abort(404)),
     };
 
-    if let Err(error) = media::delete(&site, &file).await? {
+    if let Err(error) = media::delete(&site, &format!("{ASSETS_PREFIX}{file}")).await? {
         let mut errors = InvalidInput::new();
         errors.add("media", error.to_string());
         return Err(errors.into());

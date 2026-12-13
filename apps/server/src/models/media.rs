@@ -36,6 +36,14 @@ impl Media {
         format!("{ASSETS_PREFIX}{}.{}", self.hash, self.extension)
     }
 
+    /// The site's image at `url`, as [`Media::url`] gives it.
+    pub async fn find_by_url(site: &Site, url: &str) -> laravel::Result<Option<Media>> {
+        let Some((hash, extension)) = url.strip_prefix(ASSETS_PREFIX).and_then(|file| file.split_once('.')) else {
+            return Ok(None);
+        };
+        Media::first_where(Media::site_id.eq(site.id) & Media::hash.eq(hash) & Media::extension.eq(extension)).await
+    }
+
     /// Where R2 keeps it.
     pub fn key(&self) -> String {
         asset_key(self.site_id, &self.hash, &self.extension)
