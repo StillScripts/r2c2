@@ -201,7 +201,7 @@ Access goes through policies: a site the caller isn't a member of is not found, 
 | Server   | `TURNSTILE_SITE_KEY`                                                                                                                                  | `sitekey` on published forms       |
 | Server   | `HTML_PIPELINE_URL`, `HTML_PIPELINE_SECRET`                                                                                                           | the pipeline Worker                |
 | Server   | `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID` | edge sync (off while any is blank) |
-| Server   | `MAIL_MAILER`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `RESEND_TEST_MODE` (on unless `false`)                                                          | enquiry emails                     |
+| Server   | `MAIL_MAILER`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `RESEND_TEST_MODE` (on unless `false`)                                                          | enquiry and verification emails    |
 | Server   | `SITES_DOMAIN` (`lofty.page`; `localhost` in development)                                                                                             | each site's own address            |
 | Server   | `APP_KEY`, `APP_URL`, `DATABASE_URL`                                                                                                                  | the app itself                     |
 | GitHub   | `CLOUDFLARE_API_TOKEN`, `DEPLOY_SSH_KEY` (secrets); `CLOUDFLARE_ACCOUNT_ID`, `DEPLOY_HOST`, `DEPLOY_SSH_KNOWN_HOSTS` (variables)                      | production deploys                 |

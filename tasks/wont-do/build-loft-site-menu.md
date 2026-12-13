@@ -9,4 +9,4 @@ The site switcher in the header ([Loft design spec](../../docs/design/loft.md), 
 
 Done when the r2c2 site can be launched on its domain and its enquiries read and handled from the menu.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, port-edge-sync-to-laravel, port-enquiry-intake-to-laravel.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, port-edge-sync-to-laravel, port-enquiry-intake-to-laravel.

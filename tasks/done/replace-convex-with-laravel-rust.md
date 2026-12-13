@@ -1,6 +1,7 @@
 ---
 title: Replace Convex with Laravel Rust
 created: 2026-12-04
+completed: 2026-12-13
 plan: docs/plans/replace-convex-with-laravel-rust.md
 ---
 

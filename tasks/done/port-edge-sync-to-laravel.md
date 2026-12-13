@@ -11,6 +11,6 @@ In development, sync to the dev bucket and namespace that `connect-edge-dev-to-c
 
 Done when the stale-revision skip is tested and a site published through MCP serves through the local Worker.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-publishing-to-laravel. Read: [spec §8.4](../../docs/laravel-rust-spec.md#84-what-the-edge-holds), SPEC.md §5.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-publishing-to-laravel. Read: [spec §8.4](../../docs/laravel-rust-spec.md#84-what-the-edge-holds), SPEC.md §5.
 
 Related: [ADR-011](../../docs/decisions/ADR-011-workers-cache-without-purge.md), [ADR-012](../../docs/decisions/ADR-012-ship-elements-bundle-as-generated-module.md), [ADR-015](../../docs/decisions/ADR-015-give-each-site-a-lofty-page-address.md)

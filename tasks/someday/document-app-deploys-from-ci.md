@@ -7,4 +7,4 @@ Make the deploy client runnable outside this repo (no workspace imports), and ad
 
 Done when: a workflow copied from the docs into an empty repo deploys a Vite app on push.
 
-Waits for [replace-convex-with-laravel-rust](replace-convex-with-laravel-rust.md): app sites are out of its scope. Build this on `apps/server`, not Convex, when it's picked up.
+Unblocked: [replace-convex-with-laravel-rust](../done/replace-convex-with-laravel-rust.md) is done, but left app sites out. Build this on `apps/server`.

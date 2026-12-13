@@ -9,6 +9,6 @@ Set up Inertia with React in `apps/server` and build the shell from the [Loft de
 
 Done when signing in lands on an empty shell over your chosen view, and switching views cross-fades.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-auth-and-access-to-laravel.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: port-auth-and-access-to-laravel.
 
 Related: [ADR-017](../../docs/decisions/ADR-017-call-loft-scenes-views.md), [ADR-026](../../docs/decisions/ADR-026-rebuild-the-loft-on-inertia.md)

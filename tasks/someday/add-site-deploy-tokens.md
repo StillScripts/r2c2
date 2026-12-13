@@ -7,4 +7,4 @@ Add a `deployTokens` table (`siteId`, `name`, `tokenHash`, `createdBy`, `created
 
 Done when: a token deploys its own site and is refused for any other; a revoked token is refused; no token is stored in plain text.
 
-Waits for [replace-convex-with-laravel-rust](replace-convex-with-laravel-rust.md): app sites are out of its scope. Build this on `apps/server`, not Convex, when it's picked up.
+Unblocked: [replace-convex-with-laravel-rust](../done/replace-convex-with-laravel-rust.md) is done, but left app sites out. Build this on `apps/server`.

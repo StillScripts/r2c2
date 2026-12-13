@@ -1,7 +1,8 @@
 {#- The link that lets a new member into the Loft (`VerifyYourEmail`). It wears
 the Loft's night palette (packages/ui globals.css): a glass card on the dark, a
 lamp-lit window for the mark, and one lamp button. Tables and inline styles,
-because mail clients ignore most CSS. -#}
+because mail clients ignore most CSS. Nothing loads from another domain, such as
+a web font, because spam filters count that against an email. -#}
 <!doctype html>
 <html lang="en">
   <head>
@@ -9,11 +10,7 @@ because mail clients ignore most CSS. -#}
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <meta name="supported-color-schemes" content="dark" />
-    <title>Your key to the Loft</title>
-    <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap"
-      rel="stylesheet"
-    />
+    <title>Verify your email for the Loft</title>
     <style>
       body {
         margin: 0;

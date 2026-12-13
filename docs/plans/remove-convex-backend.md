@@ -22,4 +22,4 @@ Delete Convex, Better Auth and the TanStack Loft from the repo now that the edge
 - [x] Drop the Convex and Loft steps from `deploy.yml`.
 - [x] Rewrite SPEC.md, AGENTS.md, `docs/deploy.md`, the architecture guide, READMEs and `docs/design/loft.md` for the Rust stack.
 - [x] Update the status of ADR-006, 008, 012, 014, 016 and 037.
-- [ ] Launch `r2c2` over MCP and finish `cut-edge-over-to-laravel`, then tick `remove-convex-backend` in the [epic plan](replace-convex-with-laravel-rust.md).
+- [x] Launch `r2c2` over MCP and finish `cut-edge-over-to-laravel`, then tick `remove-convex-backend` in the [epic plan](replace-convex-with-laravel-rust.md).

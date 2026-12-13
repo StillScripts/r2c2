@@ -9,4 +9,4 @@ The way out of the conversation ([Loft design spec](../../docs/design/loft.md), 
 
 Done when a page can be created, edited, published, rolled back and unpublished without the conversation.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, port-edge-sync-to-laravel.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, port-edge-sync-to-laravel.

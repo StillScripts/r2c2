@@ -13,4 +13,4 @@ Expose them as MCP tools (`publish_page`, `rollback_page`, `unpublish_page`) and
 
 Done when tests show: republishing identical HTML reuses the version and appends a release; a form with different fields on another live page fails the publish and changes nothing; the same form on two pages publishes; unpublish retires forms only no other live page declares.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: add-page-drafts-and-mcp-tools. Read: [spec §8.2–8.3](../../docs/laravel-rust-spec.md#8-behaviour).
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: add-page-drafts-and-mcp-tools. Read: [spec §8.2–8.3](../../docs/laravel-rust-spec.md#8-behaviour).
