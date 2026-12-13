@@ -1,11 +1,12 @@
-use laravel::auth::Auth;
+use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 
-use crate::http::handlers::home;
+use crate::http::handlers::{home, verification};
+use crate::mail::send_verification_link;
 use crate::models::User;
 
 #[laravel::input]
@@ -25,7 +26,11 @@ pub async fn create() -> Page {
     inertia::render("auth/SignIn", props! {})
 }
 
-pub async fn store(auth: Auth<User>, sign_in: ValidRequest<SignIn>) -> laravel::Result<Redirect> {
+pub async fn store(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    sign_in: ValidRequest<SignIn>,
+) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
     let key = format!("sign-in:{}|{}", sign_in.email, sign_in.request().ip());
 
@@ -33,16 +38,25 @@ pub async fn store(auth: Auth<User>, sign_in: ValidRequest<SignIn>) -> laravel::
         invalid!(email => "Too many tries. Wait a minute, then try again.");
     }
 
-    if let Err(error) = auth
+    let user = match auth
         .attempt(&sign_in.email, &sign_in.password)
         .remember(sign_in.remember)
         .await
     {
-        rate_limit::hit(&key, limit).await?;
-        return Err(error);
-    }
+        Ok(user) => user,
+        Err(error) => {
+            rate_limit::hit(&key, limit).await?;
+            return Err(error);
+        }
+    };
 
     rate_limit::clear(&key).await?;
+
+    // Someone who signed up before verification existed, or whose link expired, gets a fresh one.
+    if !user.has_verified_email() {
+        send_verification_link(&verification, &user).await?;
+        return Ok(redirect!(verification::notice));
+    }
 
     Ok(Redirect::intended(home::show, ()))
 }

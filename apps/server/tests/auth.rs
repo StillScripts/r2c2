@@ -1,4 +1,6 @@
+use app::mail::VerifyYourEmail;
 use app::models::User;
+use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -12,6 +14,7 @@ async fn guests_are_sent_to_sign_in(app: Application) {
 
 #[laravel::test]
 async fn a_visitor_can_create_an_account(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
     let response = app
         .post("/sign-up")
         .form([
@@ -25,14 +28,18 @@ async fn a_visitor_can_create_an_account(app: Application) -> laravel::Result<()
         .await?
         .expect("a user");
     assert_eq!(user.name, "Alex Morgan");
-    response.assert_redirect_to("/").assert_authenticated_as(&user);
+    assert!(user.email_verified_at.is_none());
+    response
+        .assert_redirect_to("/verify-email")
+        .assert_authenticated_as(&user);
+    mail.assert_queued_where::<VerifyYourEmail>(|queued| queued.has_to("alex@example.com"));
 
-    app.get("/")
+    app.get("/verify-email")
         .with_cookies_from(&response)
         .await
         .assert_inertia()
-        .component("Home")
-        .equals("view", "harbour")
+        .component("auth/VerifyEmail")
+        .equals("email", "alex@example.com")
         .equals("user.name", "Alex Morgan")
         .missing("user.password");
 
@@ -55,6 +62,7 @@ async fn an_account_needs_a_new_email_and_a_long_enough_password(app: Applicatio
 
 #[laravel::test]
 async fn a_user_can_sign_in(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
     let user = create!(User::factory() { email: "alex@example.com", password: "password" }).await?;
 
     app.post("/sign-in")
@@ -62,6 +70,37 @@ async fn a_user_can_sign_in(app: Application) -> laravel::Result<()> {
         .await
         .assert_redirect_to("/")
         .assert_authenticated_as(&user);
+    mail.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unverified_user_gets_a_fresh_link_when_they_sign_in(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = create!(User::factory().unverified() {
+        name: "Alex Morgan",
+        email: "alex@example.com",
+        password: "password",
+    })
+    .await?;
+
+    app.post("/sign-in")
+        .form([("email", "alex@example.com"), ("password", "password")])
+        .await
+        .assert_redirect_to("/verify-email")
+        .assert_authenticated_as(&user);
+
+    let emails = mail.queued::<VerifyYourEmail>();
+    assert_eq!(emails.len(), 1);
+    assert!(emails[0].has_to("alex@example.com"));
+    assert_eq!(emails[0].mailable().name, "Alex");
+
+    let email = mail::render(emails[0].mailable().clone())?;
+    let html = email.html().expect("an HTML body");
+    assert!(html.contains("Welcome home, Alex."));
+    assert!(html.contains(&emails[0].mailable().url.replace('&', "&amp;")));
+    assert!(email.text().expect("a text body").contains("Welcome home, Alex."));
 
     Ok(())
 }
@@ -124,6 +163,7 @@ async fn signed_in_users_skip_the_sign_in_pages(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn the_first_account_is_an_admin(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
     let first = app
         .post("/sign-up")
         .form([
@@ -145,7 +185,7 @@ async fn the_first_account_is_an_admin(app: Application) -> laravel::Result<()> 
     assert!(alex.is_admin);
     assert!(!sam.is_admin);
 
-    app.get("/")
+    app.get("/verify-email")
         .with_cookies_from(&first)
         .await
         .assert_inertia()

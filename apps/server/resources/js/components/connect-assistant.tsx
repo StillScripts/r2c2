@@ -15,6 +15,7 @@ import { Check, Copy, Trash2 } from "lucide-react"
 import { useState } from "react"
 
 import { Field } from "@/components/field"
+import { Notice } from "@/components/notice"
 
 export type AccessToken = {
   id: number
@@ -115,10 +116,7 @@ export function ConnectAssistant({
       </div>
 
       {command && (
-        <div
-          role="status"
-          className="flex flex-col gap-3 rounded-2xl border border-lamp/40 bg-lamp-tint p-4"
-        >
+        <Notice className="flex flex-col gap-3">
           <p className="text-[15px] leading-normal">
             Copy this now: you won't see the token again.
           </p>
@@ -128,7 +126,7 @@ export function ConnectAssistant({
           <div>
             <CopyButton text={command} />
           </div>
-        </div>
+        </Notice>
       )}
 
       <Form

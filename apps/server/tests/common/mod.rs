@@ -5,7 +5,15 @@ pub mod html;
 pub mod parity;
 
 use app::models::{Page, PageVersion, Site, Stylesheet, Theme};
+use laravel::Application;
 use laravel::model::create;
+
+/// An app with `RESEND_TEST_MODE` on, so every email goes to Resend's test inbox.
+pub fn test_mode_app() -> Application {
+    app::testing::configure()
+        .with_envs([("RESEND_TEST_MODE", "true")])
+        .create()
+}
 
 /// A site with one page, and a stylesheet compiled from one of its themes.
 pub struct Fixture {
