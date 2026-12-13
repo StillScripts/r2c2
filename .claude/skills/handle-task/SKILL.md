@@ -46,25 +46,37 @@ looks clean. If it changed files, run `vp test` again when code changed, then `c
 those changes on their own, usually as `ref(<scope>): simplify <what>`. If it changed
 nothing, there's no commit; say so in the report.
 
-### 7. Open a draft PR
+### 7. Complete the task
+
+Move the task to `done/` with `task-management` and `commit` that alone as
+`chore(tasks): complete <slug>`, before the PR opens.
+
+**Unless a person still has to act** once it merges: a step only someone with the
+accounts can do, such as running the Cloudflare CLI against production, a change in a
+dashboard, SSH into the server, setting a secret, or a manual check in production. Then
+leave the task in `active/` and add those steps to its body under `After merge:`, as a
+checklist. The task moves to `done/` once they're done, outside this run.
+
+### 8. Open a draft PR
 
 Run `create-pr` to push the branch and open a draft PR.
 
-### 8. Review (not yet)
+### 9. Review (not yet)
 
 A review step goes here later: a person or an agent reviews the draft PR and the
-feedback is worked through. For now, go straight to step 9.
+feedback is worked through. For now, go straight to step 10.
 
-### 9. Mark the PR ready
+### 10. Mark the PR ready
 
-Run `mark-pr-ready`. It commits the task's move to `done/` as the third commit, pushes,
-and marks the PR ready for review. If something is still outstanding (a follow-up, an
-answer from the user), leave the PR as a draft and the task in `active/`, and say why.
+Run `mark-pr-ready`. The task is already in `done/` (or stays in `active/` for its
+after-merge steps), so it only pushes and marks the PR ready for review. If something
+blocks review (a follow-up, an answer from the user), leave the PR as a draft and say
+why.
 
-### 10. Report
+### 11. Report
 
-Give the PR link, the commits made (work, simplify if any, task done), and anything
-left open. Then stop.
+Give the PR link, the commits made (work, simplify if any, task done), any after-merge
+steps left for the user, and anything else left open. Then stop.
 
 ## Boundaries
 

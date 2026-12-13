@@ -1,12 +1,12 @@
 ---
 name: mark-pr-ready
-description: Finish a task's draft PR — move its task to done in one last commit, push, and mark the PR ready for review. Use when asked to "mark the PR ready", "ready for review", "this PR is good to go", or /mark-pr-ready.
+description: Finish a task's draft PR — move its task to done if it isn't already, push, and mark the PR ready for review. Use when asked to "mark the PR ready", "ready for review", "this PR is good to go", or /mark-pr-ready.
 ---
 
 # Mark PR Ready
 
-The last step for a task's draft PR: once the work is final, record the task as done on
-the branch and take the PR out of draft. Run it on the PR's branch.
+The last step for a task's draft PR: once the work is final, make sure the task is recorded
+as done on the branch (unless it has after-merge steps) and take the PR out of draft. Run it on the PR's branch.
 
 ## Workflow
 
@@ -26,9 +26,16 @@ gh pr checks
 
 ### 2. Move the task to done
 
-Find the task by the branch's slug (`<type>/<slug>` → `tasks/*/<slug>.md`). If it isn't
-already in `done/`, move it there with `task-management` and `commit` that alone as
-`chore(tasks): complete <slug>`. If there's no task for the slug, say so and carry on.
+Find the task by the branch's slug (`<type>/<slug>` → `tasks/*/<slug>.md`). `handle-task`
+usually moved it to `done/` already. If it's still in `active/`:
+
+- **Its body has an `After merge:` list** (steps a person does after merging, such as a
+  dashboard change or a command on the server): leave it in `active/`. It moves to `done/`
+  once those are done.
+- **Otherwise:** move it to `done/` with `task-management` and `commit` that alone as
+  `chore(tasks): complete <slug>`.
+
+If there's no task for the slug, say so and carry on.
 
 ### 3. Push and mark ready
 
