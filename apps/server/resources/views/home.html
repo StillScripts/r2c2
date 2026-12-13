@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10152a" />
+    <title>Lofty: websites written by the AI you already use</title>
+    <meta
+      name="description"
+      content="Connect Claude Code, Cursor or another MCP client to Lofty, and it writes, previews and publishes your pages. Published pages are plain HTML served by Cloudflare."
+    />
+    <link rel="canonical" href="{{ url('/') }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lofty" />
+    <meta
+      property="og:title"
+      content="Websites written by the AI you already use"
+    />
+    <meta
+      property="og:description"
+      content="Connect Claude Code, Cursor or another MCP client to Lofty, and it writes, previews and publishes your pages."
+    />
+    <meta property="og:url" content="{{ url('/') }}" />
+    <meta name="twitter:card" content="summary" />
+    {{ vite("resources/css/app.css") }}
+  </head>
+  <body class="antialiased">
+    <header
+      class="harbour-view flex min-h-[80dvh] flex-col px-4 pt-5 pb-16 md:px-6 md:pt-[22px]"
+    >
+      <nav class="flex items-center justify-between gap-3" aria-label="Lofty">
+        <a
+          href="/"
+          class="inline-flex h-11 items-center gap-2.5 rounded-full pr-4 pl-3 glass"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            class="size-6 text-lamp"
+          >
+            <path d="M3 11.5L12 4l9 7.5" />
+            <path d="M6 9.5V20h12V9.5" />
+            <path d="M10 12h4v4h-4zM12 12v4M10 14h4" />
+          </svg>
+          <span class="font-serif text-2xl leading-none">Lofty</span>
+        </a>
+        <a
+          href="/sign-in"
+          class="inline-flex h-11 items-center rounded-full px-4 text-sm glass hover:border-white/30"
+          >Sign in</a
+        >
+      </nav>
+
+      <div
+        class="mx-auto flex max-w-3xl flex-1 flex-col items-center justify-center gap-5 pt-16 text-center text-on-view"
+      >
+        <p class="text-sm text-lamp-soft">
+          Hosting for websites your AI writes
+        </p>
+        <h1
+          class="font-serif text-[52px] leading-[0.95] tracking-[-0.01em] text-balance md:text-[84px]"
+        >
+          Websites written by the AI you already use
+        </h1>
+        <p
+          class="max-w-xl text-lg leading-[1.45] text-balance text-foreground/90"
+        >
+          Connect Claude Code, Cursor or another MCP client to your loft with an
+          access token. Ask it for a page, and it writes one, sends you a
+          preview link and publishes it at your own lofty.page address.
+        </p>
+        <a
+          href="/sign-up"
+          class="mt-3 inline-flex h-12 items-center rounded-full px-6 text-base font-semibold lamp hover:bg-lamp-text"
+          >Create your loft</a
+        >
+      </div>
+    </header>
+
+    <main
+      class="mx-auto flex max-w-[640px] flex-col gap-16 px-6 pt-8 pb-20 text-[17px] leading-[1.6] text-foreground/85 md:pt-12 md:pb-24"
+    >
+      <section aria-labelledby="tools">
+        <h2
+          id="tools"
+          class="mb-4 font-serif text-4xl leading-tight text-balance text-foreground md:text-5xl"
+        >
+          Your AI runs the site through 20 tools
+        </h2>
+        <p>
+          It can create a site, write a page as a whole HTML document, change
+          the theme's Tailwind CSS and add people as editors. Lofty checks every
+          page before saving it. A page with a script or an inline style goes
+          back to the AI with the line to fix, so it never reaches your site.
+        </p>
+        <p class="mt-4">
+          Each publish keeps the version it replaced. If a change goes wrong,
+          ask for the last version back and it's live again.
+        </p>
+        <p class="mt-4">
+          <a
+            href="https://r2c2.lofty.page/"
+            class="text-lamp-text underline decoration-lamp-text/40 underline-offset-4 hover:decoration-lamp-text"
+            >r2c2.lofty.page</a
+          >
+          was written by Claude and published from a loft.
+        </p>
+      </section>
+
+      <section aria-labelledby="edge">
+        <h2
+          id="edge"
+          class="mb-4 font-serif text-4xl leading-tight text-balance text-foreground md:text-5xl"
+        >
+          Published pages don't wait on our server
+        </h2>
+        <p>
+          Publishing saves a page as finished HTML in Cloudflare R2, and
+          Cloudflare serves it from the data centre closest to each visitor.
+          Page visits don't reach the server that runs the Loft, so your site
+          stays up while we update it.
+        </p>
+      </section>
+
+      <section aria-labelledby="enquiries">
+        <h2
+          id="enquiries"
+          class="mb-4 font-serif text-4xl leading-tight text-balance text-foreground md:text-5xl"
+        >
+          Enquiries come to your inbox
+        </h2>
+        <p>
+          Add a contact form to any page. Each enquiry is emailed to you and
+          kept in your loft.
+        </p>
+      </section>
+
+      <section aria-labelledby="limits">
+        <h2
+          id="limits"
+          class="mb-4 font-serif text-4xl leading-tight text-balance text-foreground md:text-5xl"
+        >
+          What it doesn't do yet
+        </h2>
+        <p>
+          Sites live at their own lofty.page address for now, and custom domains
+          come later. There's no drag-and-drop editor either. If you'd rather
+          lay out pages by hand, a site builder will suit you better.
+        </p>
+      </section>
+
+      <section
+        aria-labelledby="start"
+        class="flex flex-col items-start gap-5 border-t border-white/10 pt-12"
+      >
+        <h2
+          id="start"
+          class="font-serif text-4xl leading-tight text-foreground md:text-5xl"
+        >
+          Start with an email address
+        </h2>
+        <p>Your loft gives you the token to paste into your AI.</p>
+        <a
+          href="/sign-up"
+          class="inline-flex h-12 items-center rounded-full px-6 text-base font-semibold lamp hover:bg-lamp-text"
+          >Create your loft</a
+        >
+      </section>
+    </main>
+
+    <footer
+      class="mx-auto flex max-w-[640px] flex-wrap gap-x-6 gap-y-2 px-6 pb-10 text-sm text-foreground/60"
+    >
+      <a href="/sign-in" class="hover:text-foreground">Sign in</a>
+      <a
+        href="https://github.com/StillScripts/r2c2"
+        class="hover:text-foreground"
+        >Lofty is open source on GitHub</a
+      >
+    </footer>
+  </body>
+</html>

@@ -266,6 +266,16 @@ A new setting in `deploy/env.production.example` doesn't reach a running VM: its
 
 To rebuild the VM, create a new one, update the tunnel's token if you made a new tunnel, and follow steps 6 to 8. `setup.sh` restores the database before anything starts.
 
+### 11. Cache the home page ✋
+
+`lofty.page/` is the public home page, the same for every visitor and with no cookies, so Cloudflare can serve it while the VM is down. Cloudflare doesn't cache HTML unless a rule says so. In the dashboard, open the `lofty.page` zone, then **Caching → Cache Rules → Create rule**:
+
+- **Rule name:** `Home page`
+- **When incoming requests match:** a custom filter expression, `(http.host eq "lofty.page" and http.request.uri.path eq "/")`
+- **Then:** Cache eligibility **Eligible for cache**. Leave Edge TTL and Browser TTL on **Use cache-control header if present**, so the app's `Cache-Control` decides: an hour at Cloudflare, and stale copies for a week if the VM is down.
+
+Only `/` matches, so no Loft page can ever be cached. The Loft lives at `/home` and sends `x-robots-tag: noindex`.
+
 ## First deploy
 
 1. Run **Deploy** from the Actions tab (or `gh workflow run deploy.yml`).
@@ -283,6 +293,7 @@ curl -sI https://r2c2.lofty.page/ | grep -i cf-cache-status     # HIT on the sec
 curl -sI https://www.lofty.page/about | grep -iE '^(HTTP|location)'   # 301 to https://lofty.page/about
 curl -sI https://nobody.lofty.page/ | head -1                   # 404
 curl -sI https://lofty.page/up | head -1                        # 200, the Laravel app
+curl -sI https://lofty.page/ | grep -i cf-cache-status        # HIT on the second request (step 11)
 ```
 
 - Send the contact form on `r2c2.lofty.page` and check the enquiry email arrives (in Resend's test inbox while `RESEND_TEST_MODE=true`). `journalctl -u r2c2-server -f` shows the `POST /api/enquiries`.

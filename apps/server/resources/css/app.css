@@ -5,3 +5,13 @@
 @source not '../../src';
 @source not '../../storage';
 @source not '../../target';
+
+@source '../views';
+
+/* The public home page's hero: the Harbour view, dimmed for text and fading into the page below. */
+@utility harbour-view {
+  background:
+    radial-gradient(55% 50% at 50% 52%, rgb(8 12 26 / 0.75), transparent),
+    linear-gradient(to bottom, rgb(8 22 34 / 0.25) 60%, var(--background)),
+    url("../images/views/harbour.svg") bottom / cover no-repeat;
+}
