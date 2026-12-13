@@ -456,7 +456,7 @@ async fn a_root_domain_gets_an_a_record_and_only_redirects(app: Application) -> 
             "state": "pending",
             "address": false,
             "dns": [{ "type": "A", "name": "harbour.example", "target": ROOT_IP }],
-            "redirects_to": site.address_hostname(),
+            "redirects_to": format!("https://{}", site.address_hostname()),
             "problem": null,
         })
     );
