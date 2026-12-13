@@ -26,7 +26,7 @@ Each client domain is a Cloudflare for SaaS custom hostname on the `lofty.page` 
 - **Routing.** A `*/*` Worker route on the zone sends custom hostnames to the edge. A more specific `lofty.page/*` route with no Worker keeps the Laravel app off it. Wrangler can't declare a route with no Worker, so that one is set up by hand (`docs/deploy.md` step 13).
 - **Verifying.** The server polls each pending custom hostname every minute, and hourly after a week. When the hostname and its certificate are both active, it sets `verified_at`, which the existing edge sync turns into KV entries.
 - **Moving.** Adding a domain never moves the site. The owner makes a verified domain primary when they choose, and every other domain, the address included, redirects there.
-- **Forms.** The server keeps the Turnstile widget's hostnames in step, listing each verified client domain by its registrable domain, so `r2c2.site` and `www.r2c2.site` take one slot. Each update replaces the whole list, so updates run one at a time.
+- **Forms.** The server sets the Turnstile widget's hostnames from the database: the sites domain plus each verified client domain's registrable domain, so `r2c2.site` and `www.r2c2.site` take one slot. Each update replaces the whole list, so updates run one at a time, and anything listed by hand is dropped.
 - **Root domains** work when the owner's DNS provider can flatten a CNAME at the root (Cloudflare, among others). Otherwise they use a `www` primary and redirect the root at their registrar.
 
 ## Alternatives Considered

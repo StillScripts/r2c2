@@ -13,6 +13,7 @@ use aws_sigv4::sign::v4;
 use futures::future;
 use laravel::http::client::{self, PendingRequest};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use crate::config::services::CloudflareEdge;
@@ -77,24 +78,19 @@ impl Edge {
     pub fn configured() -> Option<Self> {
         let app = laravel::config();
         let config = app.section::<CloudflareEdge>();
-        let set = |value: &Option<String>| value.as_deref().filter(|value| !value.is_empty()).map(str::to_owned);
 
-        let endpoint = set(&config.r2_endpoint)?;
-        let bucket = set(&config.r2_bucket)?;
+        let endpoint = setting(&config.r2_endpoint)?;
+        let bucket = setting(&config.r2_bucket)?;
         let credentials = Credentials::new(
-            set(&config.r2_access_key_id)?,
-            set(&config.r2_secret_access_key)?,
+            setting(&config.r2_access_key_id)?,
+            setting(&config.r2_secret_access_key)?,
             None,
             None,
             "r2c2",
         );
-        let account = set(&config.account_id)?;
-        let namespace = set(&config.kv_namespace_id)?;
-        let kv = client::base_url(format!(
-            "https://api.cloudflare.com/client/v4/accounts/{account}/storage/kv/namespaces/{namespace}"
-        ))
-        .token(set(&config.api_token)?)
-        .accept_json();
+        let account = setting(&config.account_id)?;
+        let namespace = setting(&config.kv_namespace_id)?;
+        let kv = cloudflare_api(&format!("/accounts/{account}/storage/kv/namespaces/{namespace}"))?;
 
         Some(Self {
             bucket_url: format!("{}/{bucket}", endpoint.trim_end_matches('/')),
@@ -153,7 +149,7 @@ impl Edge {
             .iter()
             .map(|(key, value)| json!({ "key": key, "value": value }))
             .collect();
-        kv_result(self.kv.put("/bulk").json(body).await?)
+        cloudflare_result::<serde::de::IgnoredAny>(self.kv.put("/bulk").json(body).await?, "KV write").map(drop)
     }
 
     /// Removes each key from KV in one request.
@@ -161,7 +157,8 @@ impl Edge {
         if keys.is_empty() {
             return Ok(());
         }
-        kv_result(self.kv.post("/bulk/delete").json(keys).await?)
+        cloudflare_result::<serde::de::IgnoredAny>(self.kv.post("/bulk/delete").json(keys).await?, "KV delete")
+            .map(drop)
     }
 
     fn sign(
@@ -224,24 +221,61 @@ pub async fn put_all(edge: &Edge, puts: &[Put<'_>]) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Cloudflare's API answers 200 with `success: false` for some failures, so both are checked.
-fn kv_result(response: client::Response) -> laravel::Result<()> {
-    #[derive(Deserialize)]
-    struct Reply {
-        success: bool,
-        #[serde(default)]
-        errors: Vec<serde_json::Value>,
-    }
+/// A setting that counts as set: there and not blank.
+pub fn setting(value: &Option<String>) -> Option<String> {
+    value.as_deref().filter(|value| !value.is_empty()).map(str::to_owned)
+}
 
-    let status = response.status();
-    match response.json::<Reply>() {
-        Ok(reply) if status.is_success() && reply.success => Ok(()),
-        Ok(reply) => Err(laravel::Error::msg(format!(
-            "Cloudflare KV failed with {status}: {}",
-            serde_json::Value::from(reply.errors)
-        ))),
-        Err(_) => Err(laravel::Error::msg(format!("Cloudflare KV failed with {status}"))),
+/// Cloudflare's API under `path`, with the server's token, or `None` without one.
+pub fn cloudflare_api(path: &str) -> Option<PendingRequest> {
+    let token = setting(&laravel::config().section::<CloudflareEdge>().api_token)?;
+    Some(
+        client::base_url(format!("https://api.cloudflare.com/client/v4{path}"))
+            .token(token)
+            .accept_json(),
+    )
+}
+
+/// The envelope every Cloudflare API reply comes in.
+#[derive(Debug, Deserialize)]
+pub struct CloudflareReply<T> {
+    #[serde(default)]
+    pub success: bool,
+    pub result: Option<T>,
+    #[serde(default)]
+    pub errors: Vec<CloudflareMessage>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CloudflareMessage {
+    pub message: String,
+}
+
+impl<T> CloudflareReply<T> {
+    /// The reply's error messages, as one line.
+    pub fn messages(&self) -> String {
+        let messages: Vec<&str> = self.errors.iter().map(|error| error.message.as_str()).collect();
+        messages.join(" ")
     }
+}
+
+/// The `result` of a Cloudflare reply, which some calls leave empty. Cloudflare answers 200 with
+/// `success: false` for some failures, so both are checked; `what` names the call in the error.
+pub fn cloudflare_result<T: DeserializeOwned>(response: client::Response, what: &str) -> laravel::Result<Option<T>> {
+    let status = response.status();
+    match response.json::<CloudflareReply<T>>() {
+        Ok(reply) if status.is_success() && reply.success => Ok(reply.result),
+        Ok(reply) => Err(laravel::Error::msg(format!(
+            "Cloudflare {what} failed with {status}: {}",
+            reply.messages()
+        ))),
+        Err(_) => Err(laravel::Error::msg(format!("Cloudflare {what} failed with {status}"))),
+    }
+}
+
+/// The lock a site's edge writes hold, so two never interleave.
+pub fn sync_lock(site_id: u64) -> String {
+    format!("edge-sync:{site_id}")
 }
 
 /// The headers that sign an S3 request to `url` with `headers` and `body`: `x-amz-date`,

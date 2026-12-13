@@ -40,7 +40,7 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 - Lofty can't give out a fixed IP: that needs Cloudflare Enterprise's apex proxying.
 - If the customer's own zone is on Cloudflare, the record can be proxied or DNS only. Cloudflare for SaaS handles both ("Orange-to-Orange").
 
-**Verifying.** A scheduled task runs every minute and checks each unverified domain with `GET /zones/{zone}/custom_hostnames/{id}`. When the hostname's `status` and its `ssl.status` are both `active`, it sets `verified_at` and dispatches `SyncEdge` for the site. Before that, it stores Cloudflare's latest status and any verification errors on the domain, so the owner can see why it's still pending.
+**Verifying.** A scheduled task runs every minute and checks each unverified domain with `GET /zones/{zone}/custom_hostnames/{id}`. When the hostname's `status` and its `ssl.status` are both `active`, it sets `verified_at` and dispatches `SyncEdge` for the site. Before that, it stores Cloudflare's verification errors on the domain, so the owner can see why it's still pending.
 
 - A domain pending for more than 7 days is checked hourly rather than every minute, so abandoned domains don't keep calling the API.
 - With HTTP validation, Cloudflare checks ownership and issues the certificate as soon as the CNAME reaches it, so no TXT records are needed.
@@ -55,10 +55,9 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 - The domain's `host:` KV key has to go explicitly. `routes()` only builds deletes from the site's current rows, so once the row is gone it never sees that hostname, and the old entry would keep serving the site. A queued `ForgetHostname` job deletes it under the site's sync lock, so a sync that read the hostname before the removal can't write it back.
 - `sites.primary_domain_id` is `null_on_delete`, so deleting the primary row falls back to the address without a separate step.
 
-**Data.** A new migration adds four columns to `domains`. Existing migrations aren't edited.
+**Data.** A new migration adds three columns to `domains`. Existing migrations aren't edited.
 
 - `cloudflare_id`: nullable. It's null for addresses, and in dev when Cloudflare isn't configured.
-- `status`: nullable text, Cloudflare's last-seen state of the hostname and its certificate.
 - `problem`: nullable text, Cloudflare's verification errors, shown to the owner.
 - `checked_at`: nullable timestamp.
 
@@ -76,7 +75,7 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 
 **Edge routing.** Production adds a `*/*` Worker route on the `lofty.page` zone. Custom hostnames reach the zone through the fallback origin and match that route. A more specific route with no Worker, `lofty.page/*`, keeps the Laravel app off the edge. More specific routes win, so `*.lofty.page/*` stays as it is. Wrangler can't declare a route with no Worker, so that one is a manual setup step in `docs/deploy.md`.
 
-**Forms.** Turnstile only accepts tokens from hostnames listed on its widget, and subdomains of a listed domain count. The widget update (`PUT /accounts/{account}/challenges/widgets/{sitekey}`) replaces the whole widget, so the server reads it first and sends back its settings with a new list: what's listed now, minus the registrable domain of a domain just removed, plus the registrable domain of every verified client domain. Hostnames listed by hand, like `lofty.page`, stay. Listing registrable domains lets `r2c2.site` and `www.r2c2.site` share one slot. It sends this after a domain is verified or removed, from a queued job that runs one at a time, so two changes can't drop each other's hostname. The registrable domain needs the Public Suffix List (the `psl` or `publicsuffix` crate). Free widgets allow 10 hostnames, so this caps the number of client domains until we pay for more or change how forms are checked (see Risks).
+**Forms.** Turnstile only accepts tokens from hostnames listed on its widget, and subdomains of a listed domain count. The widget update (`PUT /accounts/{account}/challenges/widgets/{sitekey}`) replaces the whole widget, so the server reads it first and sends back its settings with a new list, built from the database alone: the sites domain plus the registrable domain of every verified client domain. Anything else listed on the widget by hand is dropped, and a failed update is put right by the next one. Listing registrable domains lets `r2c2.site` and `www.r2c2.site` share one slot. It sends this after a domain is verified or removed, from a queued job that runs one at a time, so two changes can't drop each other's hostname. The registrable domain needs the Public Suffix List (the `psl` or `publicsuffix` crate). Free widgets allow 10 hostnames, so this caps the number of client domains until we pay for more or change how forms are checked (see Risks).
 
 ## Alternatives considered
 
@@ -95,7 +94,7 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 ### PR 1: domains on the server, over MCP
 
 - [x] Record the ADR: Cloudflare for SaaS custom hostnames with a `*/*` Worker route and a `lofty.page/*` exclusion (`document-decisions`).
-- [x] Add a migration giving `domains` the columns `cloudflare_id`, `status`, `problem` and `checked_at`, and add them to the `Domain` model.
+- [x] Add a migration giving `domains` the columns `cloudflare_id`, `problem` and `checked_at`, and add them to the `Domain` model.
 - [x] Add `CLOUDFLARE_ZONE_ID` (today only a GitHub deploy variable) to the `CloudflareEdge` config (`src/config/services.rs`), and a small custom-hostname client in a new `src/domains.rs`: create, get and delete.
 - [x] Add hostname normalising and validation, with the ADR-015 rules, to `src/domains.rs`.
 - [x] Add `Site` methods to add and remove a domain and choose the primary, reusing `set_primary_domain` and syncing the edge after each change.

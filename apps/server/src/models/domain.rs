@@ -11,8 +11,6 @@ pub struct Domain {
     pub verified_at: Option<Timestamp>,
     /// Its Cloudflare for SaaS custom hostname: none for a site's address, or without Cloudflare.
     pub cloudflare_id: Option<String>,
-    /// Cloudflare's last word on the hostname and its certificate, while it's pending.
-    pub status: Option<String>,
     /// Why Cloudflare can't verify it yet, in Cloudflare's words.
     pub problem: Option<String>,
     pub checked_at: Option<Timestamp>,

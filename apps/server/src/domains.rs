@@ -4,18 +4,19 @@
 //! Cloudflare has issued its certificate, and the owner chooses when it becomes primary.
 
 use laravel::db;
-use laravel::http::client::{self, PendingRequest};
+use laravel::http::client::PendingRequest;
 use laravel::model::create;
 use laravel::prelude::*;
 use schemars::JsonSchema;
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::config::services::{CloudflareEdge, Sites};
+use crate::edge::{CloudflareMessage, CloudflareReply, cloudflare_api, cloudflare_result, setting};
 use crate::jobs::{ForgetHostname, SyncTurnstile};
 use crate::models::{AuditLog, Domain, Site, User};
 
-/// A pending domain is checked every minute for its first week, then hourly.
 const CHECK_HOURLY_AFTER_DAYS: i64 = 7;
 
 /// Why a domain wasn't added, removed or made primary: a message for the owner.
@@ -142,7 +143,7 @@ pub fn registrable_domain(hostname: &str) -> Option<&str> {
 }
 
 /// Whether `hostname` is the sites domain or under it, so belongs to Lofty (ADR-015).
-fn is_sites_domain(hostname: &str) -> bool {
+pub fn is_sites_domain(hostname: &str) -> bool {
     let sites = sites_domain();
     hostname == sites || hostname.strip_suffix(&sites).is_some_and(|rest| rest.ends_with('.'))
 }
@@ -178,7 +179,6 @@ impl Site {
                 site_id: self.id,
                 hostname: &hostname,
                 cloudflare_id: custom.as_ref().map(|custom| custom.id.clone()),
-                status: custom.as_ref().map(CustomHostname::status),
                 problem: custom.as_ref().and_then(CustomHostname::problem),
                 ..
             })
@@ -232,11 +232,7 @@ impl Site {
             .dispatch()
             .await?;
             if verified {
-                SyncTurnstile {
-                    removed: registrable_domain(&hostname).map(str::to_owned),
-                }
-                .dispatch()
-                .await?;
+                SyncTurnstile.dispatch().await?;
             }
             Site::touch(self.id).await
         })
@@ -292,43 +288,45 @@ impl Domain {
     /// Marks the domain verified, if it's still pending, and pushes the change to the edge and to
     /// Turnstile. False if it was already verified or is gone.
     pub async fn verify(&self) -> laravel::Result<bool> {
-        let verified = db::transaction(async |_| {
-            let pending = Domain::query()
+        db::transaction(async |_| {
+            let verified = Domain::query()
                 .filter(Domain::id.eq(self.id) & Domain::verified_at.is_null())
-                .exists()
-                .await?;
-            if !pending {
-                return Ok(false);
-            }
-            Domain::query()
-                .filter(Domain::id.eq(self.id))
                 .update()
                 .verified_at(laravel::now())
                 .problem(None::<String>)
-                .await?;
-            SyncTurnstile { removed: None }.dispatch().await?;
-            Site::touch(self.site_id).await?;
-            Ok(true)
+                .await?
+                > 0;
+            if verified {
+                SyncTurnstile.dispatch().await?;
+                Site::touch(self.site_id).await?;
+            }
+            Ok(verified)
         })
-        .await?;
-
-        Ok(verified)
+        .await
     }
 }
 
-/// Asks Cloudflare about each pending client domain, and verifies the ones whose hostname and
-/// certificate are active. Scheduled every minute.
+/// Asks Cloudflare about each pending client domain that's due a check, and verifies the ones
+/// whose hostname and certificate are active. Scheduled every minute: a domain is checked every
+/// minute for its first week, then hourly.
 pub async fn check_pending() -> laravel::Result<()> {
     let Some(cloudflare) = CustomHostnames::configured() else {
         return Ok(());
     };
+    let now = laravel::now();
+    let due = Domain::created_at.gt(now.minus(CHECK_HOURLY_AFTER_DAYS.days()))
+        | Domain::checked_at.is_null()
+        | Domain::checked_at.lt(now.minus(1.hours()));
     let pending = Domain::query()
-        .filter(Domain::verified_at.is_null() & Domain::cloudflare_id.is_not_null())
+        .filter(Domain::verified_at.is_null() & Domain::cloudflare_id.is_not_null() & due)
         .get()
         .await?;
 
-    for domain in pending.iter().filter(|domain| is_due(domain)) {
-        if let Err(error) = check(&cloudflare, domain).await {
+    for domain in &pending {
+        let Some(id) = &domain.cloudflare_id else {
+            continue;
+        };
+        if let Err(error) = check(&cloudflare, domain, id).await {
             tracing::warn!(%error, hostname = domain.hostname, "couldn't check a client domain");
         }
     }
@@ -336,23 +334,11 @@ pub async fn check_pending() -> laravel::Result<()> {
     Ok(())
 }
 
-fn is_due(domain: &Domain) -> bool {
-    let young = !domain.created_at.plus(CHECK_HOURLY_AFTER_DAYS.days()).is_past();
-    young
-        || domain
-            .checked_at
-            .is_none_or(|checked| checked.plus(1.hours()).is_past())
-}
-
-async fn check(cloudflare: &CustomHostnames, domain: &Domain) -> laravel::Result<()> {
-    let Some(id) = &domain.cloudflare_id else {
-        return Ok(());
-    };
+async fn check(cloudflare: &CustomHostnames, domain: &Domain, id: &str) -> laravel::Result<()> {
     let custom = cloudflare.get(id).await?;
     Domain::query()
         .filter(Domain::id.eq(domain.id) & Domain::verified_at.is_null())
         .update()
-        .status(custom.status())
         .problem(custom.problem())
         .checked_at(laravel::now())
         .await?;
@@ -384,31 +370,12 @@ struct Certificate {
     #[serde(default)]
     status: String,
     #[serde(default)]
-    validation_errors: Vec<Message>,
-}
-
-#[derive(Debug, Deserialize)]
-struct Message {
-    message: String,
-}
-
-/// Cloudflare's API envelope.
-#[derive(Debug, Deserialize)]
-struct Reply<T> {
-    #[serde(default)]
-    success: bool,
-    result: Option<T>,
-    #[serde(default)]
-    errors: Vec<Message>,
+    validation_errors: Vec<CloudflareMessage>,
 }
 
 impl CustomHostname {
     fn is_active(&self) -> bool {
         self.status == "active" && self.ssl.status == "active"
-    }
-
-    fn status(&self) -> String {
-        format!("{}, certificate {}", self.status, self.ssl.status)
     }
 
     fn problem(&self) -> Option<String> {
@@ -425,13 +392,8 @@ impl CustomHostname {
 impl CustomHostnames {
     /// The API, or `None` without a zone or token, as in development and tests.
     fn configured() -> Option<Self> {
-        let app = laravel::config();
-        let config = app.section::<CloudflareEdge>();
-        let set = |value: &Option<String>| value.as_deref().filter(|value| !value.is_empty()).map(str::to_owned);
-        let zone = set(&config.zone_id)?;
-        let api = client::base_url(format!("https://api.cloudflare.com/client/v4/zones/{zone}"))
-            .token(set(&config.api_token)?)
-            .accept_json();
+        let zone = setting(&laravel::config().section::<CloudflareEdge>().zone_id)?;
+        let api = cloudflare_api(&format!("/zones/{zone}"))?;
 
         Some(Self { api })
     }
@@ -444,29 +406,18 @@ impl CustomHostnames {
             .post("/custom_hostnames")
             .json(json!({ "hostname": hostname, "ssl": { "method": "http", "type": "dv" } }))
             .await?;
-        let status = response.status();
-        let reply: Reply<CustomHostname> = response.json()?;
-        match reply.result {
-            Some(custom) if status.is_success() && reply.success => Ok(Ok(custom)),
-            _ if status.is_client_error() => Ok(Err(messages(&reply.errors))),
-            _ => Err(laravel::Error::msg(format!(
-                "Cloudflare custom hostname create failed with {status}: {}",
-                messages(&reply.errors)
-            ))),
+        if response.status().is_client_error() {
+            let reply: CloudflareReply<IgnoredAny> = response.json()?;
+            return Ok(Err(reply.messages()));
         }
+        Ok(Ok(found(cloudflare_result(response, "custom hostname create")?)?))
     }
 
     async fn get(&self, id: &str) -> laravel::Result<CustomHostname> {
-        let response = self.api.get(format!("/custom_hostnames/{id}")).await?;
-        let status = response.status();
-        let reply: Reply<CustomHostname> = response.json()?;
-        match reply.result {
-            Some(custom) if status.is_success() && reply.success => Ok(custom),
-            _ => Err(laravel::Error::msg(format!(
-                "Cloudflare custom hostname read failed with {status}: {}",
-                messages(&reply.errors)
-            ))),
-        }
+        found(cloudflare_result(
+            self.api.get(format!("/custom_hostnames/{id}")).await?,
+            "custom hostname read",
+        )?)
     }
 
     /// Deletes the custom hostname. One that's already gone counts as deleted.
@@ -475,14 +426,13 @@ impl CustomHostnames {
         if response.status() == 404 {
             return Ok(());
         }
-        response.ensure_successful()?;
+        cloudflare_result::<IgnoredAny>(response, "custom hostname delete")?;
         Ok(())
     }
 }
 
-fn messages(errors: &[Message]) -> String {
-    let messages: Vec<&str> = errors.iter().map(|error| error.message.as_str()).collect();
-    messages.join(" ")
+fn found(custom: Option<CustomHostname>) -> laravel::Result<CustomHostname> {
+    custom.ok_or_else(|| laravel::Error::msg("Cloudflare sent no custom hostname"))
 }
 
 #[cfg(test)]

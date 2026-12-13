@@ -252,7 +252,7 @@ tx.schema().create("sites", |table| {
 ### 6.4 Domain (`domains`)
 
 - A hostname and whether it is verified. The kind enum is gone: primary is the site's pointer, and the built-in address is the row whose hostname equals the slug plus your sites domain.
-- A client domain also has its Cloudflare for SaaS custom hostname id (`cloudflare_id`), and what Cloudflare last said while it's pending (`status`, `problem`, `checked_at`), from `domains::check_pending` every minute ([ADR-044](decisions/ADR-044-serve-client-domains-through-cloudflare-for-saas.md)).
+- A client domain also has its Cloudflare for SaaS custom hostname id (`cloudflare_id`), and why Cloudflare can't verify it yet (`problem`, `checked_at`), from `domains::check_pending` every minute ([ADR-044](decisions/ADR-044-serve-client-domains-through-cloudflare-for-saas.md)).
 - Every host, built-in or custom, is a row here, so finding a site from a hostname is always one indexed lookup.
 
 ```rust
