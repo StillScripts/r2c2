@@ -21,7 +21,7 @@ Point the edge Worker's enquiry intake at the Laravel server instead of Convex, 
 - [x] Write the cutover runbook in `docs/deploy.md`, replacing the "edge sync stays off" notes. In order: merge and delete the old secret, fill in the VM's `.env` and restart, run `site:import r2c2 … --publish` and then `edge:sync r2c2`, `launch_site` over MCP, then the checks (the page loads at `r2c2.lofty.page`, and an enquiry sends its email).
 - [x] Update `docs/deploy.md`'s table and secrets step, and the edge README if it mentions Convex intake.
 - [x] Run `vp check` and `vp test`.
-- [ ] Tick off `cut-edge-over-to-laravel` in `docs/plans/replace-convex-with-laravel-rust.md` once the runbook has been run.
+- [x] Tick off `cut-edge-over-to-laravel` in `docs/plans/replace-convex-with-laravel-rust.md` once the runbook has been run.
 
 ## Risks
 

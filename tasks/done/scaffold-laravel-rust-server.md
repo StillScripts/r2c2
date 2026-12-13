@@ -9,4 +9,4 @@ Create `apps/server` with the official installer and keep its shipped agent docs
 
 Done when a fresh clone can run the server, migrate an empty database and pass CI.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md). Depends on: decide-laravel-rust-architecture.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md). Depends on: decide-laravel-rust-architecture.

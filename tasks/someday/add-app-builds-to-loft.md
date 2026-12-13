@@ -7,4 +7,4 @@ For app sites, show build history (build ID, size, file count, who deployed, whe
 
 Done when: an owner can roll back to an earlier build and manage tokens without the CLI.
 
-Waits for [replace-convex-with-laravel-rust](replace-convex-with-laravel-rust.md): app sites are out of its scope. Build this on `apps/server`, not Convex, when it's picked up.
+Waits for [replace-convex-with-laravel-rust](../done/replace-convex-with-laravel-rust.md): app sites are out of its scope. Build this on `apps/server`, not Convex, when it's picked up.

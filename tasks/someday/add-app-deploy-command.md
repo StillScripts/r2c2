@@ -7,4 +7,4 @@ Add `app:deploy` / `app:rollback` commands that deploy a `dist` folder into an a
 
 Done when: the `dist` of a fresh Vite app deploys to a local app site, loads at its local address, and `app:rollback` restores the previous build.
 
-Waits for [replace-convex-with-laravel-rust](replace-convex-with-laravel-rust.md): app sites are out of its scope. Build this on `apps/server`, not Convex, when it's picked up.
+Waits for [replace-convex-with-laravel-rust](../done/replace-convex-with-laravel-rust.md): app sites are out of its scope. Build this on `apps/server`, not Convex, when it's picked up.

@@ -9,6 +9,6 @@ Work that takes more than about 10 seconds, like translating a page or checking 
 
 Done when a long request moves to the background, shows live progress, can be stopped, and posts its result when it finishes.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-conversation-first-loft.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-conversation-first-loft.
 
 Related: [Loft design spec §7](../../docs/design/loft.md#7-components), [§9](../../docs/design/loft.md#9-behaviour), [build-conversation-first-loft](build-conversation-first-loft.md)

@@ -13,6 +13,6 @@ The screen you land on ([Loft design spec](../../docs/design/loft.md), §8 A): a
 
 Done when Home shows real activity for r2c2 ("2 new enquiries", "Published /pricing").
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, build-loft-html-escape-hatch.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: build-loft-shell-on-inertia, build-loft-html-escape-hatch.
 
 Related: [Loft design spec §8](../../docs/design/loft.md#8-screens), [§9](../../docs/design/loft.md#9-behaviour)

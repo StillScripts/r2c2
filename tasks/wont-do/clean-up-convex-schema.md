@@ -3,7 +3,7 @@ title: Clean up the Convex schema
 created: 2026-10-25
 ---
 
-**Won't do (2026-12-05):** Convex is being replaced ([replace-convex-with-laravel-rust](../someday/replace-convex-with-laravel-rust.md)). The Laravel schema already has one source for the page title, separate dev storage and a seed that passes the house rules.
+**Won't do (2026-12-05):** Convex is being replaced ([replace-convex-with-laravel-rust](../done/replace-convex-with-laravel-rust.md)). The Laravel schema already has one source for the page title, separate dev storage and a seed that passes the house rules.
 
 Collect schema and backend tidy-ups here and do them together once there's enough to justify a pass.
 

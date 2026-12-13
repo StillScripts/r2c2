@@ -9,6 +9,6 @@ An assistant only writes good pages if it knows the rules before it starts. Give
 
 Done when, starting from a new site, Claude Code sets up a theme and writes a home page that passes the checks on its first or second try.
 
-Part of [Replace Convex with Laravel Rust](../someday/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: add-page-drafts-and-mcp-tools.
+Part of [Replace Convex with Laravel Rust](../done/replace-convex-with-laravel-rust.md) ([plan](../../docs/plans/replace-convex-with-laravel-rust.md)). Depends on: add-page-drafts-and-mcp-tools.
 
 Related: [ADR-032](../../docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md), [ADR-018](../../docs/decisions/ADR-018-start-sites-from-tailwind-defaults.md), [ADR-027](../../docs/decisions/ADR-027-compile-tailwind-through-node.md)
