@@ -6,6 +6,8 @@ plan: docs/plans/support-client-custom-domains.md
 
 Let an owner move a site from its lofty.page address to a domain of their own, through Cloudflare for SaaS custom hostnames. PR 1 adds it on the server and over MCP; PR 2 adds the Loft's Domains section.
 
+- Waiting on: redirect-root-client-domains (root domains such as r2c2.site can't verify through Cloudflare for SaaS without Enterprise apex proxying), since 2026-12-13
+
 Before PR 1 merges (its deploy adds the `*/*` Worker route):
 
 - [x] Add the Workers route `lofty.page/*` with Worker **None** on the `lofty.page` zone (`docs/deploy.md` step 13.1), so the Loft stays off the edge.

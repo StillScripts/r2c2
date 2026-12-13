@@ -25,6 +25,40 @@ fn cloudflare_app() -> Application {
         .create()
 }
 
+/// `cloudflare_app` with an address for root domains.
+fn root_app() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("CLOUDFLARE_ACCOUNT_ID", "account"),
+            ("CLOUDFLARE_API_TOKEN", "token"),
+            ("CLOUDFLARE_ZONE_ID", "zone"),
+            ("ROOT_DOMAIN_IP", ROOT_IP),
+        ])
+        .create()
+}
+
+const ROOT_IP: &str = "192.0.2.10";
+const DNS: &str = "https://cloudflare-dns.com/dns-query?name=harbour.example";
+const PROBE: &str = "https://harbour.example/.well-known/lofty-domain";
+
+/// Cloudflare's DNS over HTTPS answering `addresses` of record type `code`.
+fn dns_answer(code: u16, addresses: &[&str]) -> Value {
+    let answers: Vec<Value> = addresses
+        .iter()
+        .map(|address| json!({ "name": "harbour.example", "type": code, "TTL": 60, "data": address }))
+        .collect();
+    json!({ "Status": 0, "Answer": answers })
+}
+
+/// DNS holding `ipv4` and `ipv6` for harbour.example, and its HTTPS check answering `probe`.
+fn root_dns(ipv4: &[&str], ipv6: &[&str], probe: impl Into<client::FakeHandler>) -> HttpFake {
+    client::fake()
+        .with(&format!("{DNS}&type=AAAA"), dns_answer(28, ipv6))
+        .with(&format!("{DNS}&type=A"), dns_answer(1, ipv4))
+        .with(PROBE, probe)
+        .prevent_stray_requests()
+}
+
 /// A custom hostname as Cloudflare describes it.
 fn custom_hostname(status: &str, ssl: &str) -> Value {
     json!({
@@ -127,7 +161,8 @@ async fn an_owner_moves_a_site_to_their_own_domain(app: Application) -> laravel:
             "hostname": "www.harbour.example",
             "state": "pending",
             "address": false,
-            "dns": { "type": "CNAME", "name": "www.harbour.example", "target": "domains.localhost" },
+            "dns": [{ "type": "CNAME", "name": "www.harbour.example", "target": "domains.localhost" }],
+            "redirects_to": null,
             "problem": null,
         })
     );
@@ -137,6 +172,7 @@ async fn an_owner_moves_a_site_to_their_own_domain(app: Application) -> laravel:
             .unwrap()
             .contains("CNAME record named www.harbour.example pointing to domains.localhost")
     );
+    assert!(added["next_steps"].as_str().unwrap().contains(r#"0 issue "ssl.com""#));
     http.assert_sent(|request| {
         request.url() == HOSTNAMES
             && request.method() == Method::POST
@@ -280,12 +316,16 @@ async fn a_domain_cloudflare_refuses_is_not_saved(app: Application) -> laravel::
             &app,
             &token,
             "add_domain",
-            json!({ "site": site.slug, "hostname": "bad.example" }),
+            json!({ "site": site.slug, "hostname": "www.bad.example" }),
         ))
         .await,
         "Cloudflare wouldn't take the domain: Custom hostname is not allowed."
     );
-    assert!(Domain::first_where(Domain::hostname.eq("bad.example")).await?.is_none());
+    assert!(
+        Domain::first_where(Domain::hostname.eq("www.bad.example"))
+            .await?
+            .is_none()
+    );
 
     Ok(())
 }
@@ -393,6 +433,159 @@ async fn the_command_verifies_a_domain_without_cloudflare(app: Application) -> l
     app.command("domain:verify shop.r2c2.test").await.assert_successful();
 
     assert!(domain("shop.r2c2.test").await?.verified_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test(app = root_app)]
+async fn a_root_domain_gets_an_a_record_and_only_redirects(app: Application) -> laravel::Result<()> {
+    let http = cloudflare(custom_hostname("pending", "initializing"));
+    let (_, site, token) = owner().await?;
+
+    let added = answer(call(
+        &app,
+        &token,
+        "add_domain",
+        json!({ "site": site.slug, "hostname": "Harbour.example" }),
+    ))
+    .await;
+    assert_eq!(
+        added["domain"],
+        json!({
+            "hostname": "harbour.example",
+            "state": "pending",
+            "address": false,
+            "dns": [{ "type": "A", "name": "harbour.example", "target": ROOT_IP }],
+            "redirects_to": site.address_hostname(),
+            "problem": null,
+        })
+    );
+    let steps = added["next_steps"].as_str().unwrap();
+    assert!(steps.contains("add an A record for harbour.example itself (often written @) pointing to 192.0.2.10"));
+    assert!(steps.contains("also add www.harbour.example and make that the primary domain"));
+    assert!(steps.contains(r#"add 0 issue "letsencrypt.org"."#));
+    http.assert_nothing_sent();
+    assert_eq!(domain("harbour.example").await?.cloudflare_id, None);
+
+    assert_eq!(
+        refusal(call(
+            &app,
+            &token,
+            "set_primary_domain",
+            json!({ "site": site.slug, "hostname": "harbour.example" }),
+        ))
+        .await,
+        "harbour.example is a root domain, which Lofty can only redirect to the site's primary domain. To use it, \
+         add www.harbour.example too and make that the primary domain."
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = root_app)]
+async fn a_root_domain_pointed_elsewhere_says_what_to_change(_app: Application) -> laravel::Result<()> {
+    let http = root_dns(&["216.198.79.1", "64.29.17.1"], &["2606:4700::6815:5123"], 200);
+    let pending = create!(Domain::factory() { hostname: "harbour.example", verified_at: None::<Timestamp> }).await?;
+
+    check_pending().await?;
+
+    let checked = Domain::find_or_fail(pending.id).await?;
+    assert_eq!(checked.verified_at, None);
+    assert_eq!(
+        checked.problem.as_deref(),
+        Some(
+            "harbour.example points to 216.198.79.1, 64.29.17.1. Remove those records and add one A record pointing \
+             to 192.0.2.10. Also remove its AAAA records (2606:4700::6815:5123): Lofty answers root domains over \
+             IPv4 only. DNS changes can take a few minutes to show here."
+        )
+    );
+    http.assert_sent(|request| request.has_header("accept", "application/dns-json"));
+    http.assert_not_sent(|request| request.url() == PROBE);
+
+    Ok(())
+}
+
+#[laravel::test(app = root_app)]
+async fn a_root_domain_that_reaches_us_is_verified(_app: Application) -> laravel::Result<()> {
+    let _http = root_dns(&[ROOT_IP], &[], "harbour.example");
+    let queue = queue::fake();
+    let pending = create!(Domain::factory() { hostname: "harbour.example", verified_at: None::<Timestamp> }).await?;
+
+    check_pending().await?;
+
+    assert!(Domain::find_or_fail(pending.id).await?.verified_at.is_some());
+    queue.assert_nothing_pushed();
+
+    Ok(())
+}
+
+#[laravel::test(app = root_app)]
+async fn a_root_domain_without_a_certificate_waits_before_its_next_check(_app: Application) -> laravel::Result<()> {
+    let http = root_dns(&[ROOT_IP], &[], client::failed_connection());
+    let pending = create!(Domain::factory() { hostname: "harbour.example", verified_at: None::<Timestamp> }).await?;
+
+    check_pending().await?;
+    let checked = Domain::find_or_fail(pending.id).await?;
+    assert_eq!(checked.verified_at, None);
+    assert!(
+        checked
+            .problem
+            .as_deref()
+            .unwrap()
+            .starts_with("The certificate for harbour.example isn't ready yet.")
+    );
+
+    check_pending().await?;
+    http.assert_sent_count(5);
+
+    Ok(())
+}
+
+#[laravel::test(app = root_app)]
+async fn a_root_domain_redirects_to_the_primary_domain(app: Application) -> laravel::Result<()> {
+    let site = Site::factory().create().await?;
+    site.ensure_address().await?;
+    create!(Domain::factory() { site: &site, hostname: "harbour.example", verified_at: None::<Timestamp> }).await?;
+
+    app.get("/about?ref=card")
+        .header("host", "harbour.example")
+        .await
+        .assert_status(301)
+        .assert_header(
+            "location",
+            &format!("https://{}/about?ref=card", site.address_hostname()),
+        );
+    app.get("/.well-known/lofty-domain")
+        .header("host", "harbour.example")
+        .await
+        .assert_ok()
+        .assert_see("harbour.example");
+    app.get("/up").await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test(app = root_app)]
+async fn caddy_may_get_certificates_only_for_root_domains_on_lofty(app: Application) -> laravel::Result<()> {
+    create!(Domain::factory() { hostname: "harbour.example" }).await?;
+    create!(Domain::factory() { hostname: "www.harbour.example" }).await?;
+
+    app.get("/domains/allowed?domain=harbour.example").await.assert_ok();
+    app.get("/domains/allowed?domain=www.harbour.example")
+        .await
+        .assert_not_found();
+    app.get("/domains/allowed?domain=elsewhere.example")
+        .await
+        .assert_not_found();
+    app.get("/domains/allowed?domain=harbour.example")
+        .with_ip([203, 0, 113, 5])
+        .await
+        .assert_not_found();
+    // Through the tunnel or Caddy, the peer is loopback but the client is whoever they forward.
+    app.get("/domains/allowed?domain=harbour.example")
+        .header("x-forwarded-for", "203.0.113.5")
+        .await
+        .assert_not_found();
 
     Ok(())
 }

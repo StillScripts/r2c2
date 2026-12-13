@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-045](ADR-045-redirect-root-client-domains-through-caddy.md): Caddy also listens on ports 80 and 443, only for root client domains, which it redirects through the app. `lofty.page` still reaches the app only through the tunnel.
 
 ## Date
 

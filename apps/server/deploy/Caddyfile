@@ -1,0 +1,22 @@
+# Root client domains (ADR-045). A root domain such as example.com points an A record at this
+# VM. Caddy gets each one a certificate on demand, but only once the app says a site has added
+# it, and passes every request to the app, which redirects it to the site's primary domain.
+# lofty.page never comes this way: it reaches the app through the Cloudflare Tunnel.
+{
+	on_demand_tls {
+		ask http://127.0.0.1:8000/domains/allowed
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:8000
+}
+
+# Plain HTTP goes to the app too, so http://example.com/x reaches the primary domain in one
+# redirect. Caddy still answers Let's Encrypt's HTTP challenge here first.
+http:// {
+	reverse_proxy 127.0.0.1:8000
+}

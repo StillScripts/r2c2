@@ -29,11 +29,17 @@ if [ ! -f /usr/share/keyrings/cloudflare-main.gpg ]; then
   echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" \
     >/etc/apt/sources.list.d/cloudflared.list
 fi
+if [ ! -f /usr/share/keyrings/caddy-stable-archive-keyring.gpg ]; then
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key |
+    gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
+    -o /etc/apt/sources.list.d/caddy-stable.list
+fi
 apt-get update -q
 # A new instance starts from the blueprint's image, so bring it up to date first.
 # unattended-upgrades then keeps security updates coming.
 apt-get full-upgrade -yq -o Dpkg::Options::=--force-confold
-apt-get install -yq curl sqlite3 unattended-upgrades cloudflared
+apt-get install -yq curl sqlite3 unattended-upgrades cloudflared caddy
 
 if [ "$(litestream version 2>/dev/null || true)" != "$litestream_version" ]; then
   # Litestream names the x86 build x86_64, where Debian says amd64.
@@ -105,6 +111,18 @@ systemctl restart litestream
 echo "Tunnel"
 if ! systemctl is-enabled --quiet cloudflared 2>/dev/null; then
   cloudflared service install "$(cat /etc/cloudflared/tunnel-token)"
+fi
+
+echo "Root domains"
+# Caddy redirects root client domains (ADR-045). Lightsail's own firewall has to allow 80 and
+# 443 too (docs/deploy.md step 13).
+install -m 644 "$here/Caddyfile" /etc/caddy/Caddyfile
+caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+systemctl enable caddy >/dev/null
+systemctl reload-or-restart caddy
+if ufw status | grep -q "Status: active"; then
+  ufw allow 80/tcp >/dev/null
+  ufw allow 443/tcp >/dev/null
 fi
 
 echo "Timer"
