@@ -42,6 +42,8 @@ pub fn configure() -> ApplicationBuilder {
             ("RESEND_TEST_MODE", "false"),
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
+            // No address for root domains: `tests/client_domains.rs` sets one where it needs it.
+            ("ROOT_DOMAIN_IP", ""),
             ("SITES_DOMAIN", "localhost"),
             ("SMS_SENDER", "log"),
             // Cloudflare's always-passes test key, so pages with forms publish.

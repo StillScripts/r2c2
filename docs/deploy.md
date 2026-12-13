@@ -298,6 +298,23 @@ Owners can move a site to a domain of their own ([ADR-044](decisions/ADR-044-ser
 
 The server checks pending domains every minute and verifies each one once Cloudflare has issued its certificate. It also lists each verified client domain on the Turnstile widget, so forms on it pass. A free widget allows 10 hostnames, and `lofty.page` takes one.
 
+#### Root domains ✋
+
+A root domain such as `r2c2.site` can't be a custom hostname without Cloudflare Enterprise, so it points an A record at the VM instead, where Caddy gets it a certificate and the app redirects it to the site's primary domain ([ADR-045](decisions/ADR-045-redirect-root-client-domains-through-caddy.md)). Once the release with Caddy is out:
+
+1. **Open the VM's firewall.** On the Lightsail instance's **Networking** tab (`https://lightsail.aws.amazon.com/ls/webapp/ap-southeast-2/instances/r2c2-production/networking`), add **HTTP (80)** and **HTTPS (443)** to the IPv4 firewall. Leave the IPv6 one at SSH only: root domains are IPv4 only.
+2. **Install Caddy.** From the repo root, copy the deploy folder over and run the script again. It installs Caddy and its `Caddyfile`, and opens the same ports in `ufw` if it's on:
+
+   ```bash
+   scp -r apps/server/deploy ubuntu@<vm-ip>:
+   ssh ubuntu@<vm-ip> sudo ./deploy/setup.sh
+   ```
+
+3. **The address.** Add the VM's static IP to `/srv/r2c2/shared/.env` as `ROOT_DOMAIN_IP`, then run `sudo systemctl restart r2c2-server r2c2-queue`. Until it's set, `add_domain` gives root domains no record to add.
+4. **Check it.** On the VM, `curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8000/domains/allowed?domain=example.com'` prints 404, and `systemctl is-active caddy` prints `active`. Once a site has added a root domain and its A record is in, `curl -sI http://<root>/` answers 301 to the site's primary domain.
+
+The static IP is now in customers' DNS: keep it attached, and move it to any VM that replaces this one.
+
 ## First deploy
 
 1. Run **Deploy** from the Actions tab (or `gh workflow run deploy.yml`).

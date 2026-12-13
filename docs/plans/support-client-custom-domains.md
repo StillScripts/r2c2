@@ -36,7 +36,7 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 
 **DNS instructions.** Both the Loft and the MCP tool show the one record to add: `CNAME <hostname> → domains.lofty.page`.
 
-- A root domain such as `r2c2.site` needs a DNS provider that can flatten a CNAME at the root, or offers ALIAS or ANAME records. Cloudflare DNS, the case for `r2c2.site`, does this automatically. The instructions say so, and suggest adding `www` as well so that it redirects.
+- A root domain such as `r2c2.site` turned out not to work as a custom hostname: a flattened root CNAME resolves to Cloudflare's own addresses, which Cloudflare refuses to verify without Enterprise apex proxying. Root domains point an A record at the VM and only redirect instead ([redirect-root-client-domains](redirect-root-client-domains.md), [ADR-045](../decisions/ADR-045-redirect-root-client-domains-through-caddy.md)).
 - Lofty can't give out a fixed IP: that needs Cloudflare Enterprise's apex proxying.
 - If the customer's own zone is on Cloudflare, the record can be proxied or DNS only. Cloudflare for SaaS handles both ("Orange-to-Orange").
 

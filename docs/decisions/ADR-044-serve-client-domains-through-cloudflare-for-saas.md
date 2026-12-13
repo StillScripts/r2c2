@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Root domains are amended by [ADR-045](ADR-045-redirect-root-client-domains-through-caddy.md): a flattened root CNAME resolves to Cloudflare's own addresses, which Cloudflare refuses to verify, so root domains point an A record at the VM and only redirect.
 
 ## Date
 
@@ -67,5 +67,5 @@ Each client domain is a Cloudflare for SaaS custom hostname on the `lofty.page` 
 ## Related
 
 - Plan: docs/plans/support-client-custom-domains.md
-- Task: tasks/active/support-client-custom-domains.md
+- Task: tasks/waiting-on/support-client-custom-domains.md
 - Builds on: [ADR-015](ADR-015-give-each-site-a-lofty-page-address.md), [ADR-041](ADR-041-host-the-app-on-lightsail-behind-a-tunnel.md), [ADR-043](ADR-043-key-the-edge-cache-on-the-site-revision.md)

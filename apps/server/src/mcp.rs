@@ -20,12 +20,12 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::domains::{DomainError, DomainSummary, registrable_domain};
+use crate::domains::{DomainError, DomainSummary, dns_records, is_root_domain, registrable_domain, root_ip};
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
-    DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError, Membership, Page, PageSummary,
-    ReleaseSummary, Role, Site, SiteAccess, SitePolicy, SiteSummary, User,
+    Domain, DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError, Membership, Page,
+    PageSummary, ReleaseSummary, Role, Site, SiteAccess, SitePolicy, SiteSummary, User,
 };
 use crate::publishing::{self, PublishError};
 
@@ -539,32 +539,56 @@ async fn member(email: &str) -> Result<User, ToolError> {
 }
 
 async fn domains(site: &Site) -> laravel::Result<Domains> {
+    let primary = site.served_hostname().await?;
     Ok(Domains {
-        url: format!("https://{}", site.served_hostname().await?),
-        domains: site.domain_summaries().await?,
+        url: format!("https://{primary}"),
+        domains: site.domain_summaries(&primary).await?,
     })
 }
 
-/// What to tell the owner after adding `hostname`.
-fn next_steps(hostname: &str, cloudflare: bool) -> String {
-    let target = crate::domains::dns_target();
-    let mut steps =
-        format!("At the DNS provider for {hostname}, add a CNAME record named {hostname} pointing to {target}.");
-    if registrable_domain(hostname) == Some(hostname) {
-        steps += &format!(
-            " {hostname} is a root domain, so the DNS provider has to allow a CNAME there (called CNAME \
-             flattening, ALIAS or ANAME). Cloudflare DNS does. If theirs doesn't, add www.{hostname} instead."
-        );
-    }
-    steps += if cloudflare {
-        " Lofty checks it every minute and verifies the domain once the record works and its certificate is \
-         issued, usually within minutes. list_domains shows its progress. Once it's verified, \
-         set_primary_domain moves the site there."
+/// What to tell the owner after adding `domain`, whose site is served from `primary`.
+fn next_steps(domain: &Domain, primary: &str) -> String {
+    let hostname = &domain.hostname;
+    let root = is_root_domain(hostname);
+    let checked = if root {
+        root_ip().is_some()
     } else {
-        " This server isn't connected to Cloudflare, so nothing checks the record: verify the domain with \
-         `laravel domain:verify` on the server."
+        domain.cloudflare_id.is_some()
     };
-    steps
+    let Some(record) = dns_records(hostname).into_iter().next().filter(|_| checked) else {
+        return format!(
+            "This server can't check {hostname}, so verify it with `laravel domain:verify {hostname}` on the server."
+        );
+    };
+    let registrable = registrable_domain(hostname).unwrap_or(hostname);
+    let target = record.target;
+
+    let (steps, ca) = if root {
+        (
+            format!(
+                "At the DNS provider for {hostname}, add an A record for {hostname} itself (often written @) \
+                 pointing to {target}, and remove any other A, AAAA, ALIAS or CNAME records for {hostname}. Lofty \
+                 redirects {hostname} to the site's primary domain, now {primary}. A root domain can't be the \
+                 primary domain itself: to use {hostname}, also add www.{hostname} and make that the primary \
+                 domain once it's verified."
+            ),
+            r#"0 issue "letsencrypt.org""#,
+        )
+    } else {
+        (
+            format!(
+                "At the DNS provider for {registrable}, add a CNAME record named {hostname} pointing to {target}. \
+                 Once it's verified, {hostname} redirects to the site's primary domain, now {primary}, until \
+                 set_primary_domain moves the site there."
+            ),
+            r#"0 issue "pki.goog", 0 issue "letsencrypt.org" and 0 issue "ssl.com""#,
+        )
+    };
+    format!(
+        "{steps} If {registrable} has CAA records, they have to allow the certificate authority: add {ca}. Lofty \
+         checks the record every minute and verifies the domain once it works and its certificate is issued, \
+         usually within minutes. list_domains shows its progress and any problem to fix."
+    )
 }
 
 /// `value` as one single-quoted shell word.
@@ -706,9 +730,10 @@ impl Loft {
 
     #[tool(
         description = "Add a domain the site's owner owns, like www.example.com, so the site can move there. \
-                       Owners only. Returns the DNS record they add at their DNS provider. Lofty verifies the \
-                       domain once that record works. Adding it doesn't move the site: once it's verified, \
-                       set_primary_domain does."
+                       Owners only. Returns the DNS records they add at their DNS provider and what to do next. \
+                       Lofty verifies the domain once those records work. Adding it doesn't move the site: once \
+                       it's verified, set_primary_domain does. A root domain like example.com only ever \
+                       redirects, so to use one, add www.example.com too and make that primary."
     )]
     async fn add_domain(
         &self,
@@ -725,16 +750,17 @@ impl Loft {
         .model;
 
         let domain = site.add_domain(&hostname, Some(&user)).await??;
+        let primary = site.served_hostname().await?;
 
         Ok(Json(AddedDomain {
-            next_steps: next_steps(&domain.hostname, domain.cloudflare_id.is_some()),
-            domain: DomainSummary::of(&domain, &site),
+            next_steps: next_steps(&domain, &primary),
+            domain: DomainSummary::of(&domain, &site, &primary),
         }))
     }
 
     #[tool(
-        description = "Serve a site from one of its verified domains. Every other domain, its lofty.page address \
-                       included, then redirects there. Give its lofty.page address to move it back. Owners only. \
+        description = "Serve a site from one of its verified domains, other than a root domain like example.com, \
+                       which only redirects. Every other domain, its lofty.page address included, then redirects there. Give its lofty.page address to move it back. Owners only. \
                        Do this only when the user asks. A page's canonical link names the primary domain it \
                        was published under, so offer to publish the live pages again afterwards."
     )]

@@ -57,6 +57,11 @@ pub struct CloudflareEdge {
 pub struct Sites {
     #[env("SITES_DOMAIN", default = "localhost")]
     pub domain: String,
+    /// The fixed IPv4 address root client domains point an A record at: the VM, where Caddy
+    /// redirects them to their site's primary domain (ADR-045). Unset, a root domain is saved with
+    /// no record to add and `domain:verify` verifies it.
+    #[env("ROOT_DOMAIN_IP")]
+    pub root_ip: Option<String>,
 }
 
 /// Enquiry intake (spec 8.5): posts the edge has bot-checked and signed.
