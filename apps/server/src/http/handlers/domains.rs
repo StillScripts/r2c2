@@ -63,7 +63,5 @@ async fn owned_site(user: &User, slug: &str) -> laravel::Result<Site> {
 }
 
 fn refused(field: &str, error: DomainError) -> laravel::Error {
-    let mut errors = InvalidInput::new();
-    errors.add(field, error.to_string());
-    errors.into()
+    InvalidInput::new().with(field, error.to_string()).into()
 }

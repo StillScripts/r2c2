@@ -16,6 +16,8 @@ import type { ReactElement } from "react"
 
 import { CopyButton } from "@/components/copy-button"
 import { Field } from "@/components/field"
+import { Notice } from "@/components/notice"
+import { StatusPill } from "@/components/page-status"
 
 export type DnsRecord = { type: string; name: string; target: string }
 
@@ -33,21 +35,6 @@ const label: Record<DomainSummary["state"], string> = {
   primary: "Primary",
   redirect: "Redirects",
   pending: "Waiting",
-}
-
-/** Primary, Redirects or Waiting, styled like the Live and Draft pills. */
-function StatePill({ state }: { state: DomainSummary["state"] }) {
-  return (
-    <span
-      className={
-        state === "primary"
-          ? "shrink-0 rounded-full bg-lamp-tint px-2.5 py-1 text-xs text-lamp-text"
-          : "shrink-0 rounded-full bg-fill-1 px-2.5 py-1 text-xs text-muted-foreground"
-      }
-    >
-      {label[state]}
-    </span>
-  )
 }
 
 /** A DNS record to add, with its name and value ready to copy. */
@@ -78,7 +65,6 @@ function ConfirmAction({
   method,
   confirm,
   working,
-  destructive,
 }: {
   trigger: ReactElement
   title: string
@@ -87,7 +73,6 @@ function ConfirmAction({
   method: "put" | "delete"
   confirm: string
   working: string
-  destructive?: boolean
 }) {
   return (
     <AlertDialog>
@@ -113,7 +98,7 @@ function ConfirmAction({
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <AlertDialogAction
                   type="submit"
-                  variant={destructive ? "destructive" : "default"}
+                  variant={method === "delete" ? "destructive" : "default"}
                   disabled={processing}
                 >
                   {processing ? working : confirm}
@@ -129,18 +114,12 @@ function ConfirmAction({
 
 /** What a domain does now, in a line under its name. */
 function Summary({ domain }: { domain: DomainSummary }) {
-  if (domain.state === "primary") {
-    return domain.address
-      ? "Your lofty.page address. The site is served here."
-      : "The site is served here."
-  }
+  const own = domain.address ? "The site's own address. " : ""
   const to = domain.redirects_to?.replace("https://", "")
-  if (domain.state === "redirect") {
-    return domain.address
-      ? `Your lofty.page address. Visitors go on to ${to}.`
-      : `Visitors go on to ${to}.`
-  }
-  return domain.root && to
+  if (domain.state === "primary") return `${own}The site is served here.`
+  if (domain.state === "redirect") return `${own}Visitors go on to ${to}.`
+  // Only a pending root domain already redirects.
+  return to
     ? `Visitors go on to ${to} once its DNS record is in place.`
     : "Waiting for its DNS record."
 }
@@ -169,7 +148,9 @@ function DomainRow({
             <Summary domain={domain} />
           </span>
         </div>
-        <StatePill state={domain.state} />
+        <StatusPill lit={domain.state === "primary"}>
+          {label[domain.state]}
+        </StatusPill>
         {canManage && !domain.address && (
           <ConfirmAction
             trigger={
@@ -184,14 +165,13 @@ function DomainRow({
             title={`Remove ${domain.hostname}?`}
             description={
               domain.state === "primary"
-                ? "The site goes back to its lofty.page address. You can take the DNS record out afterwards."
+                ? "The site goes back to its own address. You can take the DNS record out afterwards."
                 : "Visitors to it stop reaching the site. You can take the DNS record out afterwards."
             }
             action={path}
             method="delete"
             confirm="Remove"
             working="Removing…"
-            destructive
           />
         )}
       </div>
@@ -208,9 +188,9 @@ function DomainRow({
             </p>
           )}
           {domain.problem && (
-            <p className="rounded-2xl border border-lamp/40 bg-lamp-tint p-3 text-[13px] leading-normal text-lamp-soft">
+            <Notice className="p-3 text-[13px] leading-normal text-lamp-soft">
               {domain.problem}
-            </p>
+            </Notice>
           )}
         </div>
       )}
@@ -223,7 +203,7 @@ function DomainRow({
             </Button>
           }
           title={`Serve the site from ${domain.hostname}?`}
-          description="Its other domains, the lofty.page address included, send visitors here. Ask your assistant to publish the live pages again, so their links use this domain."
+          description="Its other domains, the site's own address included, send visitors here. Ask your assistant to publish the live pages again, so their links use this domain."
           action={path}
           method="put"
           confirm="Make primary"

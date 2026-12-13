@@ -674,22 +674,14 @@ async fn only_owners_change_domains_in_the_loft(app: Application) -> laravel::Re
         .assert_inertia()
         .has_count("domains", 2);
 
-    for user in [&editor, &stranger] {
-        let refused = |response: laravel::testing::TestResponse| {
-            if user.id == editor.id {
-                response.assert_forbidden();
-            } else {
-                response.assert_not_found();
-            }
-        };
-        refused(
-            app.post(&domains)
-                .acting_as(user)
-                .form(json!({ "hostname": "shop.harbour.example" }))
-                .await,
-        );
-        refused(app.put(&www).acting_as(user).await);
-        refused(app.delete(&www).acting_as(user).await);
+    for (user, status) in [(&editor, 403), (&stranger, 404)] {
+        app.post(&domains)
+            .acting_as(user)
+            .form(json!({ "hostname": "shop.harbour.example" }))
+            .await
+            .assert_status(status);
+        app.put(&www).acting_as(user).await.assert_status(status);
+        app.delete(&www).acting_as(user).await.assert_status(status);
     }
     assert_eq!(Domain::query().count().await?, 2);
 
