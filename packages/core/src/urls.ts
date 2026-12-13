@@ -5,6 +5,8 @@ export const ASSETS_PREFIX = "/assets/"
 export const ELEMENTS_PREFIX = "/_elements/"
 /** App build files, served under their own names and case (ADR-020, ADR-021). */
 export const BUILD_PREFIX = "/_build/"
+/** Draft previews, at `/_drafts/<page-slug>/<hash>` on every site. */
+export const DRAFTS_PREFIX = "/_drafts/"
 
 export const HTML_CONTENT_TYPE = "text/html; charset=utf-8"
 
@@ -41,6 +43,7 @@ export const buildFileType = (path: string) =>
 const HEX_ID = `[0-9a-f]{${HASH_LENGTH}}`
 const HASHED_NAME = new RegExp(`^(${HEX_ID})\\.([a-z0-9]+)$`)
 const BUILD_ID = new RegExp(`^${HEX_ID}$`)
+const DRAFT_PATH = new RegExp(`^([a-z0-9]+(?:-[a-z0-9]+)*)/(${HEX_ID})$`)
 
 /** Split a `<hash>.<ext>` file name, or return null if it isn't one we serve. */
 export function parseAssetName(name: string) {
@@ -61,6 +64,12 @@ export function parseBuildPath(rest: string) {
 
   const contentType = buildFileType(segments.at(-1)!)
   return contentType ? { buildId, path: segments.join("/"), contentType } : null
+}
+
+/** Split the `<page-slug>/<hash>` after `/_drafts/`, or return null if it isn't a draft link. */
+export function parseDraftPath(rest: string) {
+  const [, slug, hash] = rest.match(DRAFT_PATH) ?? []
+  return slug && hash ? { slug, hash } : null
 }
 
 /**

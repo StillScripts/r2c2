@@ -40,6 +40,14 @@ pub fn version_key(site_id: u64, hash: &str) -> String {
     format!("sites/{site_id}/versions/{hash}.html")
 }
 
+/// Where the edge keeps a rendered draft of the page with `slug`, for its preview link.
+pub fn draft_key(site_id: u64, slug: &str, hash: &str) -> String {
+    format!("sites/{site_id}/drafts/{slug}/{hash}.html")
+}
+
+/// Where a site serves draft previews: `DRAFTS_PREFIX` in `packages/core`.
+pub const DRAFTS_PREFIX: &str = "/_drafts/";
+
 /// Where the edge keeps a site's asset, such as a page's CSS.
 pub fn asset_key(site_id: u64, hash: &str, extension: &str) -> String {
     format!("sites/{site_id}/assets/{hash}.{extension}")
@@ -285,6 +293,7 @@ mod tests {
         );
         assert_eq!(version_key(7, "abc"), "sites/7/versions/abc.html");
         assert_eq!(asset_key(7, "abc", "css"), "sites/7/assets/abc.css");
+        assert_eq!(draft_key(7, "about-us", "abc"), "sites/7/drafts/about-us/abc.html");
         assert_eq!(route_key("bakery.localhost"), "host:bakery.localhost");
         assert!(elements_key().starts_with("shared/elements/"));
     }

@@ -3,6 +3,8 @@ import {
   assetHeaders,
   assetKey,
   buildKey,
+  DRAFT_HEADERS,
+  draftKey,
   elementsKey,
   liveKey,
   type LivePageMetadata,
@@ -51,6 +53,41 @@ describe("renderer pages", () => {
 
     expect(response.headers.get("cache-tag")).toBe(`site-${siteId}`)
     expect(response.headers.get("etag")).toBe(`"${object!.etag}"`)
+  })
+})
+
+describe("renderer draft previews", () => {
+  it("serves a draft, never cached or indexed", async () => {
+    const siteId = site()
+    await env.SITES.put(draftKey(siteId, "about-us", HASH), page)
+    const response = await request(siteId, `/_drafts/about-us/${HASH}`)
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe(page)
+    expect(headersOf(response)).toMatchObject(DRAFT_HEADERS)
+    expect(response.headers.has("cache-tag")).toBe(false)
+  })
+
+  it.each([
+    `/_drafts/about-us/${HASH}`,
+    "/_drafts/about-us/not-a-hash",
+    `/_drafts/about-us/${HASH}/extra`,
+  ])("serves the site's 404 for %s without caching it", async (path) => {
+    const siteId = site()
+    await env.SITES.put(notFoundKey(siteId), "<p>Lost</p>")
+    const response = await request(siteId, path)
+
+    expect(response.status).toBe(404)
+    expect(await response.text()).toBe("<p>Lost</p>")
+    expect(headersOf(response)).toMatchObject(DRAFT_HEADERS)
+  })
+
+  it("doesn't serve another site's draft", async () => {
+    const owner = site()
+    await env.SITES.put(draftKey(owner, "about-us", HASH), page)
+    const response = await request(site(), `/_drafts/about-us/${HASH}`)
+
+    expect(response.status).toBe(404)
   })
 })
 

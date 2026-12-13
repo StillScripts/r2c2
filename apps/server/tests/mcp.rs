@@ -146,6 +146,7 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "list_members",
             "list_pages",
             "list_sites",
+            "preview_page",
             "publish_page",
             "remove_member",
             "rename_site",
@@ -481,6 +482,7 @@ async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> la
         ("check_page", json!({ "site": site.slug, "html": HOME })),
         ("get_theme", json!({ "site": site.slug })),
         ("update_theme", json!({ "site": site.slug, "css": "" })),
+        ("preview_page", json!({ "site": site.slug, "path": "/" })),
         ("publish_page", json!({ "site": site.slug, "path": "/" })),
         ("rollback_page", json!({ "site": site.slug, "path": "/" })),
         ("unpublish_page", json!({ "site": site.slug, "path": "/" })),
@@ -646,6 +648,48 @@ async fn an_editor_publishes_rolls_back_and_unpublishes_a_page(app: Application)
     assert_eq!(releases[1]["version"], first.as_str());
     assert_eq!(releases[1]["title"], "Harbour Bakery");
     assert_eq!(releases[1]["by"], user.name.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_editor_previews_a_draft_without_publishing_it(app: Application) -> laravel::Result<()> {
+    let _pipeline = fake_pipeline();
+    let (_, site, token) = member(Role::Editor).await?;
+    let page = json!({ "site": site.slug, "path": "/" });
+    let create = json!({ "site": site.slug, "path": "/", "html": HOME });
+    call(&app, &token, "create_page", create).await.assert_ok();
+    let slug = Page::query().first().await?.expect("a page").slug;
+    let preview = async || {
+        let answer = call(&app, &token, "preview_page", page.clone())
+            .await
+            .assert_ok()
+            .assert_json_path("result.isError", false)
+            .json();
+        answer["result"]["structuredContent"].clone()
+    };
+
+    let first = preview().await;
+    let hash = first["hash"].as_str().expect("a hash").to_owned();
+    assert_eq!(hash.len(), 16);
+    assert_eq!(
+        first["url"],
+        format!("https://{}.localhost/_drafts/{slug}/{hash}", site.slug)
+    );
+    assert_eq!(
+        preview().await["hash"],
+        hash.as_str(),
+        "the same draft gives the same link"
+    );
+
+    let changed = HOME.replace("Fresh bread", "Warm bread");
+    let update = json!({ "site": site.slug, "path": "/", "html": changed });
+    call(&app, &token, "update_page", update).await.assert_ok();
+    assert_ne!(preview().await["hash"], hash.as_str());
+
+    let page = Page::query().first().await?.expect("a page");
+    assert_eq!(page.live_version_id, None);
+    assert_eq!(page.releases().count().await?, 0);
 
     Ok(())
 }

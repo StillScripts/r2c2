@@ -5,12 +5,18 @@ import {
   redirectLocation,
   FORMS_PREFIX,
   BUILD_PREFIX,
+  ASSETS_PREFIX,
+  DRAFTS_PREFIX,
+  ELEMENTS_PREFIX,
 } from "@workspace/core"
 import { handleForm } from "./forms"
 import { lookup } from "./lookup"
 import { builtInPage, notFound, withoutBody } from "./responses"
 
 export { Renderer } from "./renderer"
+
+/** What a coming-soon site still serves: draft previews and the hashed files they load. */
+const PREVIEW_PREFIXES = [DRAFTS_PREFIX, ASSETS_PREFIX, ELEMENTS_PREFIX]
 
 async function route(
   request: Request,
@@ -29,7 +35,10 @@ async function route(
       },
     })
   }
-  if (entry.status === "coming-soon") {
+  if (
+    entry.status === "coming-soon" &&
+    !PREVIEW_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+  ) {
     return new Response(builtInPage("Coming soon"), {
       headers: comingSoonHeaders(entry.site),
     })

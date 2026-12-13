@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   assetKey,
   buildKey,
+  draftKey,
   elementsKey,
   liveKey,
   notFoundKey,
@@ -25,6 +26,12 @@ describe("R2 and KV keys", () => {
       "sites/s_r2c2/builds/b1/assets/Index-AbC.js"
     )
     expect(elementsKey("abc")).toBe("shared/elements/abc.js")
+  })
+
+  it("builds the draft preview key", () => {
+    expect(draftKey("s_r2c2", "about-us", "abc")).toBe(
+      "sites/s_r2c2/drafts/about-us/abc.html"
+    )
   })
 
   it("builds the not-found and routing keys", () => {

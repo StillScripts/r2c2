@@ -1,6 +1,6 @@
 import { Link } from "@inertiajs/react"
 import { buttonVariants } from "@workspace/ui/components/button"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Eye } from "lucide-react"
 
 import { LivePill, MovedNote, Time } from "@/components/page-status"
 import type { SiteSummary } from "@/components/your-sites"
@@ -39,6 +39,19 @@ export default function Page({
           <span className="truncate font-mono text-sm">{page.path}</span>
           <LivePill live={page.live} />
         </div>
+        <a
+          href={`/sites/${site.slug}/pages/${page.slug}/preview`}
+          target="_blank"
+          rel="noopener"
+          className={buttonVariants({ variant: "glass", size: "pill" })}
+        >
+          <Eye strokeWidth={1.8} />
+          Preview draft
+        </a>
+        <p className="text-on-view/70 max-w-md text-center text-xs">
+          Opens the saved draft on the site’s own address. Anyone with the link
+          can see it; search engines won’t.
+        </p>
       </div>
 
       <section

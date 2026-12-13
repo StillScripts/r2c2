@@ -344,6 +344,17 @@ pub struct SavedPage {
     pub warnings: Vec<String>,
 }
 
+/// A link to a page's draft as it would look published.
+#[derive(Serialize, JsonSchema)]
+pub struct DraftPreview {
+    /// Public to anyone with it, never indexed, and unchanged by later edits: preview again for a
+    /// new link.
+    pub url: String,
+    /// The rendered draft's hash: the same draft gives the same link.
+    pub hash: String,
+    pub warnings: Vec<String>,
+}
+
 /// A page that has gone live, and the version now live.
 #[derive(Serialize, JsonSchema)]
 pub struct LivePage {
@@ -739,6 +750,36 @@ impl Loft {
             summary: PageSummary::from(&page),
             version: published.version.hash,
             warnings: lines(&published.warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Render a page's saved draft as it would look published and return a link to it on the \
+                       site's own domain, so the user can see it before it goes live. Anyone with the link can \
+                       open it; search engines don't index it. It works before the site launches."
+    )]
+    async fn preview_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
+    ) -> Result<Json<DraftPreview>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
+        let page = page(&site, &path).await?;
+
+        let preview = publishing::preview(&site, &page, &PipelineWorker::configured())
+            .await?
+            .map_err(|problems| {
+                let (errors, _) = Problem::by_severity(problems);
+                ToolError::invalid(format!(
+                    "The draft can't be previewed. Fix these errors with update_page, then preview again:\n{}",
+                    lines(&errors).join("\n")
+                ))
+            })?;
+
+        Ok(Json(DraftPreview {
+            url: preview.url,
+            hash: preview.hash,
+            warnings: lines(&preview.warnings),
         }))
     }
 

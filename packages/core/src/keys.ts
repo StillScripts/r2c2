@@ -15,6 +15,10 @@ export const assetKey = (siteId: string, hash: string, ext: string) =>
 export const buildKey = (siteId: string, buildId: string, path: string) =>
   `${site(siteId)}/builds/${buildId}/${path}`
 
+/** A rendered draft, written on request for its preview link. */
+export const draftKey = (siteId: string, slug: string, hash: string) =>
+  `${site(siteId)}/drafts/${slug}/${hash}.html`
+
 export const notFoundKey = (siteId: string) => `${site(siteId)}/404.html`
 
 export const elementsKey = (hash: string) => `shared/elements/${hash}.js`

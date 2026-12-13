@@ -120,6 +120,7 @@ sites/<siteId>/live/<path>/index.html     current page, one read per miss
 sites/<siteId>/versions/<hash>.html       every publish, immutable
 sites/<siteId>/assets/<hash>.<ext>        CSS, JS, images, immutable
 sites/<siteId>/builds/<buildId>/<path>    every file of an app build, immutable
+sites/<siteId>/drafts/<slug>/<hash>.html  a draft written for its preview link (ADR-042)
 sites/<siteId>/404.html                   per-site not-found page
 shared/elements/<hash>.js                 custom elements script
 ```
@@ -130,13 +131,14 @@ Build files: `/_build/<buildId>/<path>` → `builds/<buildId>/<path>`, decoded b
 
 **Response headers**
 
-| Response      | Cache-Control                                                  | Other                                                                                                |
-| ------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Page HTML     | `public, max-age=0, s-maxage=60, stale-while-revalidate=86400` | `cache-tag: site-<id>,page-<pageId>`, `etag: "<hash>"`, CSP, HSTS, `x-content-type-options: nosniff` |
-| Hashed assets | `public, max-age=31536000, immutable`                          |                                                                                                      |
-| Build files   | `public, max-age=31536000, immutable`                          | a missing or refused file gets the site's 404                                                        |
-| `/_api/*`     | `no-store`                                                     |                                                                                                      |
-| 404           | `public, max-age=0, s-maxage=60`                               |                                                                                                      |
+| Response      | Cache-Control                                                  | Other                                                                                                              |
+| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Page HTML     | `public, max-age=0, s-maxage=60, stale-while-revalidate=86400` | `cache-tag: site-<id>,page-<pageId>`, `etag: "<hash>"`, CSP, HSTS, `x-content-type-options: nosniff`               |
+| Hashed assets | `public, max-age=31536000, immutable`                          |                                                                                                                    |
+| Build files   | `public, max-age=31536000, immutable`                          | a missing or refused file gets the site's 404                                                                      |
+| Draft preview | `no-store`                                                     | `x-robots-tag: noindex, nofollow`, CSP, HSTS, nosniff; a missing draft gets the site's 404 page with these headers |
+| `/_api/*`     | `no-store`                                                     |                                                                                                                    |
+| 404           | `public, max-age=0, s-maxage=60`                               |                                                                                                                    |
 
 CSP for pages: `default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' data:; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`.
 
@@ -240,7 +242,7 @@ If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and
 
 ## 11. Later specs (outlines)
 
-**Draft previews.** `/_draft/<token>/<path>` on the site's own domain, served by the gateway from R2 `sites/<siteId>/drafts/<draftId>/…`. Signed, expiring tokens; `Cache-Control: no-store`; `X-Robots-Tag: noindex, nofollow`; never in sitemaps.
+**Draft previews.** Built ([ADR-042](docs/decisions/ADR-042-serve-public-draft-previews-under-drafts-prefix.md)): `/_drafts/<page-slug>/<hash>` on every site's own domain, served from R2 `sites/<siteId>/drafts/<page-slug>/<hash>.html`, which the server writes when `preview_page` or the Loft asks. Public to anyone with the link, `no-store`, `noindex`, and served before launch. Still to come: private previews as an optional per-site setting, with signed, expiring tokens or sign-in, and cleanup of old drafts (`add-private-draft-previews`).
 
 **AI editing in the Loft.** Replaced by working over MCP ([ADR-032](docs/decisions/ADR-032-run-the-loft-through-mcp-not-built-in-ai.md)); kept as the outline it was. Select an element by `data-r2c2-id`, prompt, receive a patch for that element only, review a before/after, apply to the draft. Uses the site's theme tokens and allowed tags as context. Server-side validation returns readable errors the model can fix.
 

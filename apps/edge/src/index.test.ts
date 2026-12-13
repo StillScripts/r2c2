@@ -1,7 +1,9 @@
 import { env, exports } from "cloudflare:workers"
 import {
+  assetKey,
   comingSoonHeaders,
   buildKey,
+  draftKey,
   liveKey,
   type RouteEntry,
   routeKey,
@@ -98,6 +100,30 @@ describe("gateway", () => {
     expect(Object.fromEntries(response.headers)).toMatchObject(
       comingSoonHeaders("site_s")
     )
+  })
+
+  it("previews drafts and their styles on a coming-soon site", async () => {
+    await route("soon-preview.test", { site: "site_sp", status: "coming-soon" })
+    await env.SITES.put(
+      draftKey("site_sp", "home", "0123456789abcdef"),
+      "<p>Draft</p>"
+    )
+    await env.SITES.put(
+      assetKey("site_sp", "fedcba9876543210", "css"),
+      "body{}"
+    )
+
+    const draft = await get(
+      "https://soon-preview.test/_drafts/home/0123456789abcdef"
+    )
+    expect(await draft.text()).toBe("<p>Draft</p>")
+    expect(draft.headers.get("x-robots-tag")).toBe("noindex, nofollow")
+    const css = await get(
+      "https://soon-preview.test/assets/fedcba9876543210.css"
+    )
+    expect(await css.text()).toBe("body{}")
+    const other = await get("https://soon-preview.test/about")
+    expect(await other.text()).toContain("Coming soon")
   })
 
   it("serves HEAD without a body for every outcome", async () => {

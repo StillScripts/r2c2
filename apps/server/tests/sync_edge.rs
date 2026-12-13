@@ -3,7 +3,9 @@ mod common;
 use app::edge::elements_key;
 use app::jobs::SyncEdge;
 use app::models::{Domain, Page, PageVersion, Release, Site, Stylesheet};
+use app::publishing::preview;
 use common::Fixture;
+use common::html::Replay;
 use laravel::cache;
 use laravel::http::Method;
 use laravel::http::client::{self, HttpFake, Request};
@@ -373,6 +375,41 @@ async fn the_command_queues_the_sites_that_are_behind(app: Application) -> larav
 
     queue.assert_pushed_times::<SyncEdge>(1);
     queue.assert_pushed_where::<SyncEdge>(|job| job.site_id == behind.id && job.revision == 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = edge_app)]
+async fn a_preview_writes_its_css_then_the_draft_and_nothing_else(_app: Application) -> laravel::Result<()> {
+    let http = cloudflare();
+    let site = Site::factory().create().await?;
+    let pipeline = Replay {
+        css: ".p-4 { padding: 1rem; }".into(),
+        ..Replay::default()
+    };
+    let html = "<!doctype html>\n<html lang=\"en\">\n<head>\n<title>Home</title>\n</head>\n<body>\n<main class=\"p-4\"><h1>Home</h1></main>\n</body>\n</html>";
+    let (page, _) = Page::create_draft(&site, "/", html, &pipeline).await?.expect("saved");
+
+    let revision = Site::find_or_fail(site.id).await?.revision;
+
+    let preview = preview(&site, &page, &pipeline).await?.expect("previewed");
+
+    let draft = format!("{R2}/sites/{}/drafts/{}/{}.html", site.id, page.slug, preview.hash);
+    let sent = sent(&http);
+    assert_eq!(sent.len(), 2, "{sent:#?}");
+    let html_at = position(&sent, Method::PUT, &draft);
+    let css_at = sent
+        .iter()
+        .position(|(method, url)| *method == Method::PUT && url.starts_with(&format!("{R2}/sites/{}/assets/", site.id)))
+        .expect("the CSS");
+    assert!(css_at < html_at);
+    assert!(
+        preview
+            .url
+            .ends_with(&format!("/_drafts/{}/{}", page.slug, preview.hash))
+    );
+    assert_eq!(Site::find_or_fail(site.id).await?.revision, revision);
+    assert_eq!(PageVersion::query().count().await?, 0);
 
     Ok(())
 }
