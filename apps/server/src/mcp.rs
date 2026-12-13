@@ -20,7 +20,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
+use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, random_id, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
     DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError, Membership, Page, PageSummary,
@@ -50,7 +50,8 @@ pub enum ToolError {
     /// The arguments were wrong: a tool result, not a protocol error, so the assistant reads the
     /// message and can try again.
     Invalid(String),
-    /// Our fault: logged, with a message that doesn't leak our internals.
+    /// Our fault: logged under an error id, with a message that gives the id but doesn't leak our
+    /// internals, so a report can be matched to its log line.
     Failed(laravel::Error),
 }
 
@@ -123,9 +124,10 @@ impl IntoCallToolResult for ToolError {
         match self {
             Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into()),
             Self::Failed(error) => {
-                tracing::error!(%error, "an MCP tool failed");
+                let error_id = random_id();
+                tracing::error!(%error, %error_id, "an MCP tool failed");
                 Err(ErrorData::internal_error(
-                    "Something went wrong on our side. Try again.",
+                    format!("Something went wrong on our side. Try again. Error id: {error_id}."),
                     None,
                 ))
             }
@@ -1078,3 +1080,62 @@ pub static SERVICE: LazyLock<StreamableHttpService<Loft, NeverSessionManager>> =
             .disable_allowed_hosts(),
     )
 });
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
+    use tracing_subscriber::fmt::MakeWriter;
+
+    use super::*;
+
+    /// Collects what the subscriber logs, so a test can read it back.
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl MakeWriter<'_> for Log {
+        type Writer = Self;
+
+        fn make_writer(&self) -> Self {
+            self.clone()
+        }
+    }
+
+    #[test]
+    fn a_failed_tool_logs_the_error_id_it_reports() {
+        let log = Log::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(log.clone())
+            .with_ansi(false)
+            .finish();
+
+        let error = tracing::subscriber::with_default(subscriber, || {
+            ToolError::Failed(laravel::Error::msg("the disk is full"))
+                .into_call_tool_result()
+                .expect_err("a failed tool is a protocol error")
+        });
+
+        let id = error
+            .message
+            .strip_prefix("Something went wrong on our side. Try again. Error id: ")
+            .and_then(|rest| rest.strip_suffix('.'))
+            .expect("the message ends with the error id");
+        assert_eq!(id.len(), 8);
+        let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        assert!(logged.contains(&format!("error_id={id}")), "{logged}");
+        assert!(logged.contains("the disk is full"), "{logged}");
+        assert!(!error.message.contains("the disk is full"));
+    }
+}

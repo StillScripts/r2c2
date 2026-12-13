@@ -62,3 +62,5 @@ debug = false
 [dev-dependencies]
 # Snapshots the refusals an assistant reads over MCP, so wording changes show in review.
 insta = "1"
+# Captures log lines in tests, such as the error id a failed MCP tool logs.
+tracing-subscriber = "0.3"
