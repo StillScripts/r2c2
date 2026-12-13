@@ -166,6 +166,13 @@ fn url_problem(name: &str, url: &str) -> Option<ProblemKind> {
 }
 
 /// Why `name="value"` isn't allowed on `<tag>`, if it isn't.
+/// The URL of each candidate in a `srcset`; an empty candidate gives an empty URL.
+pub fn srcset_urls(srcset: &str) -> impl Iterator<Item = &str> {
+    srcset
+        .split(',')
+        .map(|candidate| candidate.split_whitespace().next().unwrap_or_default())
+}
+
 pub fn attribute_problem(tag: &str, name: &str, value: &str) -> Option<ProblemKind> {
     if name.starts_with("on") {
         return Some(ProblemKind::InlineHandler {
@@ -188,9 +195,7 @@ pub fn attribute_problem(tag: &str, name: &str, value: &str) -> Option<ProblemKi
         return None;
     }
     if name == "srcset" {
-        value
-            .split(',')
-            .find_map(|candidate| url_problem(name, candidate.split_whitespace().next().unwrap_or_default()))
+        srcset_urls(value).find_map(|url| url_problem(name, url))
     } else {
         url_problem(name, value)
     }

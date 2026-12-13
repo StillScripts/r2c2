@@ -134,26 +134,30 @@ pub async fn finish_upload(site: &Site, user: &User, id: u64) -> laravel::Result
     let disk = storage::disk(EDGE_DISK)?;
 
     if upload.expires_at.is_past() {
-        disk.delete(&upload.key).await?;
-        upload.delete().await?;
+        discard(upload).await?;
         return Ok(Err(MediaError::NoUpload));
     }
     let bytes = match disk.get_with_limit(&upload.key, MAX_MEDIA_BYTES as u64).await {
         Ok(bytes) => bytes,
         Err(error) if error.is::<NotFound>() => return Ok(Err(MediaError::NothingUploaded)),
         Err(error) if error.is::<TooLarge>() => {
-            disk.delete(&upload.key).await?;
-            upload.delete().await?;
+            discard(upload).await?;
             return Ok(Err(MediaError::TooLarge));
         }
         Err(error) => return Err(error),
     };
 
     let added = add(site, Some(user), &bytes, &upload.name).await?;
-    disk.delete(&upload.key).await?;
-    upload.delete().await?;
+    discard(upload).await?;
 
     Ok(added)
+}
+
+/// Removes a staged upload: its object and its row.
+async fn discard(upload: MediaUpload) -> laravel::Result<()> {
+    storage::disk(EDGE_DISK)?.delete(&upload.key).await?;
+    upload.delete().await?;
+    Ok(())
 }
 
 /// Fetches a public `https` image and adds it. Every address the host resolves to must be public,

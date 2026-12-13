@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use scraper::Selector;
 
-use super::allowlist::ASSETS_PREFIX;
+use super::allowlist::{ASSETS_PREFIX, srcset_urls};
 use super::document::Document;
 
 static IMAGES: LazyLock<Selector> = LazyLock::new(|| Selector::parse("img, source").expect("a valid selector"));
@@ -16,11 +16,7 @@ pub fn media_urls(html: &str) -> Vec<(u64, String)> {
     for element in document.html.select(&IMAGES) {
         let line = document.line(element);
         let src = element.attr("src").into_iter();
-        let srcset = element
-            .attr("srcset")
-            .into_iter()
-            .flat_map(|srcset| srcset.split(','))
-            .filter_map(|candidate| candidate.split_whitespace().next());
+        let srcset = element.attr("srcset").into_iter().flat_map(srcset_urls);
         for url in src.chain(srcset).map(str::trim) {
             if url.starts_with(ASSETS_PREFIX) && !urls.iter().any(|(_, seen)| seen == url) {
                 urls.push((line, url.to_owned()));

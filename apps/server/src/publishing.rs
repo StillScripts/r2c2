@@ -3,6 +3,8 @@
 //! sync then pushes the change to the edge (ADR-038). A preview renders the draft as publish
 //! would and writes it straight to the edge, touching nothing in the database (ADR-042).
 
+use std::collections::HashSet;
+
 use laravel::db::{self, Json};
 use laravel::model::create;
 
@@ -173,6 +175,10 @@ async fn render(
         css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
     };
 
+    let missing = missing_media(site, &page.draft_html).await?;
+    if !missing.is_empty() {
+        return Ok(Err(missing));
+    }
     let release = match build_release(&page.draft_html, &options, pipeline).await? {
         Ok(release) => release,
         Err(problems) => return Ok(Err(problems)),
@@ -181,10 +187,6 @@ async fn render(
         return Err(laravel::Error::msg(
             "a saved draft lacks element ids; rendering it would hash differently each time",
         ));
-    }
-    let missing = missing_media(site, &page.draft_html).await?;
-    if !missing.is_empty() {
-        return Ok(Err(missing));
     }
     Ok(Ok(release))
 }
@@ -196,7 +198,7 @@ async fn missing_media(site: &Site, html: &str) -> laravel::Result<Vec<Problem>>
     if urls.is_empty() {
         return Ok(Vec::new());
     }
-    let held: Vec<String> = Media::query()
+    let held: HashSet<String> = Media::query()
         .filter(Media::site_id.eq(site.id))
         .get()
         .await?

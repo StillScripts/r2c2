@@ -20,10 +20,8 @@ pub async fn store(
     Params(slug): Params<String>,
     Valid(form): Valid<NewMedia>,
 ) -> laravel::Result<Redirect> {
-    let site = match Site::authorized(&user, &slug, SitePolicy::edit_pages).await? {
-        SiteAccess::Allowed(site) => site,
-        SiteAccess::NotFound => return Err(laravel::abort(404)),
-        SiteAccess::Forbidden => return Err(laravel::abort(403)),
+    let SiteAccess::Allowed(site) = Site::authorized(&user, &slug, SitePolicy::edit_pages).await? else {
+        return Err(laravel::abort(404));
     };
     let bytes = form.file.bytes().await?;
     let name = form.file.client_name();

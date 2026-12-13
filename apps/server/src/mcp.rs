@@ -928,15 +928,15 @@ impl Loft {
             .iter()
             .map(|(name, value)| (name.to_string(), value.to_str().unwrap_or_default().to_owned()))
             .collect();
-        let curl = std::iter::once(format!("curl --fail -X {} --upload-file FILE", request.method))
-            .chain(
-                headers
-                    .iter()
-                    .map(|(name, value)| format!("-H {}", shell_quote(&format!("{name}: {value}")))),
-            )
-            .chain(std::iter::once(shell_quote(&request.url)))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let header_flags: String = headers
+            .iter()
+            .map(|(name, value)| format!(" -H {}", shell_quote(&format!("{name}: {value}"))))
+            .collect();
+        let curl = format!(
+            "curl --fail -X {} --upload-file FILE{header_flags} {}",
+            request.method,
+            shell_quote(&request.url)
+        );
 
         Ok(Json(SignedUpload {
             upload: upload.id,
