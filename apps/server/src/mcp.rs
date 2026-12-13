@@ -10,8 +10,8 @@ use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{Extension, IntoCallToolResult, ToolCallContext};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ServerCapabilities,
-    ServerConfig,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorCode, Implementation,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -28,20 +28,25 @@ use crate::models::{
 };
 use crate::publishing::{self, PublishError};
 
-/// The user whose access token authenticated the request, and the request's context, which the
-/// MCP handler adds to it.
+/// The user whose access token authenticated the request, the request's context, and its ID, which
+/// the MCP handler adds to it.
 #[derive(Clone)]
 pub struct Caller {
     user: User,
     context: Context,
+    request_id: Option<String>,
 }
 
 impl Caller {
-    pub fn new(user: User) -> laravel::Result<Self> {
+    pub fn new(user: User, request_id: Option<String>) -> laravel::Result<Self> {
         let context =
             Context::current().ok_or_else(|| laravel::Error::msg("MCP requests run inside the application"))?;
 
-        Ok(Self { user, context })
+        Ok(Self {
+            user,
+            context,
+            request_id,
+        })
     }
 }
 
@@ -50,7 +55,8 @@ pub enum ToolError {
     /// The arguments were wrong: a tool result, not a protocol error, so the assistant reads the
     /// message and can try again.
     Invalid(String),
-    /// Our fault: logged, with a message that doesn't leak our internals.
+    /// Our fault: logged, with a message that doesn't leak our internals. `call_tool` adds the
+    /// request's ID, which the log line carries too, so a report can be matched to it.
     Failed(laravel::Error),
 }
 
@@ -301,25 +307,31 @@ pub struct NewTheme {
     pub css: String,
 }
 
-/// A site's theme, and what pages can use from it.
+/// What pages can use from a site's theme.
 #[derive(Serialize, JsonSchema)]
-pub struct ThemeDetail {
-    /// The theme as Tailwind input. Empty on a new site.
-    pub css: String,
+pub struct ThemeClasses {
     /// The component classes it declares with @utility, such as btn or card.
     pub components: Vec<String>,
     /// The tokens it declares in @theme, such as --color-brand, which make classes like bg-brand.
     pub tokens: Vec<ThemeToken>,
 }
 
-impl ThemeDetail {
-    fn of(css: String) -> Self {
+impl ThemeClasses {
+    fn of(css: &str) -> Self {
         Self {
-            components: components(&css),
-            tokens: theme_tokens(&css),
-            css,
+            components: components(css),
+            tokens: theme_tokens(css),
         }
     }
+}
+
+/// A site's theme, and what pages can use from it.
+#[derive(Serialize, JsonSchema)]
+pub struct ThemeDetail {
+    /// The theme as Tailwind input. Empty on a new site.
+    pub css: String,
+    #[serde(flatten)]
+    pub classes: ThemeClasses,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -551,20 +563,24 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
     ) -> Result<Json<ThemeDetail>, ToolError> {
-        Ok(Json(ThemeDetail::of(
-            site(&user, &slug, SitePolicy::view).await?.model.draft_css,
-        )))
+        let css = site(&user, &slug, SitePolicy::view).await?.model.draft_css;
+
+        Ok(Json(ThemeDetail {
+            classes: ThemeClasses::of(&css),
+            css,
+        }))
     }
 
     #[tool(
         description = "Replace a site's theme with new Tailwind CSS. Owners only. It's checked first, and \
-                       refused if it doesn't compile. Pages are checked against the new theme when next saved."
+                       refused if it doesn't compile. Pages are checked against the new theme when next saved. \
+                       Returns its component classes and tokens, not the CSS sent."
     )]
     async fn update_theme(
         &self,
         Extension(user): Extension<User>,
         Parameters(NewTheme { site: slug, css }): Parameters<NewTheme>,
-    ) -> Result<Json<ThemeDetail>, ToolError> {
+    ) -> Result<Json<ThemeClasses>, ToolError> {
         let mut site = site_for(
             &user,
             &slug,
@@ -582,7 +598,7 @@ impl Loft {
             )));
         }
 
-        Ok(Json(ThemeDetail::of(css)))
+        Ok(Json(ThemeClasses::of(&css)))
     }
 
     #[tool(
@@ -1061,8 +1077,20 @@ impl ServerHandler for Loft {
         context.extensions.insert(caller.user);
 
         let call = ToolCallContext::new(self, request, context);
-        caller.context.scope(self.tool_router.call(call)).await
+        caller
+            .context
+            .scope(self.tool_router.call(call))
+            .await
+            .map_err(|error| with_request_id(error, caller.request_id.as_deref()))
     }
+}
+
+/// Ends an internal error's message with the request's ID, which its log lines carry.
+fn with_request_id(mut error: ErrorData, request_id: Option<&str>) -> ErrorData {
+    if let (ErrorCode::INTERNAL_ERROR, Some(id)) = (error.code, request_id) {
+        error.message = format!("{} Error id: {id}.", error.message).into();
+    }
+    error
 }
 
 /// Served statelessly: each request carries its own token and stands alone, so any server

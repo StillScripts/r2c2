@@ -466,6 +466,24 @@ async fn check_page_reports_problems_without_saving(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn a_failed_tool_gives_the_request_id_its_log_lines_carry(app: Application) -> laravel::Result<()> {
+    let _pipeline = client::fake()
+        .with("pipeline.test/*", client::response().status(500).body("Tailwind threw"))
+        .prevent_stray_requests();
+    let (_, site, token) = member(Role::Editor).await?;
+
+    call(&app, &token, "check_page", json!({ "site": site.slug, "html": HOME }))
+        .header("x-request-id", "report-42")
+        .await
+        .assert_json_path(
+            "error.message",
+            "Something went wrong on our side. Try again. Error id: report-42.",
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> laravel::Result<()> {
     let _pipeline = fake_pipeline();
     let (_, _, token) = member(Role::Owner).await?;
@@ -520,19 +538,25 @@ async fn an_owner_sets_up_the_theme_and_pages_use_it(app: Application) -> larave
             json!({ "css": "", "components": [], "tokens": [] }),
         );
 
-    let theme = json!({
-        "css": THEME,
+    let classes = json!({
         "components": ["btn"],
         "tokens": [{ "name": "--color-brand", "value": "#2f3bff" }],
     });
     call(&app, &token, "update_theme", json!({ "site": site.slug, "css": THEME }))
         .await
         .assert_ok()
-        .assert_json_path("result.structuredContent", theme.clone());
+        .assert_json_path("result.structuredContent", classes);
     call(&app, &token, "get_theme", json!({ "site": site.slug }))
         .await
         .assert_ok()
-        .assert_json_path("result.structuredContent", theme);
+        .assert_json_path(
+            "result.structuredContent",
+            json!({
+                "css": THEME,
+                "components": ["btn"],
+                "tokens": [{ "name": "--color-brand", "value": "#2f3bff" }],
+            }),
+        );
     assert_eq!(Site::find_or_fail(site.id).await?.draft_css, THEME);
 
     Ok(())
