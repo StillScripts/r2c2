@@ -119,6 +119,7 @@ Rollback is step 4 with an older version.
 sites/<siteId>/live/<path>/index.html     current page, one read per miss
 sites/<siteId>/versions/<hash>.html       every publish, immutable
 sites/<siteId>/assets/<hash>.<ext>        CSS, JS, images, immutable
+sites/<siteId>/uploads/<random>           an image sent to a signed upload link, until it's added (ADR-043)
 sites/<siteId>/builds/<buildId>/<path>    every file of an app build, immutable
 sites/<siteId>/drafts/<slug>/<hash>.html  a draft written for its preview link (ADR-042)
 sites/<siteId>/404.html                   per-site not-found page
@@ -159,22 +160,24 @@ CSP for pages: `default-src 'self'; script-src 'self' https://challenges.cloudfl
 
 SQLite, through the framework's migrations in `apps/server/database/migrations`. [The server spec](docs/laravel-rust-spec.md) (§3 to §6) has every table and the rules they follow: HTML is the source, drafts are columns, snapshots are rows named by their hash, live is a pointer, and the edge is a copy that can be rebuilt from the database.
 
-| Table           | Holds                                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `users`         | accounts, their view and `is_admin` (the first account)                                                                 |
-| `site_user`     | membership, with role `owner` or `editor`                                                                               |
-| `sites`         | name, slug, draft CSS, `launched_at`, `revision` and `synced_revision` for edge sync                                    |
-| `domains`       | every hostname that reaches a site                                                                                      |
-| `themes`        | immutable snapshots of a site's CSS                                                                                     |
-| `stylesheets`   | immutable compiled CSS                                                                                                  |
-| `pages`         | path, title, draft HTML and `live_version_id`                                                                           |
-| `page_versions` | immutable published HTML with its outline                                                                               |
-| `releases`      | each move of a page's live pointer: publish, rollback, unpublish                                                        |
-| `forms`         | the forms intake accepts, with their fields ([ADR-029](docs/decisions/ADR-029-register-forms-per-site-with-a-pivot.md)) |
-| `form_page`     | which live pages declare each form                                                                                      |
-| `enquiries`     | form submissions, with `handled_at`                                                                                     |
-| `audit_logs`    | settings changes: renames, domains, members                                                                             |
-| `access_tokens` | hashed personal access tokens for MCP                                                                                   |
+| Table           | Holds                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `users`         | accounts, their view and `is_admin` (the first account)                                                                                                      |
+| `site_user`     | membership, with role `owner` or `editor`                                                                                                                    |
+| `sites`         | name, slug, draft CSS, `launched_at`, `revision` and `synced_revision` for edge sync                                                                         |
+| `domains`       | every hostname that reaches a site                                                                                                                           |
+| `themes`        | immutable snapshots of a site's CSS                                                                                                                          |
+| `stylesheets`   | immutable compiled CSS                                                                                                                                       |
+| `pages`         | path, title, draft HTML and `live_version_id`                                                                                                                |
+| `page_versions` | immutable published HTML with its outline                                                                                                                    |
+| `releases`      | each move of a page's live pointer: publish, rollback, unpublish                                                                                             |
+| `forms`         | the forms intake accepts, with their fields ([ADR-029](docs/decisions/ADR-029-register-forms-per-site-with-a-pivot.md))                                      |
+| `form_page`     | which live pages declare each form                                                                                                                           |
+| `enquiries`     | form submissions, with `handled_at`                                                                                                                          |
+| `audit_logs`    | settings changes: renames, domains, members                                                                                                                  |
+| `access_tokens` | hashed personal access tokens for MCP                                                                                                                        |
+| `media`         | each site's images, named by their hash, stored in R2 under `assets/` ([ADR-043](docs/decisions/ADR-043-store-site-media-in-r2-through-the-storage-disk.md)) |
+| `media_uploads` | signed upload links issued to assistants, until finished or expired                                                                                          |
 
 Every site has `<slug>.<SITES_DOMAIN>` (e.g. `acme-dental.lofty.page`) as a domain from the moment it's created. It serves the site until a custom primary is set, then redirects to it ([ADR-015](docs/decisions/ADR-015-give-each-site-a-lofty-page-address.md)). A site whose `launched_at` is empty serves the coming-soon page.
 
@@ -194,19 +197,19 @@ Access goes through policies: a site the caller isn't a member of is not found, 
 
 ## 8. Environments and secrets
 
-| Where    | Name                                                                                                                                                  | Purpose                            |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| Edge     | `SITES` (R2 binding), `ROUTES` (KV binding)                                                                                                           | storage and routing                |
-| Edge     | `R2C2_SIGNING_SECRET`, `TURNSTILE_SECRET` (secrets); `SERVER_URL` (var)                                                                               | signing, bot check, intake         |
-| Pipeline | `PIPELINE_SECRET`                                                                                                                                     | who may call it                    |
-| Server   | `R2C2_SIGNING_SECRET`                                                                                                                                 | signing                            |
-| Server   | `TURNSTILE_SITE_KEY`                                                                                                                                  | `sitekey` on published forms       |
-| Server   | `HTML_PIPELINE_URL`, `HTML_PIPELINE_SECRET`                                                                                                           | the pipeline Worker                |
-| Server   | `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID` | edge sync (off while any is blank) |
-| Server   | `MAIL_MAILER`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `RESEND_TEST_MODE` (on unless `false`)                                                          | enquiry and verification emails    |
-| Server   | `SITES_DOMAIN` (`lofty.page`; `localhost` in development)                                                                                             | each site's own address            |
-| Server   | `APP_KEY`, `APP_URL`, `DATABASE_URL`                                                                                                                  | the app itself                     |
-| GitHub   | `CLOUDFLARE_API_TOKEN`, `DEPLOY_SSH_KEY` (secrets); `CLOUDFLARE_ACCOUNT_ID`, `DEPLOY_HOST`, `DEPLOY_SSH_KNOWN_HOSTS` (variables)                      | production deploys                 |
+| Where    | Name                                                                                                                                                  | Purpose                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Edge     | `SITES` (R2 binding), `ROUTES` (KV binding)                                                                                                           | storage and routing                                                                                                                |
+| Edge     | `R2C2_SIGNING_SECRET`, `TURNSTILE_SECRET` (secrets); `SERVER_URL` (var)                                                                               | signing, bot check, intake                                                                                                         |
+| Pipeline | `PIPELINE_SECRET`                                                                                                                                     | who may call it                                                                                                                    |
+| Server   | `R2C2_SIGNING_SECRET`                                                                                                                                 | signing                                                                                                                            |
+| Server   | `TURNSTILE_SITE_KEY`                                                                                                                                  | `sitekey` on published forms                                                                                                       |
+| Server   | `HTML_PIPELINE_URL`, `HTML_PIPELINE_SECRET`                                                                                                           | the pipeline Worker                                                                                                                |
+| Server   | `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_KV_NAMESPACE_ID` | edge sync (off while any is blank); the first four also hold site media, which falls back to `storage/app/edge` while any is blank |
+| Server   | `MAIL_MAILER`, `RESEND_API_KEY`, `MAIL_FROM_ADDRESS`, `RESEND_TEST_MODE` (on unless `false`)                                                          | enquiry and verification emails                                                                                                    |
+| Server   | `SITES_DOMAIN` (`lofty.page`; `localhost` in development)                                                                                             | each site's own address                                                                                                            |
+| Server   | `APP_KEY`, `APP_URL`, `DATABASE_URL`                                                                                                                  | the app itself                                                                                                                     |
+| GitHub   | `CLOUDFLARE_API_TOKEN`, `DEPLOY_SSH_KEY` (secrets); `CLOUDFLARE_ACCOUNT_ID`, `DEPLOY_HOST`, `DEPLOY_SSH_KNOWN_HOSTS` (variables)                      | production deploys                                                                                                                 |
 
 The server's keys live in `apps/server/.env` (from `.env.example`) in development and in `/srv/r2c2/shared/.env` on the VM (from `deploy/env.production.example`). Commit `.env.example` files only. Development syncs to its own bucket `r2c2-laravel-dev` and namespace `R2C2_ROUTES_LARAVEL_DEV` ([ADR-037](docs/decisions/ADR-037-give-laravel-its-own-dev-edge.md)); production uses bucket `r2c2-sites` and namespace `R2C2_ROUTES_PROD`. Environments: local (`vp run dev`: the server, the pipeline Worker and the edge with remote dev bindings), preview per PR later, production (the edge on `*.lofty.page`, the Loft on `lofty.page`), deployed by GitHub Actions after CI passes on `master` (ADR-016, `docs/deploy.md`).
 

@@ -2,20 +2,26 @@ import { Link } from "@inertiajs/react"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { ArrowLeft, ChevronRight } from "lucide-react"
 
+import { MediaLibrary, type MediaSummary } from "@/components/media-library"
 import { LivePill, MovedNote, Time } from "@/components/page-status"
 import type { SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
 import type { PageSummary, View } from "@/types"
 
-/** A site's pages, read-only: assistants make and change them (ADR-032). */
+/** A site's pages, read-only: assistants make and change them (ADR-032). Its media library
+ * takes uploads, for assistants that can't send files (ADR-043). */
 export default function Site({
   view,
   site,
   pages,
+  media,
+  host,
 }: {
   view: View
   site: SiteSummary
   pages: PageSummary[]
+  media: MediaSummary[]
+  host: string
 }) {
   const back = (
     <Link
@@ -76,6 +82,8 @@ export default function Site({
           </p>
         )}
       </section>
+
+      <MediaLibrary slug={site.slug} host={host} media={media} />
     </PageShell>
   )
 }

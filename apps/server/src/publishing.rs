@@ -3,6 +3,8 @@
 //! sync then pushes the change to the edge (ADR-038). A preview renders the draft as publish
 //! would and writes it straight to the edge, touching nothing in the database (ADR-042).
 
+use std::collections::HashSet;
+
 use laravel::db::{self, Json};
 use laravel::model::create;
 
@@ -12,9 +14,10 @@ use crate::edge::{
     elements_key, put_all,
 };
 use crate::html::{
-    ASSETS_PREFIX, FormDefinition, Pipeline, Problem, Release as Rendered, ReleaseOptions, build_release,
+    ASSETS_PREFIX, FormDefinition, Pipeline, Problem, ProblemKind, Release as Rendered, ReleaseOptions, build_release,
+    media_urls,
 };
-use crate::models::{Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
+use crate::models::{Form, Media, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
 
 /// Why a page's live version didn't change.
 #[derive(Debug, PartialEq)]
@@ -172,6 +175,10 @@ async fn render(
         css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
     };
 
+    let missing = missing_media(site, &page.draft_html).await?;
+    if !missing.is_empty() {
+        return Ok(Err(missing));
+    }
     let release = match build_release(&page.draft_html, &options, pipeline).await? {
         Ok(release) => release,
         Err(problems) => return Ok(Err(problems)),
@@ -182,6 +189,31 @@ async fn render(
         ));
     }
     Ok(Ok(release))
+}
+
+/// The page's `/assets/` images that the site's media library doesn't hold, so a mistyped hash
+/// can't go live as a broken image (ADR-043).
+async fn missing_media(site: &Site, html: &str) -> laravel::Result<Vec<Problem>> {
+    let urls = media_urls(html);
+    if urls.is_empty() {
+        return Ok(Vec::new());
+    }
+    let held: HashSet<String> = Media::query()
+        .filter(Media::site_id.eq(site.id))
+        .get()
+        .await?
+        .iter()
+        .map(Media::url)
+        .collect();
+
+    Ok(urls
+        .into_iter()
+        .filter(|(_, url)| !held.contains(url))
+        .map(|(line, url)| Problem {
+            line,
+            kind: ProblemKind::UnknownMedia { url },
+        })
+        .collect())
 }
 
 /// Puts an earlier version of `page` live again, at the page's current path (spec 8.3): the one

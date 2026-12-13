@@ -21,9 +21,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
+use crate::media::{self, MediaError};
 use crate::models::{
-    DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, MemberError, Membership, Page, PageSummary, ReleaseSummary, Role,
-    Site, SiteAccess, SitePolicy, SiteSummary, User,
+    DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError, Membership, Page, PageSummary,
+    ReleaseSummary, Role, Site, SiteAccess, SitePolicy, SiteSummary, User,
 };
 use crate::publishing::{self, PublishError};
 
@@ -96,6 +97,12 @@ impl From<PublishError> for ToolError {
             PublishError::AlreadyLive => "That version is already live.".into(),
             PublishError::NotLive => "The page isn't published.".into(),
         })
+    }
+}
+
+impl From<MediaError> for ToolError {
+    fn from(error: MediaError) -> Self {
+        Self::invalid(error.to_string())
     }
 }
 
@@ -338,6 +345,55 @@ pub struct SavedPage {
     pub warnings: Vec<String>,
 }
 
+/// What `request_upload` needs.
+#[derive(Deserialize, JsonSchema)]
+pub struct UploadRequest {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The file's name, such as harbour.webp, for people to recognise it by.
+    pub name: String,
+}
+
+/// An upload to add once its file is sent.
+#[derive(Deserialize, JsonSchema)]
+pub struct UploadRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The upload's id, as request_upload gave it.
+    pub upload: u64,
+}
+
+/// A public image to fetch.
+#[derive(Deserialize, JsonSchema)]
+pub struct ImageImport {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// An https URL that serves the image itself, not a page that shows it.
+    pub url: String,
+    /// A name to show for it. The last part of the URL's path when left out.
+    pub name: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct MediaList {
+    pub media: Vec<MediaSummary>,
+}
+
+/// A signed link to send one image to.
+#[derive(Serialize, JsonSchema)]
+pub struct SignedUpload {
+    /// Give this to finish_upload once the file is sent.
+    pub upload: u64,
+    pub method: String,
+    pub url: String,
+    /// Send these exactly: the signature covers them.
+    pub headers: Vec<(String, String)>,
+    /// The upload as a shell command: replace FILE with the image's path.
+    pub curl: String,
+    /// When the link stops working.
+    pub expires_at: String,
+}
+
 /// A link to a page's draft as it would look published.
 #[derive(Serialize, JsonSchema)]
 pub struct DraftPreview {
@@ -425,6 +481,11 @@ async fn member(email: &str) -> Result<User, ToolError> {
     User::by_email(email)
         .await?
         .ok_or_else(|| MemberError::NotMember.into())
+}
+
+/// `value` as one single-quoted shell word.
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', r"'\''"))
 }
 
 fn bad_path() -> String {
@@ -833,6 +894,91 @@ impl Loft {
         Ok(Json(History {
             releases: ReleaseSummary::all_for(&page).await?,
         }))
+    }
+
+    #[tool(
+        description = "List a site's images, newest first. Use an image's url as an <img> src on any of the \
+                       site's pages, with its width and height and real alt text."
+    )]
+    async fn list_media(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
+    ) -> Result<Json<MediaList>, ToolError> {
+        Ok(Json(MediaList {
+            media: Media::all_for(&site(&user, &slug, SitePolicy::view).await?.model).await?,
+        }))
+    }
+
+    #[tool(
+        description = "Get a signed link to upload one image file to a site, for assistants that can run a \
+                       shell command: send the file with the curl command it gives, then call finish_upload. \
+                       WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. The link works for 15 minutes."
+    )]
+    async fn request_upload(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(UploadRequest { site: slug, name }): Parameters<UploadRequest>,
+    ) -> Result<Json<SignedUpload>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
+
+        let (upload, request) = media::request_upload(&site, &user, &name).await?;
+        let headers: Vec<(String, String)> = request
+            .headers
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_str().unwrap_or_default().to_owned()))
+            .collect();
+        let header_flags: String = headers
+            .iter()
+            .map(|(name, value)| format!(" -H {}", shell_quote(&format!("{name}: {value}"))))
+            .collect();
+        let curl = format!(
+            "curl --fail -X {} --upload-file FILE{header_flags} {}",
+            request.method,
+            shell_quote(&request.url)
+        );
+
+        Ok(Json(SignedUpload {
+            upload: upload.id,
+            method: request.method.to_string(),
+            url: request.url,
+            headers,
+            curl,
+            expires_at: upload.expires_at.to_string(),
+        }))
+    }
+
+    #[tool(
+        description = "Add the image sent to a request_upload link to the site's media library. Returns it as \
+                       list_media does. The same image added twice is the same entry."
+    )]
+    async fn finish_upload(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(UploadRef { site: slug, upload }): Parameters<UploadRef>,
+    ) -> Result<Json<MediaSummary>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
+
+        let media = media::finish_upload(&site, &user, upload).await??;
+
+        Ok(Json(MediaSummary::from(&media)))
+    }
+
+    #[tool(
+        description = "Fetch an image from a public https URL into a site's media library. Returns it as \
+                       list_media does. WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. Only import images the \
+                       user owns or may use."
+    )]
+    async fn import_image(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(ImageImport { site: slug, url, name }): Parameters<ImageImport>,
+    ) -> Result<Json<MediaSummary>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
+
+        let media = media::import(&site, &user, &url, name.as_deref()).await??;
+
+        Ok(Json(MediaSummary::from(&media)))
     }
 
     #[tool(

@@ -11,9 +11,9 @@ import {
   AlertDialogTrigger,
 } from "@workspace/ui/components/alert-dialog"
 import { Button } from "@workspace/ui/components/button"
-import { Check, Copy, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { Trash2 } from "lucide-react"
 
+import { CopyButton } from "@/components/copy-button"
 import { Field } from "@/components/field"
 import { Notice } from "@/components/notice"
 
@@ -25,25 +25,6 @@ export type AccessToken = {
 }
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-
-  return (
-    <Button
-      type="button"
-      variant="glass"
-      size="pill"
-      onClick={async () => {
-        await navigator.clipboard.writeText(text)
-        setCopied(true)
-      }}
-    >
-      {copied ? <Check strokeWidth={1.8} /> : <Copy strokeWidth={1.8} />}
-      {copied ? "Copied" : "Copy"}
-    </Button>
-  )
-}
 
 function RevokeButton({ token }: { token: AccessToken }) {
   return (

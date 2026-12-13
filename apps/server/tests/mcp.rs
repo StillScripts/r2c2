@@ -1,4 +1,4 @@
-use app::models::{AccessToken, Domain, Membership, Page, Role, Site, User};
+use app::models::{AccessToken, Domain, Media, Membership, Page, Role, Site, User};
 use laravel::http::client::{self, HttpFake, Request};
 use laravel::model::{create, joined};
 use laravel::testing::TestRequest;
@@ -139,10 +139,13 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "check_page",
             "create_page",
             "create_site",
+            "finish_upload",
             "get_page",
             "get_page_history",
             "get_theme",
+            "import_image",
             "launch_site",
+            "list_media",
             "list_members",
             "list_pages",
             "list_sites",
@@ -150,6 +153,7 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "publish_page",
             "remove_member",
             "rename_site",
+            "request_upload",
             "rollback_page",
             "unpublish_page",
             "update_page",
@@ -721,6 +725,40 @@ async fn a_publish_that_breaks_the_rules_lists_the_errors(app: Application) -> l
             "result.content.0.text",
             "The page wasn't published. Fix these errors in the draft with update_page, then publish again:\nLine 1: The page needs one non-empty <title>. (page-title)",
         );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_cant_publish_an_image_the_library_doesnt_hold(app: Application) -> laravel::Result<()> {
+    let _pipeline = fake_pipeline();
+    let (_, site, token) = member(Role::Editor).await?;
+    let html = HOME.replace(
+        "<h1>Fresh bread</h1>",
+        r#"<h1>Fresh bread</h1><img src="/assets/0123456789abcdef.webp" alt="A loaf">"#,
+    );
+    let page = json!({ "site": site.slug, "path": "/" });
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": site.slug, "path": "/", "html": html }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.isError", false);
+
+    for tool in ["publish_page", "preview_page"] {
+        assert!(
+            refusal(call(&app, &token, tool, page.clone()))
+                .await
+                .contains("/assets/0123456789abcdef.webp isn't in the site's media library."),
+            "{tool}"
+        );
+    }
+
+    create!(Media::factory() { site: &site, hash: "0123456789abcdef", extension: "webp" }).await?;
+    answer(call(&app, &token, "publish_page", page)).await;
 
     Ok(())
 }
