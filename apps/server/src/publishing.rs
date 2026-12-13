@@ -12,9 +12,10 @@ use crate::edge::{
     elements_key, put_all,
 };
 use crate::html::{
-    ASSETS_PREFIX, FormDefinition, Pipeline, Problem, Release as Rendered, ReleaseOptions, build_release,
+    ASSETS_PREFIX, FormDefinition, Pipeline, Problem, ProblemKind, Release as Rendered, ReleaseOptions, build_release,
+    media_urls,
 };
-use crate::models::{Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
+use crate::models::{Form, Media, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
 
 /// Why a page's live version didn't change.
 #[derive(Debug, PartialEq)]
@@ -181,7 +182,36 @@ async fn render(
             "a saved draft lacks element ids; rendering it would hash differently each time",
         ));
     }
+    let missing = missing_media(site, &page.draft_html).await?;
+    if !missing.is_empty() {
+        return Ok(Err(missing));
+    }
     Ok(Ok(release))
+}
+
+/// The page's `/assets/` images that the site's media library doesn't hold, so a mistyped hash
+/// can't go live as a broken image (ADR-043).
+async fn missing_media(site: &Site, html: &str) -> laravel::Result<Vec<Problem>> {
+    let urls = media_urls(html);
+    if urls.is_empty() {
+        return Ok(Vec::new());
+    }
+    let held: Vec<String> = Media::query()
+        .filter(Media::site_id.eq(site.id))
+        .get()
+        .await?
+        .iter()
+        .map(Media::url)
+        .collect();
+
+    Ok(urls
+        .into_iter()
+        .filter(|(_, url)| !held.contains(url))
+        .map(|(line, url)| Problem {
+            line,
+            kind: ProblemKind::UnknownMedia { url },
+        })
+        .collect())
 }
 
 /// Puts an earlier version of `page` live again, at the page's current path (spec 8.3): the one

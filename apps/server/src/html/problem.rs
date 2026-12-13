@@ -73,6 +73,10 @@ pub enum ProblemKind {
     SiteMedia {
         url: String,
     },
+    /// An `/assets/` image the site's media library doesn't hold, found when publishing.
+    UnknownMedia {
+        url: String,
+    },
     ImageAlt,
     LinkText,
     ClassUrl {
@@ -118,7 +122,7 @@ impl ProblemKind {
             Self::Attribute { .. } => "allowed-attributes",
             Self::MetaName => "allowed-meta",
             Self::Scheme { .. } | Self::FormAction => "allowed-urls",
-            Self::SiteMedia { .. } => "site-media",
+            Self::SiteMedia { .. } | Self::UnknownMedia { .. } => "site-media",
             Self::ImageAlt => "img-alt",
             Self::LinkText => "link-text",
             Self::ClassUrl { .. } => "no-url",
@@ -167,6 +171,10 @@ impl fmt::Display for ProblemKind {
                 f,
                 "{url} isn't site media. Upload it and use its {} path.",
                 ASSETS_PREFIX
+            ),
+            Self::UnknownMedia { url } => write!(
+                f,
+                "{url} isn't in the site's media library. list_media gives the images it holds."
             ),
             Self::ImageAlt => f.write_str("Images need alt text describing them."),
             Self::LinkText => f.write_str("Link text should say where the link goes."),

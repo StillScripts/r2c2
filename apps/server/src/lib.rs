@@ -10,6 +10,7 @@ pub mod jobs;
 pub mod listeners;
 pub mod mail;
 pub mod mcp;
+pub mod media;
 pub mod models;
 pub mod publishing;
 pub mod routes;

@@ -16,10 +16,21 @@ Work on the user's R2C2 websites: their sites, each site's theme, and its pages.
 - One whole HTML document per page: `<!doctype html>`, `<html lang="…">`, a `<head>` with `<meta charset="utf-8">`, the viewport meta, one non-empty `<title>` and one `<meta name="description" content="…">`, then the `<body>`.
 - One `h1`, then headings in order without skipping a level. Every form field has a `<label for="…">`, every image has alt text, and link text says where the link goes (not "click here").
 - No `<script>`, `<style>`, `style` attributes, inline event handlers (`onclick`) or `<iframe>`. Only `description` and `viewport` meta tags; the canonical URL is added on publish.
-- No third-party requests: no web fonts, images or CSS from other hosts. Use system fonts in the theme. Images must come from the site's media under `/assets/`, which can't be uploaded yet, so leave images out for now. Links to other sites are fine.
+- No third-party requests: no web fonts, images or CSS from other hosts. Use system fonts in the theme. Images must come from the site's media library (see below). Links to other sites are fine.
 - Forms are wrapped in `<site-form name="…">` (lowercase words and hyphens, unique on the page), holding a `<form method="post" action="/_api/forms/<name>">`. Every field needs a unique `name`; `website` is reserved. Submissions land in the site's inbox.
 - At most 500 KB of HTML.
 - `get_page` returns the draft with a `data-r2c2-id` on each element of its body. When you change a page with `update_page`, send the whole document and keep those attributes on the elements you keep; new elements get their own.
+
+## Images
+
+Each site has a media library of WebP, AVIF, PNG, JPEG and GIF images, up to 10 MB each; SVG isn't allowed. `list_media` gives each image's `url` (`/assets/<hash>.<ext>`), `width` and `height`. Use the URL as an `<img>` `src` (or in a `srcset`), with its `width` and `height` and alt text describing it. A page can't be published or previewed with an `/assets/` image the library doesn't hold.
+
+To add an image:
+
+- **A file the user has:** if you can run shell commands, `request_upload` gives a signed link and a `curl` command: replace `FILE` with the image's path, run it, then call `finish_upload`. Otherwise ask the user to upload it on the site's page in the Loft.
+- **An image online:** `import_image` fetches it from an `https` URL. Only import images the user owns or may use.
+
+The same image added twice is the same entry. Images can't be deleted yet.
 
 ## The theme
 

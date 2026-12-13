@@ -44,7 +44,12 @@ pub struct Release {
 
 /// The first 16 hex characters of the SHA-256 of `content`, like `hashContent` in `packages/core`.
 pub fn hash_content(content: &str) -> String {
-    let mut hash = hex::encode(Sha256::digest(content.as_bytes()));
+    hash_bytes(content.as_bytes())
+}
+
+/// The first 16 hex digits of `bytes`' SHA-256, as [`hash_content`] gives for text.
+pub fn hash_bytes(bytes: &[u8]) -> String {
+    let mut hash = hex::encode(Sha256::digest(bytes));
     hash.truncate(HASH_LENGTH);
     hash
 }

@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{access_tokens, home, pages, password_resets, registration, session, sites, verification};
+use crate::http::handlers::{
+    access_tokens, home, media, pages, password_resets, registration, session, sites, verification,
+};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -37,6 +39,7 @@ pub fn routes(route: &mut Router) {
         .group(|route| {
             route.get("/", home::show);
             route.get("/sites/{site}", sites::show);
+            route.post("/sites/{site}/media", media::store);
             route.get("/sites/{site}/pages/{page}", pages::show);
             route.get("/sites/{site}/pages/{page}/preview", pages::preview);
             route.post("/access-tokens", access_tokens::store);
