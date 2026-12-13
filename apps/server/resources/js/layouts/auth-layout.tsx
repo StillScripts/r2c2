@@ -107,27 +107,55 @@ export function AuthLayout({
           </Link>
         ))}
       </nav>
-      <Form
+      <AuthForm
         action={`/${current}`}
-        method="post"
         resetOnError={["password"]}
-        className="flex flex-col gap-5"
+        submit={submit}
+        submitting={submitting}
       >
-        {({ errors, processing }) => (
-          <>
-            {children(errors)}
-            <Button
-              type="submit"
-              variant="lamp"
-              size="pill-lg"
-              disabled={processing}
-              className="mt-1 w-full"
-            >
-              {processing ? submitting : submit}
-            </Button>
-          </>
-        )}
-      </Form>
+        {children}
+      </AuthForm>
     </AuthCard>
+  )
+}
+
+interface AuthFormProps {
+  action: string
+  submit: string
+  submitting: string
+  resetOnError?: string[]
+  children: (errors: Partial<Record<string, string>>) => ReactNode
+}
+
+/** A front-door form: its fields, then one lamp button that names what it does. */
+export function AuthForm({
+  action,
+  submit,
+  submitting,
+  resetOnError,
+  children,
+}: AuthFormProps) {
+  return (
+    <Form
+      action={action}
+      method="post"
+      resetOnError={resetOnError}
+      className="flex flex-col gap-5"
+    >
+      {({ errors, processing }) => (
+        <>
+          {children(errors)}
+          <Button
+            type="submit"
+            variant="lamp"
+            size="pill-lg"
+            disabled={processing}
+            className="mt-1 w-full"
+          >
+            {processing ? submitting : submit}
+          </Button>
+        </>
+      )}
+    </Form>
   )
 }

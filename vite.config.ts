@@ -30,6 +30,8 @@ export default defineConfig({
       "apps/server/tests/fixtures/html-parity.json",
       // The built elements bundle, which apps/server hashes as it is
       "apps/server/resources/elements/**",
+      // Jinja email templates: formatting them as HTML reflows their {% block %} tags and copy
+      "apps/server/resources/views/mail/**",
     ],
   },
   test: {

@@ -1,3 +1,5 @@
+import { Link } from "@inertiajs/react"
+
 import { Field } from "@/components/field"
 import { AuthLayout } from "@/layouts/auth-layout"
 
@@ -31,6 +33,12 @@ export default function SignIn() {
             required
             error={errors.password}
           />
+          <Link
+            href="/forgot-password"
+            className="-mt-2 self-end text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Forgot your password?
+          </Link>
           <label className="flex items-center gap-3 text-sm text-muted-foreground">
             <input
               type="checkbox"
