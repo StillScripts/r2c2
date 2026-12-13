@@ -11,13 +11,14 @@ Let an owner move a site from its lofty.page address to a domain of their own, t
 Before PR 1 merges (its deploy adds the `*/*` Worker route):
 
 - [x] Add the Workers route `lofty.page/*` with Worker **None** on the `lofty.page` zone (`docs/deploy.md` step 13.1), so the Loft stays off the edge.
-- [ ] Check that the deploy token's Workers Routes permission covers `*/*`.
+- [x] Turn on Cloudflare for SaaS: Cloudflare refuses the `*/*` route without it, so the first deploy after the merge failed until it was on.
+- [x] Check that the deploy token's Workers Routes permission covers `*/*` (the re-run deploy added it).
 
 After PR 1 merges (`docs/deploy.md` step 13):
 
-- [ ] Turn on Cloudflare for SaaS, add `AAAA domains → 100::` (proxied) and make `domains.lofty.page` the fallback origin.
-- [ ] Give the server's token SSL and Certificates: Edit and Turnstile: Edit, set `CLOUDFLARE_ZONE_ID` on the VM and restart `r2c2-server r2c2-queue`.
-- [ ] Check `https://lofty.page/up` still answers 200.
+- [x] Add `AAAA domains → 100::` (proxied) and make `domains.lofty.page` the fallback origin (active).
+- [x] Give the server's token (`r2c2_prod_kv_token`) SSL and Certificates: Edit on `lofty.page` and Turnstile: Edit, set `CLOUDFLARE_ZONE_ID` on the VM and restart `r2c2-server r2c2-queue`.
+- [x] Check `https://lofty.page/up` still answers 200.
 
 Then:
 

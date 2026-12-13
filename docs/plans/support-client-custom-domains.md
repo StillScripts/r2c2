@@ -112,11 +112,11 @@ It then calls `POST /zones/{zone}/custom_hostnames` with `ssl: { method: "http",
 
 ### Platform setup (production, by the project owner)
 
-These are one-off steps for the platform that a customer never sees, in `docs/deploy.md` step 13. The `lofty.page/*` exclusion has to be in place **before PR 1 merges**, because the merge deploys the `*/*` route.
+These are one-off steps for the platform that a customer never sees, in `docs/deploy.md` step 13. The `lofty.page/*` exclusion and Cloudflare for SaaS both have to be in place **before PR 1 merges**, because the merge deploys the `*/*` route: without SaaS, Cloudflare refuses the route and the deploy fails.
 
-- [ ] Enable Cloudflare for SaaS on the `lofty.page` zone, add a proxied `AAAA domains → 100::` record and set `domains.lofty.page` as the fallback origin.
-- [ ] Add the Workers routes `*/*` → `r2c2-edge` (through `wrangler.jsonc`) and `lofty.page/*` → none (in the dashboard).
-- [ ] Give the server's Cloudflare token **SSL and Certificates: Edit** on `lofty.page` and **Turnstile: Edit**, and set `CLOUDFLARE_ZONE_ID` in the VM's `.env`. Check that the deploy token's Workers Routes permission covers `*/*`.
+- [x] Enable Cloudflare for SaaS on the `lofty.page` zone, add a proxied `AAAA domains → 100::` record and set `domains.lofty.page` as the fallback origin.
+- [x] Add the Workers routes `*/*` → `r2c2-edge` (through `wrangler.jsonc`) and `lofty.page/*` → none (in the dashboard).
+- [x] Give the server's Cloudflare token **SSL and Certificates: Edit** on `lofty.page` and **Turnstile: Edit**, and set `CLOUDFLARE_ZONE_ID` in the VM's `.env`. Check that the deploy token's Workers Routes permission covers `*/*`.
 
 ### Acceptance: the project owner moves R2C2 as a customer would
 
