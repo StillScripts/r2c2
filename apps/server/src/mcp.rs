@@ -88,13 +88,7 @@ impl From<DraftError> for ToolError {
 impl From<PublishError> for ToolError {
     fn from(error: PublishError) -> Self {
         Self::invalid(match error {
-            PublishError::Problems(problems) => {
-                let (errors, _) = Problem::by_severity(problems);
-                format!(
-                    "The page wasn't published. Fix these errors in the draft with update_page, then publish again:\n{}",
-                    lines(&errors).join("\n")
-                )
-            }
+            PublishError::Problems(problems) => draft_errors("The page wasn't published", "publish", problems),
             PublishError::FormClash { form, path } => format!(
                 r#"The page wasn't published: the live page at {path} has a form called "{form}" with different fields. Give the forms the same fields, or a different name."#
             ),
@@ -344,6 +338,17 @@ pub struct SavedPage {
     pub warnings: Vec<String>,
 }
 
+/// A link to a page's draft as it would look published.
+#[derive(Serialize, JsonSchema)]
+pub struct DraftPreview {
+    /// Public to anyone with it, never indexed, and unchanged by later edits: preview again for a
+    /// new link.
+    pub url: String,
+    /// The rendered draft's hash: the same draft gives the same link.
+    pub hash: String,
+    pub warnings: Vec<String>,
+}
+
 /// A page that has gone live, and the version now live.
 #[derive(Serialize, JsonSchema)]
 pub struct LivePage {
@@ -368,6 +373,15 @@ pub struct CheckedPage {
 }
 
 /// Problems as an assistant reads them: `Line 12: Images need alt text describing them. (img-alt)`.
+/// Why a saved draft couldn't be rendered, starting with `outcome`, and how to retry `action`.
+fn draft_errors(outcome: &str, action: &str, problems: Vec<Problem>) -> String {
+    let (errors, _) = Problem::by_severity(problems);
+    format!(
+        "{outcome}. Fix these errors in the draft with update_page, then {action} again:\n{}",
+        lines(&errors).join("\n")
+    )
+}
+
 fn lines(problems: &[Problem]) -> Vec<String> {
     problems
         .iter()
@@ -739,6 +753,32 @@ impl Loft {
             summary: PageSummary::from(&page),
             version: published.version.hash,
             warnings: lines(&published.warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Render a page's saved draft as it would look published and return a link to it on the \
+                       site's own domain, so the user can see it before it goes live. Anyone with the link can \
+                       open it; search engines don't index it. It works before the site launches."
+    )]
+    async fn preview_page(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PageRef { site: slug, path }): Parameters<PageRef>,
+    ) -> Result<Json<DraftPreview>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
+        let page = page(&site, &path).await?;
+
+        let preview = publishing::preview(&site, &page, &PipelineWorker::configured())
+            .await?
+            .map_err(|problems| {
+                ToolError::invalid(draft_errors("The draft can't be previewed", "preview", problems))
+            })?;
+
+        Ok(Json(DraftPreview {
+            url: preview.url,
+            hash: preview.hash,
+            warnings: lines(&preview.warnings),
         }))
     }
 

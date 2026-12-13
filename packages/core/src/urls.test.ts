@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import { hashContent } from "./hash"
-import { parseAssetName, parseBuildPath } from "./urls"
+import { parseAssetName, parseBuildPath, parseDraftPath } from "./urls"
 
 describe("parseAssetName", () => {
   it("splits a hashed name from hashContent", async () => {
@@ -53,5 +53,29 @@ describe("parseBuildPath", () => {
     ["no extension", `${BUILD}/assets.js/file`],
   ])("rejects %s", (_, rest) => {
     expect(parseBuildPath(rest)).toBeNull()
+  })
+})
+
+describe("parseDraftPath", () => {
+  it("splits a page slug and a draft hash", async () => {
+    const hash = await hashContent("<!doctype html>")
+    expect(parseDraftPath(`about-us-2/${hash}`)).toEqual({
+      slug: "about-us-2",
+      hash,
+    })
+  })
+
+  it.each([
+    "about/0123456789abcdef/extra",
+    "about/0123456789abcde",
+    "about/0123456789ABCDEF",
+    "About/0123456789abcdef",
+    "../0123456789abcdef",
+    "about-/0123456789abcdef",
+    "/0123456789abcdef",
+    "about",
+    "",
+  ])("refuses %j", (rest) => {
+    expect(parseDraftPath(rest)).toBeNull()
   })
 })

@@ -2,8 +2,10 @@ mod common;
 
 use app::models::{Membership, Page, Release, Role, Site, User};
 use common::Fixture;
+use laravel::http::client::{self, HttpFake, Request};
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
+use serde_json::{Value, json};
 
 /// A user who is an editor on the fixture's site.
 async fn editor(site: &Site) -> laravel::Result<User> {
@@ -84,6 +86,59 @@ async fn a_non_member_or_another_sites_page_gets_a_404(app: Application) -> lara
             .await
             .assert_not_found();
     }
+
+    Ok(())
+}
+
+/// Answers in place of the pipeline Worker: every class compiles and the structure passes.
+fn pipeline() -> HttpFake {
+    client::fake()
+        .with("pipeline.test/*", |request: &Request| {
+            match request.data()["request"].as_str() {
+                Some("invalidClasses" | "validateStructure") => json!([]),
+                Some("compileCss") => json!(".p-4 { padding: 1rem; }"),
+                Some("themeProblem") => Value::Null,
+                other => panic!("unexpected request {other:?}"),
+            }
+        })
+        .prevent_stray_requests()
+}
+
+#[laravel::test]
+async fn a_member_previews_a_draft_on_the_sites_own_address(app: Application) -> laravel::Result<()> {
+    let _pipeline = pipeline();
+    let site = Site::factory().create().await?;
+    let user = editor(&site).await?;
+    let html = "<!doctype html>\n<html lang=\"en\">\n<head>\n<title>Home</title>\n</head>\n<body>\n<main class=\"p-4\"><h1>Home</h1></main>\n</body>\n</html>";
+    let (page, _) = Page::create_draft(&site, "/", html, &app::html::PipelineWorker::configured())
+        .await?
+        .expect("saved");
+
+    let response = app
+        .get(format!("/sites/{}/pages/{}/preview", site.slug, page.slug))
+        .acting_as(&user)
+        .await;
+
+    response
+        .assert_found()
+        .assert_redirect_contains(&format!("https://{}.localhost/_drafts/{}/", site.slug, page.slug));
+    assert_eq!(Page::find_or_fail(page.id).await?.live_version_id, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_stranger_cant_preview_a_draft(app: Application) -> laravel::Result<()> {
+    let fixture = Fixture::new().await?;
+    let stranger = User::factory().create().await?;
+
+    app.get(format!(
+        "/sites/{}/pages/{}/preview",
+        fixture.site.slug, fixture.page.slug
+    ))
+    .acting_as(&stranger)
+    .await
+    .assert_not_found();
 
     Ok(())
 }

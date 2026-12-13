@@ -14,13 +14,17 @@ export const CSP = [
 export const siteTag = (siteId: string) => `site-${siteId}`
 export const pageTag = (pageId: string) => `page-${pageId}`
 
-const htmlHeaders = (cacheControl: string, tags: string[]) => ({
-  "cache-control": cacheControl,
-  "cache-tag": tags.join(","),
+const HTML_SECURITY_HEADERS = {
   "content-type": HTML_CONTENT_TYPE,
   "content-security-policy": CSP,
   "strict-transport-security": "max-age=31536000",
   "x-content-type-options": "nosniff",
+}
+
+const htmlHeaders = (cacheControl: string, tags: string[]) => ({
+  "cache-control": cacheControl,
+  "cache-tag": tags.join(","),
+  ...HTML_SECURITY_HEADERS,
 })
 
 export const pageHeaders = (page: {
@@ -42,6 +46,13 @@ export const comingSoonHeaders = (siteId: string) => ({
   ...htmlHeaders("public, max-age=0, s-maxage=60", [siteTag(siteId)]),
   "x-robots-tag": "noindex",
 })
+
+/** A draft preview, or a missing one: never cached, so a new draft shows at once, and never indexed. */
+export const DRAFT_HEADERS = {
+  "cache-control": "no-store",
+  ...HTML_SECURITY_HEADERS,
+  "x-robots-tag": "noindex, nofollow",
+}
 
 export const ASSET_HEADERS = {
   "cache-control": "public, max-age=31536000, immutable",

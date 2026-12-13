@@ -1,14 +1,20 @@
 //! Publish, rollback and unpublish (spec 8.2–8.3): each moves a page's live pointer in one
 //! transaction, with a release recording who did it and where the page was served. The site's
-//! sync then pushes the change to the edge (ADR-038).
+//! sync then pushes the change to the edge (ADR-038). A preview renders the draft as publish
+//! would and writes it straight to the edge, touching nothing in the database (ADR-042).
 
 use laravel::db::{self, Json};
 use laravel::model::create;
 
 use crate::config::services::Turnstile;
-use crate::edge::{ELEMENTS_HASH, ELEMENTS_PREFIX};
-use crate::html::{ASSETS_PREFIX, FormDefinition, Pipeline, Problem, ReleaseOptions, build_release};
-use crate::models::{Domain, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
+use crate::edge::{
+    CSS, DRAFTS_PREFIX, ELEMENTS_HASH, ELEMENTS_JS, ELEMENTS_PREFIX, Edge, HTML, JS, Put, asset_key, draft_key,
+    elements_key, put_all,
+};
+use crate::html::{
+    ASSETS_PREFIX, FormDefinition, Pipeline, Problem, Release as Rendered, ReleaseOptions, build_release,
+};
+use crate::models::{Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
 
 /// Why a page's live version didn't change.
 #[derive(Debug, PartialEq)]
@@ -54,31 +60,14 @@ pub async fn publish(
     user: &User,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Published, PublishError>> {
-    let canonical_url = match site.primary_domain_id {
-        Some(id) => Domain::find(id)
-            .await?
-            .map(|domain| format!("https://{}{}", domain.hostname, page.path)),
-        None => None,
-    };
-    let sitekey = laravel::config().section::<Turnstile>().site_key.clone();
-    let elements_url = format!("{ELEMENTS_PREFIX}{}.js", *ELEMENTS_HASH);
-    let options = ReleaseOptions {
-        theme_css: &site.draft_css,
-        canonical_url: canonical_url.as_deref(),
-        sitekey: sitekey.as_deref(),
-        elements_url: &elements_url,
-        css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
-    };
-
-    let release = match build_release(&page.draft_html, &options, pipeline).await? {
+    let canonical_url = site
+        .primary_hostname()
+        .await?
+        .map(|hostname| format!("https://{hostname}{}", page.path));
+    let release = match render(site, page, canonical_url.as_deref(), pipeline).await? {
         Ok(release) => release,
         Err(problems) => return Ok(Err(PublishError::Problems(problems))),
     };
-    if release.draft_with_ids != page.draft_html {
-        return Err(laravel::Error::msg(
-            "a saved draft lacks element ids; publishing it would hash differently each time",
-        ));
-    }
     if let Some(clash) = form_clash(page, &release.outline.forms).await? {
         return Ok(Err(clash));
     }
@@ -111,6 +100,88 @@ pub async fn publish(
         version,
         warnings: release.warnings,
     }))
+}
+
+/// A draft's preview link, and what the checks would like changed without requiring it.
+pub struct Preview {
+    pub url: String,
+    pub hash: String,
+    pub warnings: Vec<Problem>,
+}
+
+/// Renders `page`'s draft as publish would, without a canonical link, and writes it to the edge
+/// at `/_drafts/<slug>/<hash>`, where anyone with the link can see it (ADR-042). Files go first,
+/// so the page never loads before its CSS. Without edge settings nothing is written, but the link
+/// is still returned.
+pub async fn preview(
+    site: &Site,
+    page: &Page,
+    pipeline: &impl Pipeline,
+) -> laravel::Result<Result<Preview, Vec<Problem>>> {
+    let release = match render(site, page, None, pipeline).await? {
+        Ok(release) => release,
+        Err(problems) => return Ok(Err(problems)),
+    };
+
+    match Edge::configured() {
+        Some(edge) => {
+            let mut files = vec![Put::file(
+                asset_key(site.id, &release.css_hash, "css"),
+                &release.css,
+                CSS,
+            )];
+            if release.uses_elements {
+                files.push(Put::file(elements_key(), ELEMENTS_JS, JS));
+            }
+            put_all(&edge, &files).await?;
+            let draft = Put::file(draft_key(site.id, &page.slug, &release.hash), &release.html, HTML);
+            put_all(&edge, &[draft]).await?;
+        }
+        None => tracing::info!(
+            site = site.id,
+            "skipping the preview upload: the Cloudflare settings aren't set"
+        ),
+    }
+
+    Ok(Ok(Preview {
+        url: format!(
+            "https://{}{DRAFTS_PREFIX}{}/{}",
+            site.served_hostname().await?,
+            page.slug,
+            release.hash
+        ),
+        hash: release.hash,
+        warnings: release.warnings,
+    }))
+}
+
+/// Renders `page`'s draft with the site's theme, as publish and preview serve it.
+async fn render(
+    site: &Site,
+    page: &Page,
+    canonical_url: Option<&str>,
+    pipeline: &impl Pipeline,
+) -> laravel::Result<Result<Rendered, Vec<Problem>>> {
+    let sitekey = laravel::config().section::<Turnstile>().site_key.clone();
+    let elements_url = format!("{ELEMENTS_PREFIX}{}.js", *ELEMENTS_HASH);
+    let options = ReleaseOptions {
+        theme_css: &site.draft_css,
+        canonical_url,
+        sitekey: sitekey.as_deref(),
+        elements_url: &elements_url,
+        css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
+    };
+
+    let release = match build_release(&page.draft_html, &options, pipeline).await? {
+        Ok(release) => release,
+        Err(problems) => return Ok(Err(problems)),
+    };
+    if release.draft_with_ids != page.draft_html {
+        return Err(laravel::Error::msg(
+            "a saved draft lacks element ids; rendering it would hash differently each time",
+        ));
+    }
+    Ok(Ok(release))
 }
 
 /// Puts an earlier version of `page` live again, at the page's current path (spec 8.3): the one

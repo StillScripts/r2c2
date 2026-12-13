@@ -5,6 +5,7 @@ import {
   assetHeaders,
   comingSoonHeaders,
   CSP,
+  DRAFT_HEADERS,
   notFoundHeaders,
   pageHeaders,
 } from "./headers"
@@ -61,5 +62,15 @@ describe("response headers", () => {
       "content-security-policy": CSP,
       "x-robots-tag": "noindex",
     })
+  })
+
+  it("never caches or indexes draft previews", () => {
+    expect(DRAFT_HEADERS).toMatchObject({
+      "cache-control": "no-store",
+      "content-security-policy": CSP,
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+    })
+    expect(DRAFT_HEADERS).not.toHaveProperty("cache-tag")
   })
 })

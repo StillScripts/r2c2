@@ -5,6 +5,9 @@ import {
   assetKey,
   BUILD_PREFIX,
   buildKey,
+  DRAFT_HEADERS,
+  DRAFTS_PREFIX,
+  draftKey,
   ELEMENTS_PREFIX,
   elementsKey,
   type LivePageMetadata,
@@ -14,6 +17,7 @@ import {
   pageHeaders,
   parseAssetName,
   parseBuildPath,
+  parseDraftPath,
   siteTag,
 } from "@workspace/core"
 import { builtInPage, notFound } from "./responses"
@@ -59,7 +63,20 @@ export class Renderer extends WorkerEntrypoint<Cloudflare.Env, RendererProps> {
         )) ?? this.#notFound()
       )
     }
+    if (pathname.startsWith(DRAFTS_PREFIX)) {
+      return this.#draft(pathname.slice(DRAFTS_PREFIX.length))
+    }
     return this.#page(pathname)
+  }
+
+  /** A draft preview: public to anyone with the link, but never cached or indexed. */
+  async #draft(rest: string) {
+    const draft = parseDraftPath(rest)
+    const object =
+      draft &&
+      (await this.env.SITES.get(draftKey(this.#siteId, draft.slug, draft.hash)))
+    if (object) return new Response(object.body, { headers: DRAFT_HEADERS })
+    return this.#notFound(DRAFT_HEADERS)
   }
 
   /** The asset's response, or null when it isn't one we serve or R2 has no such object. */
@@ -83,11 +100,11 @@ export class Renderer extends WorkerEntrypoint<Cloudflare.Env, RendererProps> {
     return new Response(object.body, { headers })
   }
 
-  async #notFound() {
+  async #notFound(headers: HeadersInit = notFoundHeaders(this.#siteId)) {
     const object = await this.env.SITES.get(notFoundKey(this.#siteId))
     return new Response(object?.body ?? builtInPage("Page not found"), {
       status: 404,
-      headers: notFoundHeaders(this.#siteId),
+      headers,
     })
   }
 }

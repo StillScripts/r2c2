@@ -10,6 +10,7 @@ use aws_sigv4::http_request::{
     sign,
 };
 use aws_sigv4::sign::v4;
+use futures::future;
 use laravel::http::client::{self, PendingRequest};
 use serde::Deserialize;
 use serde_json::json;
@@ -39,6 +40,14 @@ pub fn live_key(site_id: u64, path: &str) -> String {
 pub fn version_key(site_id: u64, hash: &str) -> String {
     format!("sites/{site_id}/versions/{hash}.html")
 }
+
+/// Where the edge keeps a rendered draft of the page with `slug`, for its preview link.
+pub fn draft_key(site_id: u64, slug: &str, hash: &str) -> String {
+    format!("sites/{site_id}/drafts/{slug}/{hash}.html")
+}
+
+/// Where a site serves draft previews: `DRAFTS_PREFIX` in `packages/core`.
+pub const DRAFTS_PREFIX: &str = "/_drafts/";
 
 /// Where the edge keeps a site's asset, such as a page's CSS.
 pub fn asset_key(site_id: u64, hash: &str, extension: &str) -> String {
@@ -176,6 +185,45 @@ impl Edge {
     }
 }
 
+/// How many R2 writes run at once.
+pub const CONCURRENT_PUTS: usize = 8;
+
+/// One object to write.
+pub struct Put<'a> {
+    pub key: String,
+    pub body: &'a str,
+    pub content_type: &'static str,
+    pub metadata: Vec<(&'static str, String)>,
+}
+
+impl<'a> Put<'a> {
+    pub fn file(key: String, body: &'a str, content_type: &'static str) -> Self {
+        Self {
+            key,
+            body,
+            content_type,
+            metadata: Vec::new(),
+        }
+    }
+
+    async fn send(&self, edge: &Edge) -> laravel::Result<()> {
+        let metadata: Vec<(&str, &str)> = self
+            .metadata
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        edge.put(&self.key, self.body, self.content_type, &metadata).await
+    }
+}
+
+/// Writes `puts`, `CONCURRENT_PUTS` at a time.
+pub async fn put_all(edge: &Edge, puts: &[Put<'_>]) -> laravel::Result<()> {
+    for batch in puts.chunks(CONCURRENT_PUTS) {
+        future::try_join_all(batch.iter().map(|put| put.send(edge))).await?;
+    }
+    Ok(())
+}
+
 /// Cloudflare's API answers 200 with `success: false` for some failures, so both are checked.
 fn kv_result(response: client::Response) -> laravel::Result<()> {
     #[derive(Deserialize)]
@@ -285,6 +333,7 @@ mod tests {
         );
         assert_eq!(version_key(7, "abc"), "sites/7/versions/abc.html");
         assert_eq!(asset_key(7, "abc", "css"), "sites/7/assets/abc.css");
+        assert_eq!(draft_key(7, "about-us", "abc"), "sites/7/drafts/about-us/abc.html");
         assert_eq!(route_key("bakery.localhost"), "host:bakery.localhost");
         assert!(elements_key().starts_with("shared/elements/"));
     }
