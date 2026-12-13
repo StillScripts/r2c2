@@ -26,11 +26,11 @@ The goal is to cache the way Vercel does: the CDN keeps a page until it changes,
 
 Workers Cache keys the renderer's responses on path plus `props`; the spike confirmed this keeps sites apart on the same path. Add the site's revision to those props, and each publish gets a fresh set of cache entries. Nothing has to be purged, and old entries age out.
 
-- `packages/core/src/routing.ts`: the live entry gains `revision: string`. It's optional in the schema, so entries written before this change still parse (they're treated as `"0"`).
+- `packages/core/src/routing.ts`: the live entry gains `revision: string`, defaulting to `"0"` in the schema, so entries written before this change still parse. `routeEntries`, the TypeScript mirror of the sync job's entries, takes and writes it too.
 - `apps/server/src/jobs/sync_edge.rs`: `routes()` writes `"revision": self.revision` into a site's entry. Routes are already written last, so the new revision only appears once its pages and CSS are in R2.
 - `apps/edge/src/index.ts`: pass `{ siteId, revision }` to the renderer.
 - `packages/core/src/headers.ts`: pages and the site's 404 get `public, max-age=0, must-revalidate, s-maxage=31536000`. Browsers still revalidate every visit against the etag; the edge keeps the page for up to a year or until the revision changes.
-- `Site::touch` bumps the revision for every change it syncs, publishes and rollbacks included, so both reach visitors. It also bumps on changes that don't alter live pages (a draft save, for one). That costs a cache miss per location, nothing more.
+- `Site::touch` bumps the revision for every change it syncs: a publish or rollback, a launch, a primary domain change and `edge:sync`. Draft saves and theme edits don't sync, so they leave the cache alone. A publish drops the whole site's cache, not only the changed page; that costs one miss per page and location.
 
 How fast an update shows up depends on KV. A route entry read at a location can be up to about 60 s old, so a publish appears within a minute at worst, which is no slower than today. Between publishes, every visit after the first at each location is served from the cache.
 

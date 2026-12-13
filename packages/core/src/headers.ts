@@ -49,6 +49,7 @@ export const pageHeaders = (page: {
 export const notFoundHeaders = (siteId: string) =>
   htmlHeaders(UNTIL_NEXT_REVISION, [siteTag(siteId)])
 
+/** Short-lived: the gateway serves it, outside the revision-keyed cache, and launch replaces it. */
 export const comingSoonHeaders = (siteId: string) => ({
   ...htmlHeaders("public, max-age=0, s-maxage=60", [siteTag(siteId)]),
   "x-robots-tag": "noindex",

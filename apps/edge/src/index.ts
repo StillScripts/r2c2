@@ -52,11 +52,8 @@ async function route(
 
   url.pathname = path
   url.search = ""
-  // Workers Cache keys on the props, so a new revision is a fresh cache (ADR-043)
   return ctx.exports
-    .Renderer({
-      props: { siteId: entry.site, revision: entry.revision ?? "0" },
-    })
+    .Renderer({ props: { siteId: entry.site, revision: entry.revision } })
     .fetch(new Request(url, request))
 }
 

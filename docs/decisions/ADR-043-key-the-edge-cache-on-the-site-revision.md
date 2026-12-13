@@ -44,7 +44,7 @@ Lofty's own home page isn't served by the Worker. It goes through the zone's cac
 
 - Between syncs, every request after the first at a location is a cache hit.
 - A publish shows once a location reads the new KV entry: within about a minute, no slower than before.
-- Every sync drops all of a site's cached pages, including syncs that change nothing live. That costs one miss per page and location.
+- Every sync drops all of a site's cached pages, not only the page that changed. That costs one miss per page and location. Draft saves and theme edits don't sync, so they don't.
 - An object edited by hand in R2 stays hidden behind the cache until the site syncs again (`edge:sync <slug>` always bumps the revision).
 - `add-signed-purge-route` (T08) moves to `wont-do/`. The spike kit in `apps/edge/spike/` stays for reference.
 - The deploy token needs **Zone › Cache Purge**, and the deploy workflow needs `CLOUDFLARE_ZONE_ID`.
