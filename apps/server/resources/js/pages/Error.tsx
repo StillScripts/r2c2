@@ -23,7 +23,7 @@ export default function Error({ error }: Props) {
           </h1>
         </div>
         <Link
-          href="/"
+          href="/home"
           className={buttonVariants({ variant: "glass", size: "pill" })}
         >
           Back to your loft

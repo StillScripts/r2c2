@@ -9,6 +9,8 @@ interface PageShellProps {
   title: string
   view?: View
   headerEnd?: ReactNode
+  /** Where the wordmark goes: the Loft's home, or the public home page for guests. */
+  home?: "/" | "/home"
   children: ReactNode
 }
 
@@ -17,6 +19,7 @@ export function PageShell({
   title,
   view,
   headerEnd,
+  home,
   children,
 }: PageShellProps) {
   return (
@@ -26,7 +29,7 @@ export function PageShell({
 
       <div className="flex min-h-dvh flex-col px-4 pt-5 pb-6 md:px-6 md:pt-[22px]">
         <header className="flex items-center justify-between gap-3">
-          <Wordmark />
+          <Wordmark href={home} />
           {headerEnd}
         </header>
         <main className="flex flex-1 flex-col items-center justify-center gap-7 py-10 text-center">
