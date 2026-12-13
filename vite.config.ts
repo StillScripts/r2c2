@@ -32,6 +32,8 @@ export default defineConfig({
       "apps/server/resources/elements/**",
       // Jinja email templates: formatting them as HTML reflows their {% block %} tags and copy
       "apps/server/resources/views/mail/**",
+      // Unmodified skills from skills.sh: formatting them would change their skills-lock.json hash
+      ".claude/skills/{copywriting,humanizer,no-ai-design-slop}/**",
     ],
   },
   test: {
