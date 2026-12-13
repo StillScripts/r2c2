@@ -95,7 +95,7 @@ async fn a_member_can_choose_a_new_password_and_is_signed_in(app: Application) -
 
     reset_password(&app, token_in(&url), "alex@example.com", "new password")
         .await
-        .assert_redirect_to("/")
+        .assert_redirect_to("/home")
         .assert_authenticated_as(&user);
 
     app.post("/sign-in")
@@ -105,7 +105,7 @@ async fn a_member_can_choose_a_new_password_and_is_signed_in(app: Application) -
     app.post("/sign-in")
         .form([("email", "alex@example.com"), ("password", "new password")])
         .await
-        .assert_redirect_to("/");
+        .assert_redirect_to("/home");
 
     app.get(&url).await.assert_inertia().equals("expired", true);
 
@@ -143,7 +143,7 @@ async fn resetting_from_the_email_also_verifies_it(app: Application) -> laravel:
 
     reset_password(&app, token_in(&url), "alex@example.com", "new password")
         .await
-        .assert_redirect_to("/");
+        .assert_redirect_to("/home");
 
     let user = User::find(user.id).await?.expect("a user");
     assert!(user.email_verified_at.is_some());

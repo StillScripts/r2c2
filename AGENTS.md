@@ -49,7 +49,21 @@ Use these project skills (in `.claude/skills/`) for each step:
 - `resolve-conflicts`: resolve merge conflicts, including a PR that conflicts with `master`. Use it every time conflicts come up, in or outside a task.
 - `find-skills`: find and install new skills.
 
-`.claude/settings.json` allows all of them to run without a permission prompt; add new workflow skills there too.
+`.claude/settings.json` allows all of them, and the writing and design skills below, to run without a permission prompt; add new skills there too.
+
+## Writing and design skills
+
+Any words or design that people outside the team will see must go through these skills (in `.claude/skills/`, from skills.sh):
+
+- `copywriting`: write or rewrite page copy, such as a home, landing, feature or pricing page. It reads `.claude/product-marketing.md` first if that file exists, and it never invents claims it can't back up.
+- `humanizer`: remove AI tells from finished text before it ships, such as "not X but Y", forced threes, dramatic one-line closers, inflated claims and sales language. Run it on every piece of copy, after `copywriting`.
+- `no-ai-design-slop`: use it while building or changing a page's look. It removes design choices made by reflex and keeps the established design (for the Loft, [`docs/design/loft.md`](docs/design/loft.md)).
+
+Use them for every kind of marketing content, wherever it goes:
+
+- Lofty's own pages in `apps/server`, such as the public home page and the emails.
+- Sample sites and seed content written locally to try out the Loft's features, such as `sites/`. Sample copy is still read by people, so give it the same care.
+- Pages for our own sites (such as R2C2's) written through the production MCP server, the Loft at `lofty.page/api/mcp`. Run `copywriting` and `humanizer` on a draft before saving it with the MCP tools, and use `no-ai-design-slop` on its markup.
 
 ## The server app
 
@@ -69,12 +83,13 @@ npx skills add <owner/repo> -s <skill-name> -a claude-code --copy -y
 - `--copy` writes real files into `.claude/skills/` instead of symlinks.
 - Do not pass `-g`; skills belong to this project, not the user's global config.
 - Commit both `.claude/skills/<skill-name>/` and the updated `skills-lock.json`.
+- Add an unmodified skill's folder to the formatter's `ignorePatterns` in `vite.config.ts`, so `vp check --fix` doesn't change it away from its `skills-lock.json` hash.
 
 ## Adapting a skill
 
 Skills here are usually adapted from others and renamed to short verb-first names. When you change or rename one (see [ADR-001](docs/decisions/ADR-001-adopt-and-adapt-agent-skills.md)):
 
-- Remove its entry from `skills-lock.json` so `npx skills update` doesn't overwrite it. Only unmodified skills stay in the lock file (`find-skills`).
+- Remove its entry from `skills-lock.json` so `npx skills update` doesn't overwrite it. Only unmodified skills stay in the lock file (`copywriting`, `find-skills`, `humanizer`, `no-ai-design-slop`).
 - Credit the original right under the skill's heading with one line: ``> **Source:** adapted from [`owner/repo` › `path`](link), copied <date> (<licence>, see `LICENSE.txt`). **Changes:** <what changed>.``
 - Copy the source repository's licence into the skill folder as `LICENSE.txt`.
 

@@ -39,7 +39,7 @@ export function AuthCard({
   footer,
 }: AuthCardProps) {
   return (
-    <PageShell title={title}>
+    <PageShell title={title} home="/">
       <div className="flex max-w-xl flex-col items-center gap-3 text-on-view">
         <h1 className="font-serif text-[44px] leading-[0.95] tracking-[-0.01em] md:text-[64px]">
           {heading}
