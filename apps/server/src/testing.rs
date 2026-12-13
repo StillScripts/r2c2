@@ -20,6 +20,7 @@ pub fn configure() -> ApplicationBuilder {
             ("CLOUDFLARE_ACCOUNT_ID", ""),
             ("CLOUDFLARE_API_TOKEN", ""),
             ("CLOUDFLARE_KV_NAMESPACE_ID", ""),
+            ("CLOUDFLARE_ZONE_ID", ""),
             // A database of its own per test, built from the migrations. File copies are reused
             // between tests, and a copy can come back before the last test's connection has let
             // go of it, which fails the next test's boot with "database is locked".

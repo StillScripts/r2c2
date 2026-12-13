@@ -17,6 +17,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "blog",
   "cdn",
   "assets",
+  // Client domains point their CNAME here (docs/plans/support-client-custom-domains.md)
+  "domains",
 ])
 
 export const isSiteSlug = (slug: string) =>

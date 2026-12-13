@@ -53,6 +53,32 @@ impl SyncEdge {
     }
 }
 
+/// Deletes the route of a hostname the site no longer has, which `SyncEdge` can't see once its
+/// row is gone. It holds the site's sync lock, so a sync that read the hostname before it was
+/// removed can't write the route back afterwards.
+#[derive(Queueable)]
+pub struct ForgetHostname {
+    pub site_id: u64,
+    pub hostname: String,
+}
+
+#[job(name = "edge.forget-hostname", retry_for = 1.hours(), max_errors = 5, backoff = [5.seconds(), 30.seconds(), 2.minutes(), 10.minutes()])]
+impl ForgetHostname {
+    async fn handle(self, attempt: &Attempt) -> laravel::Result<()> {
+        let Some(edge) = Edge::configured() else {
+            return Ok(());
+        };
+        let key = route_key(&self.hostname);
+        let forgot = cache::lock(&format!("edge-sync:{}", self.site_id), 10.minutes())?
+            .get(async || edge.delete_routes(std::slice::from_ref(&key)).await)
+            .await?;
+        if forgot.is_none() {
+            attempt.release(10.seconds());
+        }
+        Ok(())
+    }
+}
+
 /// Files first, then live copies, then routes, so the Worker never serves a page whose CSS
 /// isn't there yet.
 async fn sync(edge: &Edge, site: &Site) -> laravel::Result<()> {

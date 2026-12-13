@@ -46,6 +46,10 @@ pub struct CloudflareEdge {
     pub api_token: Option<String>,
     #[env("CLOUDFLARE_KV_NAMESPACE_ID")]
     pub kv_namespace_id: Option<String>,
+    /// The sites domain's zone, where client domains are Cloudflare for SaaS custom hostnames.
+    /// Unset, a client domain is saved without Cloudflare and `domain:verify` verifies it.
+    #[env("CLOUDFLARE_ZONE_ID")]
+    pub zone_id: Option<String>,
 }
 
 /// Every site's own address is `<slug>.<domain>` (ADR-015).

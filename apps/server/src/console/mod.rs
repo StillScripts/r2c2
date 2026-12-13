@@ -1,3 +1,4 @@
+mod domains;
 mod edge_sync;
 mod inspire;
 mod sites;
@@ -10,4 +11,5 @@ use crate::media;
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
     schedule.call(media::sweep_uploads).hourly();
+    schedule.call(crate::domains::check_pending).every_minute();
 }

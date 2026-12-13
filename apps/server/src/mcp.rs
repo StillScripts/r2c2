@@ -20,6 +20,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::domains::{DomainError, DomainSummary, registrable_domain};
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
@@ -109,6 +110,15 @@ impl From<MediaError> for ToolError {
 impl From<MemberError> for ToolError {
     fn from(error: MemberError) -> Self {
         Self::invalid(error.to_string())
+    }
+}
+
+impl From<DomainError> for ToolError {
+    fn from(error: DomainError) -> Self {
+        Self::invalid(match error {
+            DomainError::NoSuchDomain(_) => format!("{error} list_domains lists them."),
+            _ => error.to_string(),
+        })
     }
 }
 
@@ -267,8 +277,32 @@ pub struct Launch {
 #[derive(Serialize, JsonSchema)]
 pub struct Launched {
     pub launched: bool,
-    /// The site's own address. Its pages show there within about a minute.
+    /// Where the site is served: its primary domain, or else its own address. Its pages show
+    /// there within about a minute.
     pub url: String,
+}
+
+/// Which of a site's domains.
+#[derive(Deserialize, JsonSchema)]
+pub struct DomainRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The domain's hostname, like www.example.com.
+    pub hostname: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Domains {
+    /// Where the site is served now.
+    pub url: String,
+    pub domains: Vec<DomainSummary>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct AddedDomain {
+    pub domain: DomainSummary,
+    /// What the owner does next, to pass on to them.
+    pub next_steps: String,
 }
 
 /// Which version to put back.
@@ -492,6 +526,35 @@ async fn member(email: &str) -> Result<User, ToolError> {
         .ok_or_else(|| MemberError::NotMember.into())
 }
 
+async fn domains(site: &Site) -> laravel::Result<Domains> {
+    Ok(Domains {
+        url: format!("https://{}", site.served_hostname().await?),
+        domains: site.domain_summaries().await?,
+    })
+}
+
+/// What to tell the owner after adding `hostname`.
+fn next_steps(hostname: &str, cloudflare: bool) -> String {
+    let target = crate::domains::dns_target();
+    let mut steps =
+        format!("At the DNS provider for {hostname}, add a CNAME record named {hostname} pointing to {target}.");
+    if registrable_domain(hostname) == Some(hostname) {
+        steps += &format!(
+            " {hostname} is a root domain, so the DNS provider has to allow a CNAME there (called CNAME \
+             flattening, ALIAS or ANAME). Cloudflare DNS does. If theirs doesn't, add www.{hostname} instead."
+        );
+    }
+    steps += if cloudflare {
+        " Lofty checks it every minute and verifies the domain once the record works and its certificate is \
+         issued, usually within minutes. list_domains shows its progress. Once it's verified, \
+         set_primary_domain moves the site there."
+    } else {
+        " This server isn't connected to Cloudflare, so nothing checks the record: verify the domain with \
+         `laravel domain:verify` on the server."
+    };
+    steps
+}
+
 /// `value` as one single-quoted shell word.
 fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
@@ -607,8 +670,98 @@ impl Loft {
 
         Ok(Json(Launched {
             launched: site.launched_at.is_some(),
-            url: format!("https://{}", site.address_hostname()),
+            url: format!("https://{}", site.served_hostname().await?),
         }))
+    }
+
+    #[tool(
+        description = "List a site's domains: its own lofty.page address and any domains of its own, with the one \
+                       that serves the site, and the DNS record and any problem for each pending one."
+    )]
+    async fn list_domains(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
+    ) -> Result<Json<Domains>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::view).await?.model;
+
+        Ok(Json(domains(&site).await?))
+    }
+
+    #[tool(
+        description = "Add a domain the site's owner owns, like www.example.com, so the site can move there. \
+                       Owners only. Returns the DNS record they add at their DNS provider. Lofty verifies the \
+                       domain once that record works. Adding it doesn't move the site: once it's verified, \
+                       set_primary_domain does."
+    )]
+    async fn add_domain(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(DomainRef { site: slug, hostname }): Parameters<DomainRef>,
+    ) -> Result<Json<AddedDomain>, ToolError> {
+        let site = site_for(
+            &user,
+            &slug,
+            SitePolicy::manage_domains,
+            "Only the site's owners can add domains.",
+        )
+        .await?
+        .model;
+
+        let domain = site.add_domain(&hostname, Some(&user)).await??;
+
+        Ok(Json(AddedDomain {
+            next_steps: next_steps(&domain.hostname, domain.cloudflare_id.is_some()),
+            domain: DomainSummary::of(&domain, &site),
+        }))
+    }
+
+    #[tool(
+        description = "Serve a site from one of its verified domains. Every other domain, its lofty.page address \
+                       included, then redirects there. Give its lofty.page address to move it back. Owners only. \
+                       Do this only when the user asks. A page's canonical link names the primary domain it \
+                       was published under, so offer to publish the live pages again afterwards."
+    )]
+    async fn set_primary_domain(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(DomainRef { site: slug, hostname }): Parameters<DomainRef>,
+    ) -> Result<Json<Domains>, ToolError> {
+        let mut site = site_for(
+            &user,
+            &slug,
+            SitePolicy::manage_domains,
+            "Only the site's owners can choose its primary domain.",
+        )
+        .await?
+        .model;
+
+        site.make_primary(&hostname, Some(&user)).await??;
+
+        Ok(Json(domains(&site).await?))
+    }
+
+    #[tool(
+        description = "Take a domain off a site. Owners only. If it was the primary domain, the site goes back to \
+                       its lofty.page address, which can't be removed."
+    )]
+    async fn remove_domain(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(DomainRef { site: slug, hostname }): Parameters<DomainRef>,
+    ) -> Result<Json<Domains>, ToolError> {
+        let site = site_for(
+            &user,
+            &slug,
+            SitePolicy::manage_domains,
+            "Only the site's owners can remove domains.",
+        )
+        .await?
+        .model;
+
+        site.remove_domain(&hostname, Some(&user)).await??;
+
+        Ok(Json(domains(&Site::find_or_fail(site.id).await?).await?))
     }
 
     #[tool(description = "Rename a site. Owners only. Its slug and address stay the same.")]

@@ -1,7 +1,7 @@
 mod common;
 
 use app::edge::elements_key;
-use app::jobs::SyncEdge;
+use app::jobs::{ForgetHostname, SyncEdge};
 use app::models::{Domain, Page, PageVersion, Release, Site, Stylesheet};
 use app::publishing::preview;
 use common::Fixture;
@@ -335,6 +335,24 @@ async fn without_edge_settings_a_sync_skips(app: Application) -> laravel::Result
 
     http.assert_nothing_sent();
     assert_eq!(Site::find_or_fail(site.id).await?.synced_revision, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = edge_app)]
+async fn a_removed_hostname_loses_its_route(app: Application) -> laravel::Result<()> {
+    let http = cloudflare();
+
+    app.job(ForgetHostname {
+        site_id: 1,
+        hostname: "www.bakery.example".into(),
+    })
+    .await
+    .assert_succeeded();
+
+    http.assert_sent(|request| {
+        request.url() == format!("{KV}/bulk/delete") && request.data() == json!(["host:www.bakery.example"])
+    });
 
     Ok(())
 }

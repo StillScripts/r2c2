@@ -17,7 +17,7 @@ use crate::models::{AuditLog, Domain, Enquiry, Form, Membership, Page, Release, 
 /// Slugs a site can't have, because its address (`<slug>.<SITES_DOMAIN>`, ADR-015) would clash
 /// with a hostname of our own. Kept in step with `RESERVED_SLUGS` in `packages/core/src/sites.ts`.
 const RESERVED_SLUGS: &[&str] = &[
-    "www", "app", "api", "loft", "docs", "admin", "mail", "status", "help", "blog", "cdn", "assets",
+    "www", "app", "api", "loft", "docs", "admin", "mail", "status", "help", "blog", "cdn", "assets", "domains",
 ];
 
 /// A slug is one DNS label, so at most 63 characters; `free_slug` leaves room for a number.
