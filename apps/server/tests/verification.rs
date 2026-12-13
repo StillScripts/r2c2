@@ -1,8 +1,7 @@
 mod common;
 
-use app::mail::TEST_INBOX;
+use app::mail::{TEST_INBOX, VerifyYourEmail};
 use app::models::User;
-use laravel::auth::VerificationEmail;
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -55,7 +54,7 @@ async fn a_user_can_verify_with_a_new_link(app: Application) -> laravel::Result<
         .component("auth/VerifyEmail")
         .flash("status", "We've sent you a new link.");
 
-    let emails = mail.queued::<VerificationEmail>();
+    let emails = mail.queued::<VerifyYourEmail>();
     assert!(emails[0].has_to("alex@example.com"));
     let link = &emails[0].mailable().url;
 
@@ -75,7 +74,7 @@ async fn a_link_only_verifies_the_user_it_was_sent_to(app: Application) -> larav
     let sam = User::factory().unverified().create().await?;
 
     app.post("/verify-email").acting_as(&alex).await;
-    let link = mail.queued::<VerificationEmail>()[0].mailable().url.clone();
+    let link = mail.queued::<VerifyYourEmail>()[0].mailable().url.clone();
 
     app.get(&link).acting_as(&sam).await.assert_redirect_to("/verify-email");
     app.get(format!("{link}x"))
@@ -101,7 +100,7 @@ async fn sends_links_to_the_test_inbox_in_test_mode(app: Application) -> laravel
 
     app.post("/verify-email").acting_as(&user).await;
 
-    mail.assert_queued_where::<VerificationEmail>(|queued| {
+    mail.assert_queued_where::<VerifyYourEmail>(|queued| {
         queued.has_to(TEST_INBOX) && !queued.has_to("alex@example.com")
     });
 

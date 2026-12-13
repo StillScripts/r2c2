@@ -1,6 +1,7 @@
-use laravel::auth::{EmailVerification, VerificationEmail};
+use laravel::auth::EmailVerification;
 use laravel::mail::{self, Mailable, Message};
 use laravel::url;
+use serde::Serialize;
 
 use crate::config::services::Resend;
 use crate::models::{Enquiry, Form, Page, Site, User};
@@ -12,9 +13,19 @@ fn is_test_mode() -> bool {
     laravel::config().section::<Resend>().test_mode
 }
 
+/// The link that lets a new member into the Loft, in the Loft's colours.
+#[derive(Debug, Clone, Serialize, Mailable)]
+#[mail(subject = "Your key to the Loft")]
+pub struct VerifyYourEmail {
+    /// The member's first name, for the greeting.
+    pub name: String,
+    pub url: String,
+}
+
 /// Queues the link that verifies `user`'s email, or sends it to Resend's test inbox in test mode.
 pub async fn send_verification_link(verification: &EmailVerification<User>, user: &User) -> laravel::Result<()> {
-    let email = VerificationEmail {
+    let email = VerifyYourEmail {
+        name: user.name.split_whitespace().next().unwrap_or(&user.name).to_owned(),
         url: verification.url(user)?,
     };
     if is_test_mode() {

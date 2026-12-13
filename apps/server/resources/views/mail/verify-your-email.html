@@ -1,0 +1,368 @@
+{#- The link that lets a new member into the Loft (`VerifyYourEmail`). It wears
+the Loft's night palette (packages/ui globals.css): a glass card on the dark, a
+lamp-lit window for the mark, and one lamp button. Tables and inline styles,
+because mail clients ignore most CSS. -#}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="supported-color-schemes" content="dark" />
+    <title>Your key to the Loft</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #0b0e18;
+      }
+      a {
+        color: #ffd08a;
+      }
+      @media only screen and (max-width: 600px) {
+        .card-cell {
+          padding: 36px 24px !important;
+        }
+        .heading {
+          font-size: 34px !important;
+        }
+      }
+    </style>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #0b0e18">
+    {% if not mail_text %}
+    <div
+      style="
+        display: none;
+        max-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        color: #0b0e18;
+      "
+    >
+      One tap and the door's open. Your sites, pages and enquiries are waiting
+      upstairs.
+    </div>
+    {% endif %}
+    <table
+      width="100%"
+      cellpadding="0"
+      cellspacing="0"
+      role="presentation"
+      bgcolor="#0b0e18"
+      style="
+        background-color: #0b0e18;
+        background-image: radial-gradient(
+          120% 70% at 50% 0%,
+          #1d2647 0%,
+          #10152a 45%,
+          #0b0e18 100%
+        );
+      "
+    >
+      <tr>
+        <td align="center" style="padding: 40px 16px 48px">
+          <table
+            width="520"
+            cellpadding="0"
+            cellspacing="0"
+            role="presentation"
+            style="
+              width: 520px;
+              max-width: 100%;
+              font-family:
+                &quot;Helvetica Neue&quot;, Helvetica, Arial, sans-serif;
+            "
+          >
+            <tr>
+              <td align="center" style="padding-bottom: 28px">
+                {% if not mail_text %}
+                <table
+                  cellpadding="0"
+                  cellspacing="0"
+                  role="presentation"
+                  style="margin: 0 auto"
+                >
+                  <tr>
+                    <td
+                      style="
+                        padding: 6px;
+                        background-color: #1d1505;
+                        border-radius: 6px;
+                        box-shadow: 0 0 40px rgba(255, 180, 80, 0.55);
+                      "
+                    >
+                      <table
+                        cellpadding="0"
+                        cellspacing="3"
+                        role="presentation"
+                      >
+                        <tr>
+                          <td
+                            width="14"
+                            height="14"
+                            bgcolor="#ffc46b"
+                            style="
+                              width: 14px;
+                              height: 14px;
+                              background-color: #ffc46b;
+                              border-radius: 2px 0 0 0;
+                              font-size: 0;
+                              line-height: 0;
+                            "
+                          >
+                            &nbsp;
+                          </td>
+                          <td
+                            width="14"
+                            height="14"
+                            bgcolor="#ffd08a"
+                            style="
+                              width: 14px;
+                              height: 14px;
+                              background-color: #ffd08a;
+                              border-radius: 0 2px 0 0;
+                              font-size: 0;
+                              line-height: 0;
+                            "
+                          >
+                            &nbsp;
+                          </td>
+                        </tr>
+                        <tr>
+                          <td
+                            width="14"
+                            height="14"
+                            bgcolor="#ffd08a"
+                            style="
+                              width: 14px;
+                              height: 14px;
+                              background-color: #ffd08a;
+                              border-radius: 0 0 0 2px;
+                              font-size: 0;
+                              line-height: 0;
+                            "
+                          >
+                            &nbsp;
+                          </td>
+                          <td
+                            width="14"
+                            height="14"
+                            bgcolor="#ffc46b"
+                            style="
+                              width: 14px;
+                              height: 14px;
+                              background-color: #ffc46b;
+                              border-radius: 0 0 2px 0;
+                              font-size: 0;
+                              line-height: 0;
+                            "
+                          >
+                            &nbsp;
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+                {% endif %}
+                <p
+                  style="
+                    margin: 14px 0 0;
+                    font-family:
+                      &quot;Instrument Serif&quot;, Georgia,
+                      &quot;Times New Roman&quot;, serif;
+                    font-size: 26px;
+                    line-height: 1;
+                    color: #f4f5f9;
+                    letter-spacing: 0.01em;
+                  "
+                >
+                  The Loft
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td
+                class="card-cell"
+                bgcolor="#161a2a"
+                style="
+                  padding: 44px 40px;
+                  background-color: #161a2a;
+                  border: 1px solid #2a3042;
+                  border-radius: 26px;
+                  box-shadow:
+                    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+                    0 24px 60px rgba(3, 5, 12, 0.45);
+                "
+              >
+                <h1
+                  class="heading"
+                  style="
+                    margin: 0 0 16px;
+                    font-family:
+                      &quot;Instrument Serif&quot;, Georgia,
+                      &quot;Times New Roman&quot;, serif;
+                    font-size: 42px;
+                    font-weight: 400;
+                    line-height: 1.02;
+                    letter-spacing: -0.01em;
+                    color: #f4f5f9;
+                  "
+                >
+                  Welcome home, {{ name }}.
+                </h1>
+                <p
+                  style="
+                    margin: 0 0 28px;
+                    font-size: 16px;
+                    line-height: 1.6;
+                    color: #cdd1db;
+                  "
+                >
+                  The lamp's on and your loft is ready. Confirm this is your
+                  email and the door's open: your sites, pages and enquiries all
+                  live upstairs.
+                </p>
+
+                <table
+                  cellpadding="0"
+                  cellspacing="0"
+                  role="presentation"
+                  style="margin: 0 0 32px"
+                >
+                  <tr>
+                    <td
+                      bgcolor="#ffc46b"
+                      style="
+                        background-color: #ffc46b;
+                        border-radius: 999px;
+                        box-shadow:
+                          0 0 0 1px rgba(255, 214, 150, 0.6),
+                          0 8px 30px rgba(255, 180, 80, 0.45);
+                      "
+                    >
+                      <a
+                        href="{{ url }}"
+                        style="
+                          display: inline-block;
+                          padding: 15px 30px;
+                          font-size: 16px;
+                          font-weight: 600;
+                          line-height: 1;
+                          color: #1d1505;
+                          text-decoration: none;
+                          border-radius: 999px;
+                        "
+                        >Verify and step inside →</a
+                      >
+                    </td>
+                  </tr>
+                </table>
+
+                <table
+                  width="100%"
+                  cellpadding="0"
+                  cellspacing="0"
+                  role="presentation"
+                  style="border-top: 1px solid #2a3042"
+                >
+                  <tr>
+                    <td
+                      style="
+                        padding: 24px 0 8px;
+                        font-size: 12px;
+                        font-weight: 600;
+                        letter-spacing: 0.12em;
+                        text-transform: uppercase;
+                        color: #ffd08a;
+                      "
+                    >
+                      Waiting upstairs
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        padding: 8px 0;
+                        font-size: 15px;
+                        line-height: 1.55;
+                        color: #cdd1db;
+                      "
+                    >
+                      <strong style="color: #f4f5f9; font-weight: 600"
+                        >1. Connect your assistant.</strong
+                      >
+                      Give Claude or ChatGPT a key to the Loft, and it can build
+                      with you.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        padding: 8px 0;
+                        font-size: 15px;
+                        line-height: 1.55;
+                        color: #cdd1db;
+                      "
+                    >
+                      <strong style="color: #f4f5f9; font-weight: 600"
+                        >2. Ask for a site.</strong
+                      >
+                      Describe it in your own words and watch the pages go up.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      style="
+                        padding: 8px 0;
+                        font-size: 15px;
+                        line-height: 1.55;
+                        color: #cdd1db;
+                      "
+                    >
+                      <strong style="color: #f4f5f9; font-weight: 600"
+                        >3. Hear from people.</strong
+                      >
+                      Every enquiry from your sites lands back here.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <tr>
+              <td
+                style="
+                  padding: 28px 12px 0;
+                  font-size: 13px;
+                  line-height: 1.6;
+                  color: #a9afbd;
+                  text-align: center;
+                "
+              >
+                This link works for an hour. If you didn't ask to join the Loft,
+                ignore this email and nothing happens.<br /><br />
+                Button not working? Paste this into your browser:<br />
+                <a
+                  href="{{ url }}"
+                  style="
+                    color: #ffd08a;
+                    text-decoration: underline;
+                    word-break: break-all;
+                  "
+                  >{{ url }}</a
+                >
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

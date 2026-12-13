@@ -1,5 +1,5 @@
+use app::mail::VerifyYourEmail;
 use app::models::User;
-use laravel::auth::VerificationEmail;
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -32,7 +32,7 @@ async fn a_visitor_can_create_an_account(app: Application) -> laravel::Result<()
     response
         .assert_redirect_to("/verify-email")
         .assert_authenticated_as(&user);
-    mail.assert_queued_where::<VerificationEmail>(|queued| queued.has_to("alex@example.com"));
+    mail.assert_queued_where::<VerifyYourEmail>(|queued| queued.has_to("alex@example.com"));
 
     app.get("/verify-email")
         .with_cookies_from(&response)
@@ -62,6 +62,7 @@ async fn an_account_needs_a_new_email_and_a_long_enough_password(app: Applicatio
 
 #[laravel::test]
 async fn a_user_can_sign_in(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
     let user = create!(User::factory() { email: "alex@example.com", password: "password" }).await?;
 
     app.post("/sign-in")
@@ -69,6 +70,37 @@ async fn a_user_can_sign_in(app: Application) -> laravel::Result<()> {
         .await
         .assert_redirect_to("/")
         .assert_authenticated_as(&user);
+    mail.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unverified_user_gets_a_fresh_link_when_they_sign_in(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = create!(User::factory().unverified() {
+        name: "Alex Morgan",
+        email: "alex@example.com",
+        password: "password",
+    })
+    .await?;
+
+    app.post("/sign-in")
+        .form([("email", "alex@example.com"), ("password", "password")])
+        .await
+        .assert_redirect_to("/verify-email")
+        .assert_authenticated_as(&user);
+
+    let emails = mail.queued::<VerifyYourEmail>();
+    assert_eq!(emails.len(), 1);
+    assert!(emails[0].has_to("alex@example.com"));
+    assert_eq!(emails[0].mailable().name, "Alex");
+
+    let email = mail::render(emails[0].mailable().clone())?;
+    let html = email.html().expect("an HTML body");
+    assert!(html.contains("Welcome home, Alex."));
+    assert!(html.contains(&emails[0].mailable().url.replace('&', "&amp;")));
+    assert!(email.text().expect("a text body").contains("Welcome home, Alex."));
 
     Ok(())
 }
