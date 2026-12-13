@@ -93,7 +93,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 ```
 
-Each migration body below sits inside the standard `pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()>`.
+Each migration body below sits inside the standard `pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()>`.
 
 ### 6.1 User (`users`)
 
