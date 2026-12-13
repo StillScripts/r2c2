@@ -25,7 +25,7 @@ export default function Site({
 }) {
   const back = (
     <Link
-      href="/"
+      href="/home"
       className={buttonVariants({ variant: "glass", size: "pill" })}
     >
       <ArrowLeft strokeWidth={1.8} />

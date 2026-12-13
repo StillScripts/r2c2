@@ -9,3 +9,4 @@ pub mod registration;
 pub mod session;
 pub mod sites;
 pub mod verification;
+pub mod welcome;

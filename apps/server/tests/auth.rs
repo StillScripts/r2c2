@@ -6,7 +6,7 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn guests_are_sent_to_sign_in(app: Application) {
-    app.get("/").await.assert_redirect_to("/sign-in");
+    app.get("/home").await.assert_redirect_to("/sign-in");
 
     app.get("/sign-in").await.assert_inertia().component("auth/SignIn");
     app.get("/sign-up").await.assert_inertia().component("auth/SignUp");
@@ -68,7 +68,7 @@ async fn a_user_can_sign_in(app: Application) -> laravel::Result<()> {
     app.post("/sign-in")
         .form([("email", "ALEX@example.com"), ("password", "password")])
         .await
-        .assert_redirect_to("/")
+        .assert_redirect_to("/home")
         .assert_authenticated_as(&user);
     mail.assert_nothing_sent();
 
@@ -155,8 +155,8 @@ async fn a_user_can_sign_out(app: Application) -> laravel::Result<()> {
 async fn signed_in_users_skip_the_sign_in_pages(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
-    app.get("/sign-in").acting_as(&user).await.assert_redirect_to("/");
-    app.get("/sign-up").acting_as(&user).await.assert_redirect_to("/");
+    app.get("/sign-in").acting_as(&user).await.assert_redirect_to("/home");
+    app.get("/sign-up").acting_as(&user).await.assert_redirect_to("/home");
 
     Ok(())
 }

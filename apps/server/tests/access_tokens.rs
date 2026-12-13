@@ -8,7 +8,7 @@ async fn home_offers_the_mcp_endpoint_and_lists_tokens(app: Application) -> lara
     create!(AccessToken::factory() { user: &user, name: "Claude Code" }).await?;
     create!(AccessToken::factory() { name: "Someone else's" }).await?;
 
-    app.get("/")
+    app.get("/home")
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -30,7 +30,7 @@ async fn home_lists_the_users_sites(app: Application) -> laravel::Result<()> {
         .attach((&site, joined!(Membership { role: Role::Owner })))
         .await?;
 
-    app.get("/")
+    app.get("/home")
         .acting_as(&user)
         .await
         .assert_inertia()
@@ -52,7 +52,7 @@ async fn a_user_can_make_a_token_and_sees_it_once(app: Application) -> laravel::
         .acting_as(&user)
         .form([("name", " Claude Code ")])
         .await;
-    response.assert_redirect_to("/");
+    response.assert_redirect_to("/home");
 
     let access_token = AccessToken::first_where(AccessToken::user_id.eq(user.id))
         .await?
@@ -60,7 +60,7 @@ async fn a_user_can_make_a_token_and_sees_it_once(app: Application) -> laravel::
     assert_eq!(access_token.name, "Claude Code");
 
     let page = app
-        .get("/")
+        .get("/home")
         .acting_as(&user)
         .with_cookies_from(&response)
         .await
@@ -101,7 +101,7 @@ async fn a_user_can_revoke_only_their_own_tokens(app: Application) -> laravel::R
     app.delete(format!("/access-tokens/{}", mine.id))
         .acting_as(&user)
         .await
-        .assert_redirect_to("/");
+        .assert_redirect_to("/home");
 
     assert!(AccessToken::find(mine.id).await?.is_none());
     assert!(AccessToken::find(theirs.id).await?.is_some());

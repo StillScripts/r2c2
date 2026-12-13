@@ -22,18 +22,27 @@ export function LoftMark({ className }: { className?: string }) {
   )
 }
 
-/** The wordmark pill that leads every header. */
-export function Wordmark() {
-  return (
-    <Link
-      href="/"
-      className={cn(
-        buttonVariants({ variant: "glass", size: "pill" }),
-        "gap-2.5 pl-3"
-      )}
-    >
+/** The wordmark pill that leads every header, linking to the Loft's home or, for guests, the public home page. */
+export function Wordmark({ href = "/home" }: { href?: "/" | "/home" }) {
+  const className = cn(
+    buttonVariants({ variant: "glass", size: "pill" }),
+    "gap-2.5 pl-3"
+  )
+  const content = (
+    <>
       <LoftMark className="size-6 text-lamp" />
       <span className="font-serif text-2xl leading-none">The Loft</span>
+    </>
+  )
+
+  // The public home page is a plain server-rendered page, not an Inertia one, so it needs a full load.
+  return href === "/" ? (
+    <a href={href} className={className}>
+      {content}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {content}
     </Link>
   )
 }
