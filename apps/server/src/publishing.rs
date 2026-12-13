@@ -8,12 +8,13 @@ use laravel::model::create;
 
 use crate::config::services::Turnstile;
 use crate::edge::{
-    CSS, DRAFTS_PREFIX, ELEMENTS_HASH, ELEMENTS_JS, ELEMENTS_PREFIX, Edge, HTML, JS, asset_key, draft_key, elements_key,
+    CSS, DRAFTS_PREFIX, ELEMENTS_HASH, ELEMENTS_JS, ELEMENTS_PREFIX, Edge, HTML, JS, Put, asset_key, draft_key,
+    elements_key, put_all,
 };
 use crate::html::{
     ASSETS_PREFIX, FormDefinition, Pipeline, Problem, Release as Rendered, ReleaseOptions, build_release,
 };
-use crate::models::{Domain, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
+use crate::models::{Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
 
 /// Why a page's live version didn't change.
 #[derive(Debug, PartialEq)]
@@ -59,12 +60,10 @@ pub async fn publish(
     user: &User,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Published, PublishError>> {
-    let canonical_url = match site.primary_domain_id {
-        Some(id) => Domain::find(id)
-            .await?
-            .map(|domain| format!("https://{}{}", domain.hostname, page.path)),
-        None => None,
-    };
+    let canonical_url = site
+        .primary_hostname()
+        .await?
+        .map(|hostname| format!("https://{hostname}{}", page.path));
     let release = match render(site, page, canonical_url.as_deref(), pipeline).await? {
         Ok(release) => release,
         Err(problems) => return Ok(Err(PublishError::Problems(problems))),
@@ -126,13 +125,17 @@ pub async fn preview(
 
     match Edge::configured() {
         Some(edge) => {
-            edge.put(&asset_key(site.id, &release.css_hash, "css"), &release.css, CSS, &[])
-                .await?;
+            let mut files = vec![Put::file(
+                asset_key(site.id, &release.css_hash, "css"),
+                &release.css,
+                CSS,
+            )];
             if release.uses_elements {
-                edge.put(&elements_key(), ELEMENTS_JS, JS, &[]).await?;
+                files.push(Put::file(elements_key(), ELEMENTS_JS, JS));
             }
-            edge.put(&draft_key(site.id, &page.slug, &release.hash), &release.html, HTML, &[])
-                .await?;
+            put_all(&edge, &files).await?;
+            let draft = Put::file(draft_key(site.id, &page.slug, &release.hash), &release.html, HTML);
+            put_all(&edge, &[draft]).await?;
         }
         None => tracing::info!(
             site = site.id,

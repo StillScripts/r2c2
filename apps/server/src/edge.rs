@@ -10,6 +10,7 @@ use aws_sigv4::http_request::{
     sign,
 };
 use aws_sigv4::sign::v4;
+use futures::future;
 use laravel::http::client::{self, PendingRequest};
 use serde::Deserialize;
 use serde_json::json;
@@ -182,6 +183,45 @@ impl Edge {
         );
         format!("{}/{key}", self.bucket_url)
     }
+}
+
+/// How many R2 writes run at once.
+pub const CONCURRENT_PUTS: usize = 8;
+
+/// One object to write.
+pub struct Put<'a> {
+    pub key: String,
+    pub body: &'a str,
+    pub content_type: &'static str,
+    pub metadata: Vec<(&'static str, String)>,
+}
+
+impl<'a> Put<'a> {
+    pub fn file(key: String, body: &'a str, content_type: &'static str) -> Self {
+        Self {
+            key,
+            body,
+            content_type,
+            metadata: Vec::new(),
+        }
+    }
+
+    async fn send(&self, edge: &Edge) -> laravel::Result<()> {
+        let metadata: Vec<(&str, &str)> = self
+            .metadata
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        edge.put(&self.key, self.body, self.content_type, &metadata).await
+    }
+}
+
+/// Writes `puts`, `CONCURRENT_PUTS` at a time.
+pub async fn put_all(edge: &Edge, puts: &[Put<'_>]) -> laravel::Result<()> {
+    for batch in puts.chunks(CONCURRENT_PUTS) {
+        future::try_join_all(batch.iter().map(|put| put.send(edge))).await?;
+    }
+    Ok(())
 }
 
 /// Cloudflare's API answers 200 with `success: false` for some failures, so both are checked.

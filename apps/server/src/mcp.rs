@@ -88,13 +88,7 @@ impl From<DraftError> for ToolError {
 impl From<PublishError> for ToolError {
     fn from(error: PublishError) -> Self {
         Self::invalid(match error {
-            PublishError::Problems(problems) => {
-                let (errors, _) = Problem::by_severity(problems);
-                format!(
-                    "The page wasn't published. Fix these errors in the draft with update_page, then publish again:\n{}",
-                    lines(&errors).join("\n")
-                )
-            }
+            PublishError::Problems(problems) => draft_errors("The page wasn't published", "publish", problems),
             PublishError::FormClash { form, path } => format!(
                 r#"The page wasn't published: the live page at {path} has a form called "{form}" with different fields. Give the forms the same fields, or a different name."#
             ),
@@ -379,6 +373,15 @@ pub struct CheckedPage {
 }
 
 /// Problems as an assistant reads them: `Line 12: Images need alt text describing them. (img-alt)`.
+/// Why a saved draft couldn't be rendered, starting with `outcome`, and how to retry `action`.
+fn draft_errors(outcome: &str, action: &str, problems: Vec<Problem>) -> String {
+    let (errors, _) = Problem::by_severity(problems);
+    format!(
+        "{outcome}. Fix these errors in the draft with update_page, then {action} again:\n{}",
+        lines(&errors).join("\n")
+    )
+}
+
 fn lines(problems: &[Problem]) -> Vec<String> {
     problems
         .iter()
@@ -769,11 +772,7 @@ impl Loft {
         let preview = publishing::preview(&site, &page, &PipelineWorker::configured())
             .await?
             .map_err(|problems| {
-                let (errors, _) = Problem::by_severity(problems);
-                ToolError::invalid(format!(
-                    "The draft can't be previewed. Fix these errors with update_page, then preview again:\n{}",
-                    lines(&errors).join("\n")
-                ))
+                ToolError::invalid(draft_errors("The draft can't be previewed", "preview", problems))
             })?;
 
         Ok(Json(DraftPreview {

@@ -7,12 +7,10 @@ use laravel::queue::{Attempt, Queueable, job};
 use serde_json::json;
 
 use crate::edge::{
-    CSS, ELEMENTS_JS, ELEMENTS_PREFIX, Edge, HTML, JS, asset_key, elements_key, live_key, route_key, version_key,
+    CONCURRENT_PUTS, CSS, ELEMENTS_JS, ELEMENTS_PREFIX, Edge, HTML, JS, Put, asset_key, elements_key, live_key,
+    put_all, route_key, version_key,
 };
 use crate::models::{Domain, Page, PageVersion, Release, Site, Stylesheet};
-
-/// How many R2 writes a sync runs at once.
-const CONCURRENT_PUTS: usize = 8;
 
 /// Writes a site's whole edge state from the database (spec 8.4, ADR-038), as of `revision`.
 /// `Site::touch` dispatches it; `edge:sync` runs it by hand.
@@ -130,41 +128,6 @@ async fn sync(edge: &Edge, site: &Site) -> laravel::Result<()> {
 
     let (writes, deletes) = routes(site).await?;
     tokio::try_join!(edge.put_routes(&writes), edge.delete_routes(&deletes))?;
-    Ok(())
-}
-
-/// One object to write.
-struct Put<'a> {
-    key: String,
-    body: &'a str,
-    content_type: &'static str,
-    metadata: Vec<(&'static str, String)>,
-}
-
-impl<'a> Put<'a> {
-    fn file(key: String, body: &'a str, content_type: &'static str) -> Self {
-        Self {
-            key,
-            body,
-            content_type,
-            metadata: Vec::new(),
-        }
-    }
-
-    async fn send(&self, edge: &Edge) -> laravel::Result<()> {
-        let metadata: Vec<(&str, &str)> = self
-            .metadata
-            .iter()
-            .map(|(name, value)| (*name, value.as_str()))
-            .collect();
-        edge.put(&self.key, self.body, self.content_type, &metadata).await
-    }
-}
-
-async fn put_all(edge: &Edge, puts: &[Put<'_>]) -> laravel::Result<()> {
-    for batch in puts.chunks(CONCURRENT_PUTS) {
-        future::try_join_all(batch.iter().map(|put| put.send(edge))).await?;
-    }
     Ok(())
 }
 

@@ -123,13 +123,20 @@ impl Site {
         format!("{}.{}", self.slug, laravel::config().section::<Sites>().domain)
     }
 
+    /// The hostname of the site's primary domain, which is always verified, if it has one.
+    pub async fn primary_hostname(&self) -> laravel::Result<Option<String>> {
+        Ok(match self.primary_domain_id {
+            Some(id) => Domain::find(id).await?.map(|domain| domain.hostname),
+            None => None,
+        })
+    }
+
     /// The hostname that serves the site now: its primary domain, or else its address.
     pub async fn served_hostname(&self) -> laravel::Result<String> {
-        let primary = match self.primary_domain_id {
-            Some(id) => Domain::find(id).await?,
-            None => None,
-        };
-        Ok(primary.map_or_else(|| self.address_hostname(), |domain| domain.hostname))
+        Ok(self
+            .primary_hostname()
+            .await?
+            .unwrap_or_else(|| self.address_hostname()))
     }
 
     /// Creates the site's address domain, verified, if it has none: sites made before addresses
