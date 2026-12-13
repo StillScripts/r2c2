@@ -11,7 +11,7 @@ pub const ID_ATTRIBUTE: &str = "data-r2c2-id";
 const ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 
 /// An 8-character base36 id, as `packages/html` makes them.
-pub fn random_id() -> String {
+fn random_id() -> String {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).expect("the system's random source");
     bytes

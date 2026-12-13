@@ -10,8 +10,8 @@ use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{Extension, IntoCallToolResult, ToolCallContext};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ServerCapabilities,
-    ServerConfig,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorCode, Implementation,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -20,7 +20,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, random_id, theme_tokens};
+use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
     DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError, Membership, Page, PageSummary,
@@ -28,20 +28,25 @@ use crate::models::{
 };
 use crate::publishing::{self, PublishError};
 
-/// The user whose access token authenticated the request, and the request's context, which the
-/// MCP handler adds to it.
+/// The user whose access token authenticated the request, the request's context, and its ID, which
+/// the MCP handler adds to it.
 #[derive(Clone)]
 pub struct Caller {
     user: User,
     context: Context,
+    request_id: Option<String>,
 }
 
 impl Caller {
-    pub fn new(user: User) -> laravel::Result<Self> {
+    pub fn new(user: User, request_id: Option<String>) -> laravel::Result<Self> {
         let context =
             Context::current().ok_or_else(|| laravel::Error::msg("MCP requests run inside the application"))?;
 
-        Ok(Self { user, context })
+        Ok(Self {
+            user,
+            context,
+            request_id,
+        })
     }
 }
 
@@ -50,8 +55,8 @@ pub enum ToolError {
     /// The arguments were wrong: a tool result, not a protocol error, so the assistant reads the
     /// message and can try again.
     Invalid(String),
-    /// Our fault: logged under an error id, with a message that gives the id but doesn't leak our
-    /// internals, so a report can be matched to its log line.
+    /// Our fault: logged, with a message that doesn't leak our internals. `call_tool` adds the
+    /// request's ID, which the log line carries too, so a report can be matched to it.
     Failed(laravel::Error),
 }
 
@@ -124,10 +129,9 @@ impl IntoCallToolResult for ToolError {
         match self {
             Self::Invalid(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into()),
             Self::Failed(error) => {
-                let error_id = random_id();
-                tracing::error!(%error, %error_id, "an MCP tool failed");
+                tracing::error!(%error, "an MCP tool failed");
                 Err(ErrorData::internal_error(
-                    format!("Something went wrong on our side. Try again. Error id: {error_id}."),
+                    "Something went wrong on our side. Try again.",
                     None,
                 ))
             }
@@ -1063,8 +1067,20 @@ impl ServerHandler for Loft {
         context.extensions.insert(caller.user);
 
         let call = ToolCallContext::new(self, request, context);
-        caller.context.scope(self.tool_router.call(call)).await
+        caller
+            .context
+            .scope(self.tool_router.call(call))
+            .await
+            .map_err(|error| with_request_id(error, caller.request_id.as_deref()))
     }
+}
+
+/// Ends an internal error's message with the request's ID, which its log lines carry.
+fn with_request_id(mut error: ErrorData, request_id: Option<&str>) -> ErrorData {
+    if let (ErrorCode::INTERNAL_ERROR, Some(id)) = (error.code, request_id) {
+        error.message = format!("{} Error id: {id}.", error.message).into();
+    }
+    error
 }
 
 /// Served statelessly: each request carries its own token and stands alone, so any server
@@ -1080,62 +1096,3 @@ pub static SERVICE: LazyLock<StreamableHttpService<Loft, NeverSessionManager>> =
             .disable_allowed_hosts(),
     )
 });
-
-#[cfg(test)]
-mod tests {
-    use std::io::{self, Write};
-    use std::sync::{Arc, Mutex};
-
-    use tracing_subscriber::fmt::MakeWriter;
-
-    use super::*;
-
-    /// Collects what the subscriber logs, so a test can read it back.
-    #[derive(Clone, Default)]
-    struct Log(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Log {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl MakeWriter<'_> for Log {
-        type Writer = Self;
-
-        fn make_writer(&self) -> Self {
-            self.clone()
-        }
-    }
-
-    #[test]
-    fn a_failed_tool_logs_the_error_id_it_reports() {
-        let log = Log::default();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(log.clone())
-            .with_ansi(false)
-            .finish();
-
-        let error = tracing::subscriber::with_default(subscriber, || {
-            ToolError::Failed(laravel::Error::msg("the disk is full"))
-                .into_call_tool_result()
-                .expect_err("a failed tool is a protocol error")
-        });
-
-        let id = error
-            .message
-            .strip_prefix("Something went wrong on our side. Try again. Error id: ")
-            .and_then(|rest| rest.strip_suffix('.'))
-            .expect("the message ends with the error id");
-        assert_eq!(id.len(), 8);
-        let logged = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
-        assert!(logged.contains(&format!("error_id={id}")), "{logged}");
-        assert!(logged.contains("the disk is full"), "{logged}");
-        assert!(!error.message.contains("the disk is full"));
-    }
-}

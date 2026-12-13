@@ -466,6 +466,24 @@ async fn check_page_reports_problems_without_saving(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn a_failed_tool_gives_the_request_id_its_log_lines_carry(app: Application) -> laravel::Result<()> {
+    let _pipeline = client::fake()
+        .with("pipeline.test/*", client::response().status(500).body("Tailwind threw"))
+        .prevent_stray_requests();
+    let (_, site, token) = member(Role::Editor).await?;
+
+    call(&app, &token, "check_page", json!({ "site": site.slug, "html": HOME }))
+        .header("x-request-id", "report-42")
+        .await
+        .assert_json_path(
+            "error.message",
+            "Something went wrong on our side. Try again. Error id: report-42.",
+        );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_page_tools_refuse_a_site_the_caller_isnt_on(app: Application) -> laravel::Result<()> {
     let _pipeline = fake_pipeline();
     let (_, _, token) = member(Role::Owner).await?;
