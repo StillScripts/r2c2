@@ -22,17 +22,36 @@ pub struct VerifyYourEmail {
     pub url: String,
 }
 
-/// Queues the link that verifies `user`'s email, or sends it to Resend's test inbox in test mode.
-pub async fn send_verification_link(verification: &EmailVerification<User>, user: &User) -> laravel::Result<()> {
-    let email = VerifyYourEmail {
-        name: user.name.split_whitespace().next().unwrap_or(&user.name).to_owned(),
-        url: verification.url(user)?,
-    };
+/// The link that lets a member choose a new password, in the Loft's colours.
+#[derive(Debug, Clone, Serialize, Mailable)]
+#[mail(subject = "Reset your password for the Loft")]
+pub struct ResetYourPassword {
+    /// The member's first name, for the greeting.
+    pub name: String,
+    pub url: String,
+}
+
+/// The first word of a member's name, to greet them by.
+pub fn first_name(user: &User) -> String {
+    user.name.split_whitespace().next().unwrap_or(&user.name).to_owned()
+}
+
+/// Queues an email to a member, or to Resend's test inbox in test mode.
+pub async fn queue_to_member(user: &User, email: impl Mailable + 'static) -> laravel::Result<()> {
     if is_test_mode() {
         mail::to(TEST_INBOX).queue(email).await
     } else {
         mail::to(user).queue(email).await
     }
+}
+
+/// Queues the link that verifies `user`'s email.
+pub async fn send_verification_link(verification: &EmailVerification<User>, user: &User) -> laravel::Result<()> {
+    let email = VerifyYourEmail {
+        name: first_name(user),
+        url: verification.url(user)?,
+    };
+    queue_to_member(user, email).await
 }
 
 /// Tells a site's members about a new enquiry, in plain text.

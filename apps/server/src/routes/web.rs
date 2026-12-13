@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{access_tokens, home, pages, registration, session, sites, verification};
+use crate::http::handlers::{access_tokens, home, pages, password_resets, registration, session, sites, verification};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -10,6 +10,14 @@ pub fn routes(route: &mut Router) {
         route.post("/sign-in", session::store);
         route.get("/sign-up", registration::create);
         route.post("/sign-up", registration::store);
+        route.get("/forgot-password", password_resets::create);
+        route
+            .post("/forgot-password", password_resets::store)
+            .middleware(Throttle::per_minute(6).bucket("password-reset-send"));
+        route.get("/reset-password/{token}", password_resets::edit);
+        route
+            .post("/reset-password", password_resets::update)
+            .middleware(Throttle::per_minute(6).bucket("password-reset-save"));
     });
 
     route.middleware(Authenticate).group(|route| {
