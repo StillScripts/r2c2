@@ -28,10 +28,8 @@ const CHECK_HOURLY_AFTER_DAYS: i64 = 7;
 /// request reached this server through a working certificate.
 pub const PROBE_PATH: &str = "/.well-known/lofty-domain";
 
-/// How a root domain's problem starts when its DNS is right but HTTPS doesn't work yet. Its next
-/// HTTPS check waits `PROBE_BACKOFF_MINUTES`, so a broken domain can't exhaust Let's Encrypt's
-/// failed-validation limit.
-const CERTIFICATE_PROBLEM: &str = "The certificate for";
+/// After a root domain's HTTPS check fails, the next waits this long, so a broken domain can't
+/// exhaust Let's Encrypt's failed-validation limit.
 const PROBE_BACKOFF_MINUTES: i64 = 10;
 
 /// Why a domain wasn't added, removed or made primary: a message for the owner.
@@ -102,7 +100,6 @@ impl DomainSummary {
     /// `domain`'s summary, where `primary` is the hostname the site is served from.
     pub fn of(domain: &Domain, site: &Site, primary: &str) -> Self {
         let address = domain.hostname == site.address_hostname();
-        let root = is_root_domain(&domain.hostname);
         let state = if domain.verified_at.is_none() {
             DomainState::Pending
         } else if Some(domain.id) == site.primary_domain_id || (address && site.primary_domain_id.is_none()) {
@@ -111,7 +108,8 @@ impl DomainSummary {
             DomainState::Redirect
         };
 
-        let redirects = state == DomainState::Redirect || (state == DomainState::Pending && root);
+        let redirects =
+            state == DomainState::Redirect || (state == DomainState::Pending && is_root_domain(&domain.hostname));
 
         Self {
             hostname: domain.hostname.clone(),
@@ -340,15 +338,15 @@ impl Site {
         Ok(Ok(()))
     }
 
-    /// The site's domains, address first, then by hostname.
-    pub async fn domain_summaries(&self) -> laravel::Result<Vec<DomainSummary>> {
+    /// The site's domains, address first, then by hostname, where `primary` is the hostname it's
+    /// served from.
+    pub async fn domain_summaries(&self, primary: &str) -> laravel::Result<Vec<DomainSummary>> {
         let address = self.address_hostname();
-        let primary = self.served_hostname().await?;
         let mut domains = self.domains().get().await?;
         domains.sort_by_key(|domain| (domain.hostname != address, domain.hostname.clone()));
         Ok(domains
             .iter()
-            .map(|domain| DomainSummary::of(domain, self, &primary))
+            .map(|domain| DomainSummary::of(domain, self, primary))
             .collect())
     }
 
@@ -363,9 +361,19 @@ impl Site {
 }
 
 impl Domain {
+    /// Saves what a check found, while the domain is still pending.
+    async fn record_check(&self, problem: Option<String>) -> laravel::Result<()> {
+        Domain::query()
+            .filter(Domain::id.eq(self.id) & Domain::verified_at.is_null())
+            .update()
+            .problem(problem)
+            .checked_at(laravel::now())
+            .await?;
+        Ok(())
+    }
+
     /// Marks the domain verified, if it's still pending, and pushes the change to the edge and to
-    /// Turnstile, which a root domain needs neither of: the edge never serves it and no form posts
-    /// from it. False if it was already verified or is gone.
+    /// Turnstile. False if it was already verified or is gone.
     pub async fn verify(&self) -> laravel::Result<bool> {
         db::transaction(async |_| {
             let verified = Domain::query()
@@ -375,7 +383,7 @@ impl Domain {
                 .problem(None::<String>)
                 .await?
                 > 0;
-            if verified && !is_root_domain(&self.hostname) {
+            if verified {
                 SyncTurnstile.dispatch().await?;
                 Site::touch(self.site_id).await?;
             }
@@ -425,12 +433,7 @@ pub async fn check_pending() -> laravel::Result<()> {
 
 async fn check(cloudflare: &CustomHostnames, domain: &Domain, id: &str) -> laravel::Result<()> {
     let custom = cloudflare.get(id).await?;
-    Domain::query()
-        .filter(Domain::id.eq(domain.id) & Domain::verified_at.is_null())
-        .update()
-        .problem(custom.problem())
-        .checked_at(laravel::now())
-        .await?;
+    domain.record_check(custom.problem()).await?;
     if custom.is_active() {
         domain.verify().await?;
     }
@@ -442,8 +445,7 @@ async fn check(cloudflare: &CustomHostnames, domain: &Domain, id: &str) -> larav
 /// certificate, so it waits up to 30 seconds.
 async fn check_root(domain: &Domain, ip: &str) -> laravel::Result<()> {
     let hostname = &domain.hostname;
-    let ipv4 = addresses(hostname, "A", 1).await?;
-    let ipv6 = addresses(hostname, "AAAA", 28).await?;
+    let (ipv4, ipv6) = futures::try_join!(addresses(hostname, "A"), addresses(hostname, "AAAA"))?;
 
     let problem = if ipv4 != [ip] || !ipv6.is_empty() {
         dns_problem(hostname, ip, &ipv4, &ipv6)
@@ -453,46 +455,43 @@ async fn check_root(domain: &Domain, ip: &str) -> laravel::Result<()> {
         domain.verify().await?;
         return Ok(());
     } else {
-        format!(
-            "{CERTIFICATE_PROBLEM} {hostname} isn't ready yet. Its DNS record is right, so this usually clears \
-             within minutes. If it doesn't, check the domain's CAA records: they have to allow letsencrypt.org."
-        )
+        certificate_problem(hostname)
     };
+    domain.record_check(Some(problem)).await
+}
 
-    Domain::query()
-        .filter(Domain::id.eq(domain.id) & Domain::verified_at.is_null())
-        .update()
-        .problem(Some(problem))
-        .checked_at(laravel::now())
-        .await?;
-    Ok(())
+/// What a root domain with the right DNS but no working HTTPS yet tells its owner. The check
+/// recognises it to back off.
+fn certificate_problem(hostname: &str) -> String {
+    format!(
+        "The certificate for {hostname} isn't ready yet. Its DNS record is right, so this usually clears within \
+         minutes. If it doesn't, check the domain's CAA records: they have to allow letsencrypt.org."
+    )
 }
 
 fn dns_problem(hostname: &str, ip: &str, ipv4: &[String], ipv6: &[String]) -> String {
-    let mut problem = match ipv4 {
-        [] => format!("{hostname} has no A record yet. Add one pointing to {ip}."),
-        [only] if only == ip => String::new(),
-        _ => format!(
+    let mut sentences = Vec::new();
+    match ipv4 {
+        [] => sentences.push(format!("{hostname} has no A record yet. Add one pointing to {ip}.")),
+        [only] if only == ip => {}
+        _ => sentences.push(format!(
             "{hostname} points to {}. Remove those records and add one A record pointing to {ip}.",
             ipv4.join(", ")
-        ),
-    };
-    if !ipv6.is_empty() {
-        problem += &format!(
-            " Also remove its AAAA records ({}): Lofty answers root domains over IPv4 only.",
-            ipv6.join(", ")
-        );
+        )),
     }
-    problem += " DNS changes can take a few minutes to show here.";
-    problem.trim_start().to_owned()
+    if !ipv6.is_empty() {
+        sentences.push(format!(
+            "Also remove its AAAA records ({}): Lofty answers root domains over IPv4 only.",
+            ipv6.join(", ")
+        ));
+    }
+    sentences.push("DNS changes can take a few minutes to show here.".to_owned());
+    sentences.join(" ")
 }
 
 /// Whether the last HTTPS check failed less than `PROBE_BACKOFF_MINUTES` ago.
 fn probe_backing_off(domain: &Domain) -> bool {
-    let failed = domain
-        .problem
-        .as_deref()
-        .is_some_and(|problem| problem.starts_with(CERTIFICATE_PROBLEM));
+    let failed = domain.problem.as_deref() == Some(certificate_problem(&domain.hostname).as_str());
     failed
         && domain
             .checked_at
@@ -509,9 +508,9 @@ async fn reaches_us(hostname: &str) -> bool {
     }
 }
 
-/// The addresses `hostname`'s records of `kind` (numbered `code`) hold, from Cloudflare's DNS over
-/// HTTPS. An ALIAS can add CNAME answers, which are left out.
-async fn addresses(hostname: &str, kind: &str, code: u16) -> laravel::Result<Vec<String>> {
+/// The addresses `hostname`'s A or AAAA records hold, from Cloudflare's DNS over HTTPS. An ALIAS
+/// can add CNAME answers, which are left out.
+async fn addresses(hostname: &str, kind: &str) -> laravel::Result<Vec<String>> {
     #[derive(Deserialize)]
     struct Reply {
         #[serde(rename = "Answer", default)]
@@ -524,6 +523,7 @@ async fn addresses(hostname: &str, kind: &str, code: u16) -> laravel::Result<Vec
         data: String,
     }
 
+    let code = if kind == "AAAA" { 28 } else { 1 };
     let reply: Reply = client::get("https://cloudflare-dns.com/dns-query")
         .query([("name", hostname), ("type", kind)])
         .header("accept", "application/dns-json")

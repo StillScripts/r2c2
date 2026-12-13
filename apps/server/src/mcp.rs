@@ -20,7 +20,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool, tool_handler, tool_router
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::domains::{DomainError, DomainSummary, is_root_domain, registrable_domain, root_ip};
+use crate::domains::{DomainError, DomainSummary, dns_records, is_root_domain, registrable_domain, root_ip};
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
@@ -539,9 +539,10 @@ async fn member(email: &str) -> Result<User, ToolError> {
 }
 
 async fn domains(site: &Site) -> laravel::Result<Domains> {
+    let primary = site.served_hostname().await?;
     Ok(Domains {
-        url: format!("https://{}", site.served_hostname().await?),
-        domains: site.domain_summaries().await?,
+        url: format!("https://{primary}"),
+        domains: site.domain_summaries(&primary).await?,
     })
 }
 
@@ -549,48 +550,45 @@ async fn domains(site: &Site) -> laravel::Result<Domains> {
 fn next_steps(domain: &Domain, primary: &str) -> String {
     let hostname = &domain.hostname;
     let root = is_root_domain(hostname);
+    let checked = if root {
+        root_ip().is_some()
+    } else {
+        domain.cloudflare_id.is_some()
+    };
+    let Some(record) = dns_records(hostname).into_iter().next().filter(|_| checked) else {
+        return format!(
+            "This server can't check {hostname}, so verify it with `laravel domain:verify {hostname}` on the server."
+        );
+    };
     let registrable = registrable_domain(hostname).unwrap_or(hostname);
+    let target = record.target;
 
-    let (mut steps, checked, ca) = if root {
-        let steps = match root_ip() {
-            Some(ip) => format!(
+    let (steps, ca) = if root {
+        (
+            format!(
                 "At the DNS provider for {hostname}, add an A record for {hostname} itself (often written @) \
-                 pointing to {ip}, and remove any other A, AAAA, ALIAS or CNAME records for {hostname}. Lofty \
+                 pointing to {target}, and remove any other A, AAAA, ALIAS or CNAME records for {hostname}. Lofty \
                  redirects {hostname} to the site's primary domain, now {primary}. A root domain can't be the \
                  primary domain itself: to use {hostname}, also add www.{hostname} and make that the primary \
                  domain once it's verified."
             ),
-            None => String::new(),
-        };
-        (steps, root_ip().is_some(), r#"0 issue "letsencrypt.org""#)
+            r#"0 issue "letsencrypt.org""#,
+        )
     } else {
-        let steps = format!(
-            "At the DNS provider for {registrable}, add a CNAME record named {hostname} pointing to {}. Once \
-             it's verified, {hostname} redirects to the site's primary domain, now {primary}, until \
-             set_primary_domain moves the site there.",
-            crate::domains::dns_target()
-        );
         (
-            steps,
-            domain.cloudflare_id.is_some(),
+            format!(
+                "At the DNS provider for {registrable}, add a CNAME record named {hostname} pointing to {target}. \
+                 Once it's verified, {hostname} redirects to the site's primary domain, now {primary}, until \
+                 set_primary_domain moves the site there."
+            ),
             r#"0 issue "pki.goog", 0 issue "letsencrypt.org" and 0 issue "ssl.com""#,
         )
     };
-
-    if !checked {
-        return format!(
-            "{steps} This server can't check {hostname}, so verify it with `laravel domain:verify {hostname}` on \
-             the server."
-        )
-        .trim_start()
-        .to_owned();
-    }
-    steps.push_str(&format!(
-        " If {registrable} has CAA records, they have to allow the certificate authority: add {ca}. Lofty checks \
-         the record every minute and verifies the domain once it works and its certificate is issued, usually \
-         within minutes. list_domains shows its progress and any problem to fix."
-    ));
-    steps
+    format!(
+        "{steps} If {registrable} has CAA records, they have to allow the certificate authority: add {ca}. Lofty \
+         checks the record every minute and verifies the domain once it works and its certificate is issued, \
+         usually within minutes. list_domains shows its progress and any problem to fix."
+    )
 }
 
 /// `value` as one single-quoted shell word.

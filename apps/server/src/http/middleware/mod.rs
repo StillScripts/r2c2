@@ -40,7 +40,7 @@ pub async fn root_domains(request: Request, next: Next) -> laravel::Result<Respo
     let site = Site::find_or_fail(domain.site_id).await?;
     let path = request.uri().path_and_query().map_or("/", |path| path.as_str());
     Ok(Redirect::to(format!("https://{}{path}", site.served_hostname().await?))
-        .status(301)
+        .permanent()
         .into_response())
 }
 

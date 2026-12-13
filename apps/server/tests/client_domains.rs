@@ -508,13 +508,11 @@ async fn a_root_domain_pointed_elsewhere_says_what_to_change(_app: Application) 
 #[laravel::test(app = root_app)]
 async fn a_root_domain_that_reaches_us_is_verified(_app: Application) -> laravel::Result<()> {
     let _http = root_dns(&[ROOT_IP], &[], "harbour.example");
-    let queue = queue::fake();
     let pending = create!(Domain::factory() { hostname: "harbour.example", verified_at: None::<Timestamp> }).await?;
 
     check_pending().await?;
 
     assert!(Domain::find_or_fail(pending.id).await?.verified_at.is_some());
-    queue.assert_nothing_pushed();
 
     Ok(())
 }

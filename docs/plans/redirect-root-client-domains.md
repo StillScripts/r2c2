@@ -54,7 +54,7 @@ Both live in one global middleware, **prepended** so it runs before the framewor
 2. If the A records aren't exactly `ROOT_DOMAIN_IP`, or there is any AAAA record, save a problem naming what it found, such as "r2c2.site points to 216.198.79.1 and 64.29.17.1. Remove those A records and add one pointing to 52.62.70.107. Also remove the AAAA records." and stop.
 3. Fetch `https://<root>/.well-known/lofty-domain`, with a 30-second timeout because the first request waits for Caddy to get the certificate. If it answers with the hostname, verify the domain. If TLS fails, save a problem that mentions CAA: "The certificate couldn't be issued yet. If the domain has CAA records, add one allowing letsencrypt.org." After a failed fetch, the next one waits 10 minutes (from `checked_at`), so a broken domain can't run into Let's Encrypt's failed-validation limit. Caddy also backs off failed issuance on its own. The VM fetches its own public IP, which the open firewall allows.
 
-`Domain::verify` skips SyncTurnstile and `Site::touch` for a root domain: the edge never serves it and no form posts from it. The edge's routes don't change.
+`Domain::verify` runs the same edge and Turnstile syncs for a root domain as for any other. Those jobs already include every verified domain, so skipping them would only delay the same writes. The edge never receives a request for a root domain, since its DNS points at the VM.
 
 **What owners are told.** `add_domain`'s `next_steps` and the instructions:
 
