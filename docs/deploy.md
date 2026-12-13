@@ -247,6 +247,8 @@ sudo -u r2c2 bash -c 'set -a; . /etc/litestream.env; litestream restore -config 
 sqlite3 /tmp/check.sqlite 'pragma integrity_check; select count(*) from users;' && sudo rm /tmp/check.sqlite   # the copy belongs to r2c2
 ```
 
+A new setting in `deploy/env.production.example` doesn't reach a running VM: its `.env` was copied once and each release only links it. Add the line to `/srv/r2c2/shared/.env` by hand, then `sudo systemctl restart r2c2-server`. `SERVER_IDLE_TIMEOUT=120` (laravel-rust 0.3) is one such line.
+
 To rebuild the VM, create a new one, update the tunnel's token if you made a new tunnel, and follow steps 6 to 8. `setup.sh` restores the database before anything starts.
 
 ## First deploy

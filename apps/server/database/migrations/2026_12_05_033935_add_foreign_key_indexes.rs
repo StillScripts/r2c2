@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 // Foreign keys get no index of their own. These are the ones that relationships load by or that
 // deletes cascade or check through; the rest are covered by the first column of a unique index.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .alter("site_user", |table| {
             table.index(["user_id"]);

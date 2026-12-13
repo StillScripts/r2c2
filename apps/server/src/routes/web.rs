@@ -1,5 +1,4 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{access_tokens, home, pages, registration, session, sites};
@@ -21,7 +20,5 @@ pub fn routes(route: &mut Router) {
         route.delete("/access-tokens/{access_token}", access_tokens::destroy);
     });
 
-    route
-        .fallback(async || laravel::abort(404))
-        .without_middleware::<PreventRequestForgery>();
+    route.fallback(async || laravel::abort(404));
 }
