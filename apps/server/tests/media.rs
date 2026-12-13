@@ -1,5 +1,8 @@
 use app::config::EDGE_DISK;
-use app::models::{AccessToken, Media, MediaUpload, Membership, Role, Site, User};
+use app::media;
+use app::models::{
+    AccessToken, Media, MediaUpload, Membership, Page, PageVersion, Role, Site, Stylesheet, Theme, User,
+};
 use laravel::http::client::{self, Attachment};
 use laravel::model::{create, joined};
 use laravel::storage;
@@ -315,6 +318,116 @@ async fn a_stranger_cant_see_or_add_media(app: Application) -> laravel::Result<(
             "{tool}"
         );
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_owner_deletes_an_unused_image_in_the_loft(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake(EDGE_DISK)?;
+    let (user, site) = member(Role::Owner).await?;
+    let image = create!(Media::factory() { site: &site }).await?;
+    let kept = create!(Media::factory() { site: &site }).await?;
+    storage::disk(EDGE_DISK)?.put(&image.key(), png(10, 10)).await?;
+    let file = format!("{}.{}", image.hash, image.extension);
+
+    app.delete(format!("/sites/{}/media/{file}", site.slug))
+        .acting_as(&user)
+        .from(&format!("/sites/{}", site.slug))
+        .await
+        .assert_redirect_to(format!("/sites/{}", site.slug));
+
+    assert!(Media::find(image.id).await?.is_none());
+    assert!(Media::find(kept.id).await?.is_some());
+    disk.assert_missing(&image.key()).await;
+
+    app.delete(format!("/sites/{}/media/{file}", site.slug))
+        .acting_as(&user)
+        .from(&format!("/sites/{}", site.slug))
+        .await
+        .assert_redirect_back_with_errors(&["media"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_owners_delete_images(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake(EDGE_DISK)?;
+    let (editor, site) = member(Role::Editor).await?;
+    let stranger = User::factory().create().await?;
+    let image = create!(Media::factory() { site: &site }).await?;
+    let path = format!("/sites/{}/media/{}.{}", site.slug, image.hash, image.extension);
+
+    app.delete(&path).acting_as(&editor).await.assert_forbidden();
+    app.delete(&path).acting_as(&stranger).await.assert_not_found();
+
+    let (_, token) = AccessToken::issue(&editor, "Claude Code").await?;
+    let delete = json!({ "site": site.slug, "url": image.url() });
+    assert_eq!(
+        refusal(call(&app, &token, "delete_media", delete)).await,
+        "Only the site's owners can delete images."
+    );
+    assert!(Media::find(image.id).await?.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_image_anything_could_still_show_isnt_deleted(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake(EDGE_DISK)?;
+    let (user, site) = member(Role::Owner).await?;
+    let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
+    let delete = |url: String| call(&app, &token, "delete_media", json!({ "site": site.slug, "url": url }));
+    let page_using = |url: &str| format!("<!doctype html><html><body><img src=\"{url}\" alt=\"A\"></body></html>");
+
+    let in_draft = create!(Media::factory() { site: &site }).await?;
+    create!(Page::factory() { site: &site, path: "/about", draft_html: page_using(&in_draft.url()) }).await?;
+
+    let in_history = create!(Media::factory() { site: &site }).await?;
+    let page = create!(Page::factory() { site: &site, path: "/" }).await?;
+    let theme = create!(Theme::factory() { site: &site }).await?;
+    let stylesheet = Stylesheet::factory().for_theme(&theme).create().await?;
+    create!(PageVersion::factory().for_page(&page, &stylesheet) { html: page_using(&in_history.url()) }).await?;
+
+    let in_theme = create!(Media::factory() { site: &site }).await?;
+    create!(Theme::factory() { site: &site, css: format!("body {{ background: url({}); }}", in_theme.url()) }).await?;
+
+    for (image, user) in [(&in_draft, "/about"), (&in_history, "/"), (&in_theme, "the theme")] {
+        storage::disk(EDGE_DISK)?.put(&image.key(), png(10, 10)).await?;
+        let refused = refusal(delete(image.url())).await;
+        assert!(refused.ends_with(&format!("Used by: {user}.")), "{refused}");
+        disk.assert_exists(&image.key()).await;
+    }
+    assert_eq!(Media::query().count().await?, 3);
+
+    let unused = create!(Media::factory() { site: &site }).await?;
+    assert_eq!(answer(delete(unused.url())).await["removed"], true);
+    assert!(
+        refusal(delete("/assets/0000000000000000.png".into()))
+            .await
+            .starts_with("There's no such image")
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn expired_upload_links_are_swept(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake(EDGE_DISK)?;
+    let (user, site) = member(Role::Editor).await?;
+    let (old, _) = media::request_upload(&site, &user, "old.png").await?;
+    storage::disk(EDGE_DISK)?.put(&old.key, png(10, 10)).await?;
+
+    app.travel(16.minutes());
+    let (fresh, _) = media::request_upload(&site, &user, "fresh.png").await?;
+    storage::disk(EDGE_DISK)?.put(&fresh.key, png(10, 10)).await?;
+
+    media::sweep_uploads().await?;
+
+    assert!(MediaUpload::find(old.id).await?.is_none());
+    disk.assert_missing(&old.key).await;
+    assert!(MediaUpload::find(fresh.id).await?.is_some());
+    disk.assert_exists(&fresh.key).await;
 
     Ok(())
 }

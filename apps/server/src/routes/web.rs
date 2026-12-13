@@ -58,6 +58,7 @@ pub fn routes(route: &mut Router) {
             route.get("/home", home::show);
             route.get("/sites/{site}", sites::show);
             route.post("/sites/{site}/media", media::store);
+            route.delete("/sites/{site}/media/{file}", media::destroy);
             route.get("/sites/{site}/pages/{page}", pages::show);
             route.get("/sites/{site}/pages/{page}/preview", pages::preview);
             route.post("/access-tokens", access_tokens::store);

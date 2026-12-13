@@ -83,7 +83,12 @@ export default function Site({
         )}
       </section>
 
-      <MediaLibrary slug={site.slug} host={host} media={media} />
+      <MediaLibrary
+        slug={site.slug}
+        host={host}
+        media={media}
+        canDelete={site.role === "owner"}
+      />
     </PageShell>
   )
 }

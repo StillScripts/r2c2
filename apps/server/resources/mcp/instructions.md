@@ -30,7 +30,7 @@ To add an image:
 - **A file the user has:** if you can run shell commands, `request_upload` gives a signed link and a `curl` command: replace `FILE` with the image's path, run it, then call `finish_upload`. Otherwise ask the user to upload it on the site's page in the Loft.
 - **An image online:** `import_image` fetches it from an `https` URL. Only import images the user owns or may use.
 
-The same image added twice is the same entry. Images can't be deleted yet.
+The same image added twice is the same entry. Owners can delete an image with `delete_media`, but not while a page's draft, its live version or any earlier version uses it, or the theme does: pages keep every version they've published, for rollback.
 
 ## The theme
 

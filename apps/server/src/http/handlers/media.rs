@@ -34,3 +34,23 @@ pub async fn store(
 
     Ok(Redirect::back())
 }
+
+/// Deletes an image from a site's media library, unless something could still show it.
+pub async fn destroy(
+    user: Authenticated<User>,
+    Params((slug, file)): Params<(String, String)>,
+) -> laravel::Result<Redirect> {
+    let site = match Site::authorized(&user, &slug, SitePolicy::delete_media).await? {
+        SiteAccess::Allowed(site) => site,
+        SiteAccess::Forbidden => return Err(laravel::abort(403)),
+        SiteAccess::NotFound => return Err(laravel::abort(404)),
+    };
+
+    if let Err(error) = media::delete(&site, &file).await? {
+        let mut errors = InvalidInput::new();
+        errors.add("media", error.to_string());
+        return Err(errors.into());
+    }
+
+    Ok(Redirect::back())
+}

@@ -363,6 +363,15 @@ pub struct UploadRef {
     pub upload: u64,
 }
 
+/// An image in a site's library.
+#[derive(Deserialize, JsonSchema)]
+pub struct MediaRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The image's url, as list_media gives it: /assets/<hash>.<ext>.
+    pub url: String,
+}
+
 /// A public image to fetch.
 #[derive(Deserialize, JsonSchema)]
 pub struct ImageImport {
@@ -979,6 +988,29 @@ impl Loft {
         let media = media::import(&site, &user, &url, name.as_deref()).await??;
 
         Ok(Json(MediaSummary::from(&media)))
+    }
+
+    #[tool(
+        description = "Delete an image from a site's media library. Owners only. An image a page's draft, live \
+                       version or any earlier version uses, or the theme uses, can't be deleted, so no page can \
+                       lose it."
+    )]
+    async fn delete_media(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(MediaRef { site: slug, url }): Parameters<MediaRef>,
+    ) -> Result<Json<Removed>, ToolError> {
+        let site = site_for(
+            &user,
+            &slug,
+            SitePolicy::delete_media,
+            "Only the site's owners can delete images.",
+        )
+        .await?;
+
+        media::delete(&site, &url).await??;
+
+        Ok(Json(Removed { removed: true }))
     }
 
     #[tool(

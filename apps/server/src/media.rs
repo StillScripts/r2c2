@@ -1,5 +1,6 @@
 //! Each site's media library (ADR-043). Every way in (a Loft upload, a signed upload link, a public
 //! URL) ends in [`add`], which reads what the bytes are rather than trusting a name or a header.
+//! [`delete`] removes an image nothing could still show.
 
 use std::net::{IpAddr, SocketAddr};
 
@@ -13,8 +14,8 @@ use laravel::stream::TryStreamExt;
 
 use crate::config::EDGE_DISK;
 use crate::edge::asset_key;
-use crate::html::hash_bytes;
-use crate::models::{Media, MediaUpload, Site, User};
+use crate::html::{ASSETS_PREFIX, hash_bytes};
+use crate::models::{Media, MediaUpload, Page, PageVersion, Site, Theme, User};
 
 /// The largest image a site can hold.
 pub const MAX_MEDIA_BYTES: usize = 10 * 1024 * 1024;
@@ -38,6 +39,14 @@ pub enum MediaError {
     NothingUploaded,
     #[error("The image couldn't be fetched: {0}")]
     Unfetchable(String),
+    #[error("There's no such image in the site's library. list_media lists them.")]
+    NoSuchImage,
+    #[error(
+        "The image can't be deleted while a page or the theme could still show it, including an earlier version \
+         a rollback could bring back. Used by: {}.",
+        .0.join(", ")
+    )]
+    InUse(Vec<String>),
 }
 
 /// Adds `bytes` to `site`'s library, or returns the image already there with the same bytes.
@@ -158,6 +167,69 @@ async fn discard(upload: MediaUpload) -> laravel::Result<()> {
     storage::disk(EDGE_DISK)?.delete(&upload.key).await?;
     upload.delete().await?;
     Ok(())
+}
+
+/// Removes expired upload links and anything sent to them. Runs hourly (`console::schedule`).
+pub async fn sweep_uploads() -> laravel::Result<()> {
+    let expired = MediaUpload::query()
+        .filter(MediaUpload::expires_at.lt(laravel::now()))
+        .get()
+        .await?;
+    for upload in expired {
+        discard(upload).await?;
+    }
+    Ok(())
+}
+
+/// Deletes the image at `url` (`/assets/<hash>.<ext>`) from `site`'s library, unless a draft, a
+/// version a rollback could bring back or the theme uses it, since a deleted image can't come back.
+pub async fn delete(site: &Site, url: &str) -> laravel::Result<Result<(), MediaError>> {
+    let file = url.strip_prefix(ASSETS_PREFIX).unwrap_or(url);
+    let Some((hash, extension)) = file.split_once('.') else {
+        return Ok(Err(MediaError::NoSuchImage));
+    };
+    let Some(media) =
+        Media::first_where(Media::site_id.eq(site.id) & Media::hash.eq(hash) & Media::extension.eq(extension)).await?
+    else {
+        return Ok(Err(MediaError::NoSuchImage));
+    };
+
+    let users = users_of(site, &media.url()).await?;
+    if !users.is_empty() {
+        return Ok(Err(MediaError::InUse(users)));
+    }
+
+    // The row goes first: a failed R2 delete leaves an unused object, never a row for a lost file.
+    let key = media.key();
+    media.delete().await?;
+    storage::disk(EDGE_DISK)?.delete(&key).await?;
+
+    Ok(Ok(()))
+}
+
+/// Whatever on `site` mentions `url`: the paths of pages whose draft or any version does, then
+/// the theme. Matching text, not just `src`, errs towards keeping an image.
+async fn users_of(site: &Site, url: &str) -> laravel::Result<Vec<String>> {
+    let pages = Page::query()
+        .filter(
+            Page::site_id.eq(site.id)
+                & (Page::draft_html.contains(url) | Page::versions.exists_where(PageVersion::html.contains(url))),
+        )
+        .order_by(Page::path.asc())
+        .get()
+        .await?;
+    let mut users: Vec<String> = pages.into_iter().map(|page| page.path).collect();
+
+    let in_theme = site.draft_css.contains(url)
+        || Theme::query()
+            .filter(Theme::site_id.eq(site.id) & Theme::css.contains(url))
+            .count()
+            .await?
+            > 0;
+    if in_theme {
+        users.push("the theme".into());
+    }
+    Ok(users)
 }
 
 /// Fetches a public `https` image and adds it. Every address the host resolves to must be public,
