@@ -4,7 +4,10 @@ mod sites;
 
 use laravel::schedule::{self, Schedule};
 
+use crate::media;
+
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
+    schedule.call(media::sweep_uploads).hourly();
 }

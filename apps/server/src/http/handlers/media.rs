@@ -3,6 +3,7 @@ use laravel::http::UploadedFile;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
+use crate::html::ASSETS_PREFIX;
 use crate::media;
 use crate::models::{Site, SiteAccess, SitePolicy, User};
 
@@ -29,6 +30,26 @@ pub async fn store(
     if let Err(error) = media::add(&site, Some(&user), &bytes, name).await? {
         let mut errors = InvalidInput::new();
         errors.add("file", error.to_string());
+        return Err(errors.into());
+    }
+
+    Ok(Redirect::back())
+}
+
+/// Deletes an image from a site's media library, unless something could still show it.
+pub async fn destroy(
+    user: Authenticated<User>,
+    Params((slug, file)): Params<(String, String)>,
+) -> laravel::Result<Redirect> {
+    let site = match Site::authorized(&user, &slug, SitePolicy::delete_media).await? {
+        SiteAccess::Allowed(site) => site,
+        SiteAccess::Forbidden => return Err(laravel::abort(403)),
+        SiteAccess::NotFound => return Err(laravel::abort(404)),
+    };
+
+    if let Err(error) = media::delete(&site, &format!("{ASSETS_PREFIX}{file}")).await? {
+        let mut errors = InvalidInput::new();
+        errors.add("media", error.to_string());
         return Err(errors.into());
     }
 

@@ -1,7 +1,18 @@
 import { Form } from "@inertiajs/react"
-import { buttonVariants } from "@workspace/ui/components/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@workspace/ui/components/alert-dialog"
+import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
-import { ImageUp } from "lucide-react"
+import { ImageUp, Trash2 } from "lucide-react"
 import { useId } from "react"
 
 import { CopyButton } from "@/components/copy-button"
@@ -20,15 +31,73 @@ const size = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 0,
 })
 
-/** A site's images, with an upload: pages use them by their /assets/ URL (ADR-043). */
+/** Deletes an image, after a confirm. The server refuses one any page or the theme could still show. */
+function DeleteButton({ slug, image }: { slug: string; image: MediaSummary }) {
+  const file = image.url.slice("/assets/".length)
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Delete ${image.name}`}
+          />
+        }
+      >
+        <Trash2 strokeWidth={1.8} />
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete {image.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            It's removed from the library for good. An image a page uses, now or
+            in an earlier version, can't be deleted.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <Form
+          action={`/sites/${slug}/media/${file}`}
+          method="delete"
+          options={{ preserveScroll: true }}
+        >
+          {({ errors, processing }) => (
+            <>
+              {errors.media && (
+                <p role="alert" className="text-[13px] text-destructive">
+                  {errors.media}
+                </p>
+              )}
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  type="submit"
+                  variant="destructive"
+                  disabled={processing}
+                >
+                  {processing ? "Deleting…" : "Delete"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </Form>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** A site's images, with an upload: pages use them by their /assets/ URL (ADR-043). Owners can
+ * delete one nothing uses. */
 export function MediaLibrary({
   slug,
   host,
   media,
+  canDelete,
 }: {
   slug: string
   host: string
   media: MediaSummary[]
+  canDelete: boolean
 }) {
   const input = useId()
 
@@ -106,10 +175,13 @@ export function MediaLibrary({
                   {size.format(image.bytes / 1000)}
                 </span>
               </div>
-              <CopyButton
-                text={image.url}
-                label={`Copy the URL of ${image.name}`}
-              />
+              <div className="flex items-center justify-between gap-1">
+                <CopyButton
+                  text={image.url}
+                  label={`Copy the URL of ${image.name}`}
+                />
+                {canDelete && <DeleteButton slug={slug} image={image} />}
+              </div>
             </li>
           ))}
         </ul>

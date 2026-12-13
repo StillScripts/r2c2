@@ -139,6 +139,7 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             "check_page",
             "create_page",
             "create_site",
+            "delete_media",
             "finish_upload",
             "get_page",
             "get_page_history",

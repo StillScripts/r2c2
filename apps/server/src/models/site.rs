@@ -316,6 +316,10 @@ impl SitePolicy {
     pub async fn manage_domains(user: &User, site: &Site) -> laravel::Result<Access> {
         Self::owner(user, site).await
     }
+
+    pub async fn delete_media(user: &User, site: &Site) -> laravel::Result<Access> {
+        Self::owner(user, site).await
+    }
 }
 
 impl SitePolicy {

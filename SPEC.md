@@ -119,7 +119,7 @@ Rollback is step 4 with an older version.
 sites/<siteId>/live/<path>/index.html     current page, one read per miss
 sites/<siteId>/versions/<hash>.html       every publish, immutable
 sites/<siteId>/assets/<hash>.<ext>        CSS, JS, images, immutable
-sites/<siteId>/uploads/<random>           an image sent to a signed upload link, until it's added (ADR-043)
+sites/<siteId>/uploads/<random>           an image sent to a signed upload link, until it's added or the link expires (ADR-043)
 sites/<siteId>/builds/<buildId>/<path>    every file of an app build, immutable
 sites/<siteId>/drafts/<slug>/<hash>.html  a draft written for its preview link (ADR-042)
 sites/<siteId>/404.html                   per-site not-found page
@@ -177,7 +177,7 @@ SQLite, through the framework's migrations in `apps/server/database/migrations`.
 | `audit_logs`    | settings changes: renames, domains, members                                                                                                                  |
 | `access_tokens` | hashed personal access tokens for MCP                                                                                                                        |
 | `media`         | each site's images, named by their hash, stored in R2 under `assets/` ([ADR-043](docs/decisions/ADR-043-store-site-media-in-r2-through-the-storage-disk.md)) |
-| `media_uploads` | signed upload links issued to assistants, until finished or expired                                                                                          |
+| `media_uploads` | signed upload links issued to assistants, until finished, or swept hourly once expired                                                                       |
 
 Every site has `<slug>.<SITES_DOMAIN>` (e.g. `acme-dental.lofty.page`) as a domain from the moment it's created. It serves the site until a custom primary is set, then redirects to it ([ADR-015](docs/decisions/ADR-015-give-each-site-a-lofty-page-address.md)). A site whose `launched_at` is empty serves the coming-soon page.
 
