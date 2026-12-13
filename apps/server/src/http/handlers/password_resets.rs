@@ -1,9 +1,7 @@
-use laravel::auth::{Auth, MustVerifyEmail, Passwords};
+use laravel::auth::{Auth, Passwords};
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
-use laravel::model::update;
 use laravel::prelude::*;
-use laravel::time::Timestamp;
 
 use crate::http::handlers::home;
 use crate::mail::{ResetYourPassword, first_name, queue_to_member};
@@ -81,12 +79,7 @@ pub async fn update(
     Valid(form): Valid<NewPassword>,
 ) -> laravel::Result<Redirect> {
     let mut user = passwords.reset(&form.email, &form.token, &form.password).await?;
-    if !user.has_verified_email() {
-        update!(user {
-            email_verified_at: Some(Timestamp::now())
-        })
-        .await?;
-    }
+    user.mark_email_verified().await?;
     auth.login(&user).await?;
 
     Ok(redirect!(home::show))

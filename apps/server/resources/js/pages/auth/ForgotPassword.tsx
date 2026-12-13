@@ -1,9 +1,8 @@
-import { Form, Link, usePage } from "@inertiajs/react"
-import { Button } from "@workspace/ui/components/button"
+import { Link, usePage } from "@inertiajs/react"
 
 import { Field } from "@/components/field"
 import { Notice } from "@/components/notice"
-import { AuthCard } from "@/layouts/auth-layout"
+import { AuthCard, AuthForm } from "@/layouts/auth-layout"
 
 export default function ForgotPassword() {
   const { status } = usePage().flash
@@ -22,12 +21,12 @@ export default function ForgotPassword() {
         </Link>
       }
     >
-      <Form
+      <AuthForm
         action="/forgot-password"
-        method="post"
-        className="flex flex-col gap-5"
+        submit="Send me a link"
+        submitting="Sending…"
       >
-        {({ errors, processing }) => (
+        {(errors) => (
           <>
             {typeof status === "string" && (
               <Notice className="text-[15px] leading-normal">
@@ -45,18 +44,9 @@ export default function ForgotPassword() {
               autoFocus
               error={errors.email}
             />
-            <Button
-              type="submit"
-              variant="lamp"
-              size="pill-lg"
-              disabled={processing}
-              className="mt-1 w-full"
-            >
-              {processing ? "Sending…" : "Send me a link"}
-            </Button>
           </>
         )}
-      </Form>
+      </AuthForm>
     </AuthCard>
   )
 }

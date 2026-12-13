@@ -2,7 +2,7 @@ mod common;
 
 use app::mail::{ResetYourPassword, TEST_INBOX};
 use app::models::User;
-use laravel::mail;
+use laravel::mail::{self, MailFake};
 use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -22,8 +22,19 @@ async fn request_link(app: &Application, email: &str) -> TestResponse {
         .await
 }
 
+/// The link in the first reset email queued.
+fn emailed_link(mail: &MailFake) -> String {
+    mail.queued::<ResetYourPassword>()[0].mailable().url.clone()
+}
+
+async fn reset_password(app: &Application, token: &str, email: &str, password: &str) -> TestResponse {
+    app.post("/reset-password")
+        .form([("token", token), ("email", email), ("password", password)])
+        .await
+}
+
 #[laravel::test]
-async fn the_sign_in_page_leads_to_the_forgot_password_page(app: Application) {
+async fn the_forgot_password_page_renders(app: Application) {
     app.get("/forgot-password")
         .await
         .assert_inertia()
@@ -73,7 +84,7 @@ async fn a_member_can_choose_a_new_password_and_is_signed_in(app: Application) -
     let user = create!(User::factory() { email: "alex@example.com", password: "old password" }).await?;
 
     request_link(&app, "alex@example.com").await;
-    let url = mail.queued::<ResetYourPassword>()[0].mailable().url.clone();
+    let url = emailed_link(&mail);
 
     app.get(&url)
         .await
@@ -82,12 +93,7 @@ async fn a_member_can_choose_a_new_password_and_is_signed_in(app: Application) -
         .equals("email", "alex@example.com")
         .equals("expired", false);
 
-    app.post("/reset-password")
-        .form([
-            ("token", token_in(&url)),
-            ("email", "alex@example.com"),
-            ("password", "new password"),
-        ])
+    reset_password(&app, token_in(&url), "alex@example.com", "new password")
         .await
         .assert_redirect_to("/")
         .assert_authenticated_as(&user);
@@ -116,12 +122,7 @@ async fn a_bad_link_shows_as_expired_and_changes_nothing(app: Application) -> la
         .component("auth/ResetPassword")
         .equals("expired", true);
 
-    app.post("/reset-password")
-        .form([
-            ("token", "not-a-token"),
-            ("email", "alex@example.com"),
-            ("password", "new password"),
-        ])
+    reset_password(&app, "not-a-token", "alex@example.com", "new password")
         .await
         .assert_invalid(&["email"])
         .assert_guest();
@@ -138,14 +139,9 @@ async fn resetting_from_the_email_also_verifies_it(app: Application) -> laravel:
     let user = create!(User::factory().unverified() { email: "alex@example.com" }).await?;
 
     request_link(&app, "alex@example.com").await;
-    let url = mail.queued::<ResetYourPassword>()[0].mailable().url.clone();
+    let url = emailed_link(&mail);
 
-    app.post("/reset-password")
-        .form([
-            ("token", token_in(&url)),
-            ("email", "alex@example.com"),
-            ("password", "new password"),
-        ])
+    reset_password(&app, token_in(&url), "alex@example.com", "new password")
         .await
         .assert_redirect_to("/");
 

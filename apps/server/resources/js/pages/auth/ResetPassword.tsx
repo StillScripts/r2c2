@@ -1,9 +1,9 @@
-import { Form, Link } from "@inertiajs/react"
-import { Button, buttonVariants } from "@workspace/ui/components/button"
+import { Link } from "@inertiajs/react"
+import { buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { Field } from "@/components/field"
-import { AuthCard } from "@/layouts/auth-layout"
+import { AuthCard, AuthForm } from "@/layouts/auth-layout"
 
 interface ResetPasswordProps {
   token: string
@@ -42,13 +42,13 @@ export default function ResetPassword({
       heading="A fresh start."
       summary="Choose a new password, and you'll go straight back into your loft."
     >
-      <Form
+      <AuthForm
         action="/reset-password"
-        method="post"
         resetOnError={["password"]}
-        className="flex flex-col gap-5"
+        submit="Save and step inside"
+        submitting="Saving…"
       >
-        {({ errors, processing }) => (
+        {(errors) => (
           <>
             <input type="hidden" name="token" value={token} />
             <Field
@@ -71,18 +71,9 @@ export default function ResetPassword({
               hint="At least 8 characters."
               error={errors.password}
             />
-            <Button
-              type="submit"
-              variant="lamp"
-              size="pill-lg"
-              disabled={processing}
-              className="mt-1 w-full"
-            >
-              {processing ? "Saving…" : "Save and step inside"}
-            </Button>
           </>
         )}
-      </Form>
+      </AuthForm>
     </AuthCard>
   )
 }

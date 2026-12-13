@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
-use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,17 @@ pub struct User {
 }
 
 impl User {
+    /// Records that the member owns their address, unless they already proved it.
+    pub async fn mark_email_verified(&mut self) -> laravel::Result<()> {
+        if self.has_verified_email() {
+            return Ok(());
+        }
+        update!(self {
+            email_verified_at: Some(Timestamp::now())
+        })
+        .await
+    }
+
     /// The account with `email`, matched as sign-up stores it: trimmed and lowercased (spec 6.14).
     pub async fn by_email(email: &str) -> laravel::Result<Option<Self>> {
         User::first_where(User::email.eq(email.trim().to_lowercase())).await
