@@ -301,25 +301,31 @@ pub struct NewTheme {
     pub css: String,
 }
 
-/// A site's theme, and what pages can use from it.
+/// What pages can use from a site's theme.
 #[derive(Serialize, JsonSchema)]
-pub struct ThemeDetail {
-    /// The theme as Tailwind input. Empty on a new site.
-    pub css: String,
+pub struct ThemeClasses {
     /// The component classes it declares with @utility, such as btn or card.
     pub components: Vec<String>,
     /// The tokens it declares in @theme, such as --color-brand, which make classes like bg-brand.
     pub tokens: Vec<ThemeToken>,
 }
 
-impl ThemeDetail {
-    fn of(css: String) -> Self {
+impl ThemeClasses {
+    fn of(css: &str) -> Self {
         Self {
-            components: components(&css),
-            tokens: theme_tokens(&css),
-            css,
+            components: components(css),
+            tokens: theme_tokens(css),
         }
     }
+}
+
+/// A site's theme, and what pages can use from it.
+#[derive(Serialize, JsonSchema)]
+pub struct ThemeDetail {
+    /// The theme as Tailwind input. Empty on a new site.
+    pub css: String,
+    #[serde(flatten)]
+    pub classes: ThemeClasses,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -551,20 +557,24 @@ impl Loft {
         Extension(user): Extension<User>,
         Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
     ) -> Result<Json<ThemeDetail>, ToolError> {
-        Ok(Json(ThemeDetail::of(
-            site(&user, &slug, SitePolicy::view).await?.model.draft_css,
-        )))
+        let css = site(&user, &slug, SitePolicy::view).await?.model.draft_css;
+
+        Ok(Json(ThemeDetail {
+            classes: ThemeClasses::of(&css),
+            css,
+        }))
     }
 
     #[tool(
         description = "Replace a site's theme with new Tailwind CSS. Owners only. It's checked first, and \
-                       refused if it doesn't compile. Pages are checked against the new theme when next saved."
+                       refused if it doesn't compile. Pages are checked against the new theme when next saved. \
+                       Returns its component classes and tokens, not the CSS sent."
     )]
     async fn update_theme(
         &self,
         Extension(user): Extension<User>,
         Parameters(NewTheme { site: slug, css }): Parameters<NewTheme>,
-    ) -> Result<Json<ThemeDetail>, ToolError> {
+    ) -> Result<Json<ThemeClasses>, ToolError> {
         let mut site = site_for(
             &user,
             &slug,
@@ -582,7 +592,7 @@ impl Loft {
             )));
         }
 
-        Ok(Json(ThemeDetail::of(css)))
+        Ok(Json(ThemeClasses::of(&css)))
     }
 
     #[tool(

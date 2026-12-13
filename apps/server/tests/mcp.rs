@@ -520,19 +520,25 @@ async fn an_owner_sets_up_the_theme_and_pages_use_it(app: Application) -> larave
             json!({ "css": "", "components": [], "tokens": [] }),
         );
 
-    let theme = json!({
-        "css": THEME,
+    let classes = json!({
         "components": ["btn"],
         "tokens": [{ "name": "--color-brand", "value": "#2f3bff" }],
     });
     call(&app, &token, "update_theme", json!({ "site": site.slug, "css": THEME }))
         .await
         .assert_ok()
-        .assert_json_path("result.structuredContent", theme.clone());
+        .assert_json_path("result.structuredContent", classes);
     call(&app, &token, "get_theme", json!({ "site": site.slug }))
         .await
         .assert_ok()
-        .assert_json_path("result.structuredContent", theme);
+        .assert_json_path(
+            "result.structuredContent",
+            json!({
+                "css": THEME,
+                "components": ["btn"],
+                "tokens": [{ "name": "--color-brand", "value": "#2f3bff" }],
+            }),
+        );
     assert_eq!(Site::find_or_fail(site.id).await?.draft_css, THEME);
 
     Ok(())
