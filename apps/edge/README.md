@@ -31,9 +31,9 @@ Forms post to `SERVER_URL`, so set it to `http://localhost:8000` and give both s
 Redirects (a domain added with `domains:add` as `redirect`) point at `https://` on the
 default port, which nothing listens on locally; check them with `curl -i`.
 
-KV is eventually consistent and the Worker caches pages
-([ADR-011](../../docs/decisions/ADR-011-workers-cache-without-purge.md)), so a domain
-change or a publish can take about 60 seconds to show.
+The Worker caches pages under the site's revision from KV
+([ADR-043](../../docs/decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md)), and KV
+is eventually consistent, so a domain change or a publish can take about 60 seconds to show.
 
 ## Tests
 

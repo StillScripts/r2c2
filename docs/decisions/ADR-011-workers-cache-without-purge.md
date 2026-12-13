@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-043](ADR-043-key-the-edge-cache-on-the-site-revision.md): the site's revision is part of the cache key, so pages stay cached until the next publish and nothing needs purging.
 
 ## Date
 

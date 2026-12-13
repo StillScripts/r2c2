@@ -129,7 +129,7 @@ async fn a_sync_writes_files_then_live_copies_then_routes(app: Application) -> l
         kv_writes(&http),
         json!([{
             "key": format!("host:{}.localhost", site.slug),
-            "value": json!({ "site": id.to_string(), "status": "coming-soon" }).to_string(),
+            "value": json!({ "site": id.to_string(), "status": "coming-soon", "revision": "1" }).to_string(),
         }])
     );
     assert_eq!(Site::find_or_fail(id).await?.synced_revision, 1);
@@ -244,7 +244,7 @@ async fn routes_point_every_verified_domain_at_the_primary(app: Application) -> 
     let mut expected = vec![
         (
             "host:bakery.example".to_owned(),
-            json!({ "site": site.id.to_string(), "status": "live" }),
+            json!({ "site": site.id.to_string(), "status": "live", "revision": site.revision.to_string() }),
         ),
         (format!("host:{}.localhost", site.slug), redirect.clone()),
         ("host:www.bakery.example".to_owned(), redirect),

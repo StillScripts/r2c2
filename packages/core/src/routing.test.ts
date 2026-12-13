@@ -3,16 +3,25 @@ import { redirectLocation, routeEntries, routeEntrySchema } from "./routing"
 
 describe("routeEntrySchema", () => {
   it.each([
-    { site: "s_r2c2", status: "live" },
-    { site: "s_r2c2", status: "coming-soon" },
+    { site: "s_r2c2", status: "live", revision: "7" },
+    { site: "s_r2c2", status: "coming-soon", revision: "7" },
     { redirect: "https://r2c2.dev" },
   ])("accepts %j", (entry) => {
     expect(routeEntrySchema.parse(entry)).toEqual(entry)
   })
 
+  it("gives an entry written before revisions revision 0", () => {
+    expect(routeEntrySchema.parse({ site: "s_r2c2", status: "live" })).toEqual({
+      site: "s_r2c2",
+      status: "live",
+      revision: "0",
+    })
+  })
+
   it.each([
     { site: "s_r2c2", status: "draft" },
     { site: "", status: "live" },
+    { site: "s_r2c2", status: "live", revision: "" },
     { redirect: "not a url" },
     { redirect: "https://r2c2.dev/about" },
     {},
@@ -21,7 +30,7 @@ describe("routeEntrySchema", () => {
   })
 })
 
-const site = { id: "site1", status: "live" as const }
+const site = { id: "site1", status: "live" as const, revision: "3" }
 const active = (
   hostname: string,
   kind: "primary" | "redirect" | "address"
@@ -39,7 +48,7 @@ describe("routeEntries", () => {
         active("www.r2c2.dev", "redirect"),
       ])
     ).toEqual([
-      ["r2c2.dev", { site: "site1", status: "live" }],
+      ["r2c2.dev", { site: "site1", status: "live", revision: "3" }],
       ["www.r2c2.dev", { redirect: "https://r2c2.dev" }],
     ])
   })
@@ -49,7 +58,9 @@ describe("routeEntries", () => {
       routeEntries({ ...site, status: "coming-soon" }, [
         active("r2c2.dev", "primary"),
       ])
-    ).toEqual([["r2c2.dev", { site: "site1", status: "coming-soon" }]])
+    ).toEqual([
+      ["r2c2.dev", { site: "site1", status: "coming-soon", revision: "3" }],
+    ])
   })
 
   it("deletes pending domains and redirects with no active primary", () => {
@@ -73,7 +84,7 @@ describe("routeEntries with a site address", () => {
         active("www.a.dev", "redirect"),
       ])
     ).toEqual([
-      ["a.lofty.page", { site: "site1", status: "live" }],
+      ["a.lofty.page", { site: "site1", status: "live", revision: "3" }],
       ["www.a.dev", { redirect: "https://a.lofty.page" }],
     ])
   })
@@ -86,7 +97,7 @@ describe("routeEntries with a site address", () => {
       ])
     ).toEqual([
       ["a.lofty.page", { redirect: "https://a.dev" }],
-      ["a.dev", { site: "site1", status: "live" }],
+      ["a.dev", { site: "site1", status: "live", revision: "3" }],
     ])
   })
 
@@ -97,7 +108,7 @@ describe("routeEntries with a site address", () => {
         { ...active("a.dev", "primary"), status: "pending" },
       ])
     ).toEqual([
-      ["a.lofty.page", { site: "site1", status: "live" }],
+      ["a.lofty.page", { site: "site1", status: "live", revision: "3" }],
       ["a.dev", null],
     ])
   })

@@ -22,7 +22,8 @@ import {
 } from "@workspace/core"
 import { builtInPage, notFound } from "./responses"
 
-type RendererProps = { siteId: string }
+/** `revision` isn't read: it's here so Workers Cache, which keys on props, keys on it (ADR-043). */
+type RendererProps = { siteId: string; revision: string }
 
 export class Renderer extends WorkerEntrypoint<Cloudflare.Env, RendererProps> {
   get #siteId() {
@@ -63,7 +64,8 @@ export class Renderer extends WorkerEntrypoint<Cloudflare.Env, RendererProps> {
         )) ?? this.#notFound()
       )
     }
-    if (pathname.startsWith(DRAFTS_PREFIX)) {
+    // `/_drafts/` arrives as `/_drafts` once the gateway trims the slash
+    if (`${pathname}/`.startsWith(DRAFTS_PREFIX)) {
       return this.#draft(pathname.slice(DRAFTS_PREFIX.length))
     }
     return this.#page(pathname)

@@ -27,7 +27,7 @@ const putPage = (siteId: string, path = "/") =>
 
 const request = (siteId: string, path: string, init?: RequestInit) =>
   exports
-    .Renderer({ props: { siteId } })
+    .Renderer({ props: { siteId, revision: "1" } })
     .fetch(`https://site.test${path}`, init)
 
 const headersOf = (response: Response) =>
@@ -69,6 +69,7 @@ describe("renderer draft previews", () => {
   })
 
   it.each([
+    "/_drafts",
     `/_drafts/about-us/${HASH}`,
     "/_drafts/about-us/not-a-hash",
     `/_drafts/about-us/${HASH}/extra`,

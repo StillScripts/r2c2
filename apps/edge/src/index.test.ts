@@ -5,7 +5,7 @@ import {
   buildKey,
   draftKey,
   liveKey,
-  type RouteEntry,
+  type StoredRouteEntry,
   routeKey,
 } from "@workspace/core"
 import { describe, expect, it } from "vite-plus/test"
@@ -17,7 +17,11 @@ const route = (host: string, entry: unknown) =>
   env.ROUTES.put(routeKey(host), JSON.stringify(entry))
 
 const live = (host: string, site: string) =>
-  route(host, { site, status: "live" } satisfies RouteEntry)
+  route(host, {
+    site,
+    status: "live",
+    revision: "1",
+  } satisfies StoredRouteEntry)
 
 describe("gateway", () => {
   it("never lets two sites share a page at the same path", async () => {

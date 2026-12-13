@@ -83,7 +83,7 @@ Internal packages ship as source (`exports` point at `src`) and are consumed wit
 1. The site's domain points at Cloudflare and reaches the Worker.
 2. The gateway lowercases the host, strips the port and trailing dot, normalises the path, and drops the query string before calling the renderer, so query variations (tracking parameters, cache-busters) share one cache entry. Pages read nothing from the query; `<site-form>` reads `?sent=` in the browser.
 3. The gateway reads `host:<hostname>` from KV. Unknown host: 404. Redirect entry: 301. `coming-soon`: holding page.
-4. The gateway calls the renderer entrypoint with `props: { siteId }`. Workers Cache keys on path plus props, so sites never share entries. A hit returns here.
+4. The gateway calls the renderer entrypoint with `props: { siteId, revision }`, the revision from the site's KV entry (`"0"` when it has none). Workers Cache keys on path plus props, so sites never share entries, and a new revision starts a fresh cache ([ADR-043](docs/decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md)). A hit returns here.
 5. On a miss, the renderer reads `sites/<siteId>/live/<path>/index.html` from R2 and returns it with the headers in section 5.
 
 **Publishing a page** (on the server; detail in [the server spec §8.2](docs/laravel-rust-spec.md#82-publishing-a-page))
@@ -91,7 +91,7 @@ Internal packages ship as source (`exports` point at `src`) and are consumed wit
 1. Check the house rules (section 12) and stop with readable errors if any fail. Sanitise the HTML, add stable `data-r2c2-id` attributes to elements, and parse the page's outline: title, description and each `<site-form>` with its fields.
 2. Compile the page's Tailwind with the site's theme in the pipeline Worker, and hash it.
 3. Upload `versions/<hash>.html` and `assets/<cssHash>.css` to R2.
-4. In one transaction, point the page at its version, append a release, refresh the form registry and bump the site's revision. A queued job then copies the version to `live/<path>/index.html` and writes the site's KV entries. The edge serves the new page once its cached copy expires, within about a minute (`s-maxage=60`). There's no purge ([ADR-011](docs/decisions/ADR-011-workers-cache-without-purge.md)).
+4. In one transaction, point the page at its version, append a release, refresh the form registry and bump the site's revision. A queued job then copies the version to `live/<path>/index.html` and writes the site's KV entries. The KV entry carries the new revision, so the edge serves the new page as soon as a location reads the entry, within about a minute. There's no purge ([ADR-043](docs/decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md)).
 
 Rollback is step 4 with an older version.
 
@@ -132,14 +132,14 @@ Build files: `/_build/<buildId>/<path>` → `builds/<buildId>/<path>`, decoded b
 
 **Response headers**
 
-| Response      | Cache-Control                                                  | Other                                                                                                              |
-| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Page HTML     | `public, max-age=0, s-maxage=60, stale-while-revalidate=86400` | `cache-tag: site-<id>,page-<pageId>`, `etag: "<hash>"`, CSP, HSTS, `x-content-type-options: nosniff`               |
-| Hashed assets | `public, max-age=31536000, immutable`                          |                                                                                                                    |
-| Build files   | `public, max-age=31536000, immutable`                          | a missing or refused file gets the site's 404                                                                      |
-| Draft preview | `no-store`                                                     | `x-robots-tag: noindex, nofollow`, CSP, HSTS, nosniff; a missing draft gets the site's 404 page with these headers |
-| `/_api/*`     | `no-store`                                                     |                                                                                                                    |
-| 404           | `public, max-age=0, s-maxage=60`                               |                                                                                                                    |
+| Response      | Cache-Control                                           | Other                                                                                                              |
+| ------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Page HTML     | `public, max-age=0, must-revalidate, s-maxage=31536000` | `cache-tag: site-<id>,page-<pageId>`, `etag: "<hash>"`, CSP, HSTS, `x-content-type-options: nosniff`               |
+| Hashed assets | `public, max-age=31536000, immutable`                   |                                                                                                                    |
+| Build files   | `public, max-age=31536000, immutable`                   | a missing or refused file gets the site's 404                                                                      |
+| Draft preview | `no-store`                                              | `x-robots-tag: noindex, nofollow`, CSP, HSTS, nosniff; a missing draft gets the site's 404 page with these headers |
+| `/_api/*`     | `no-store`                                              |                                                                                                                    |
+| 404           | `public, max-age=0, must-revalidate, s-maxage=31536000` |                                                                                                                    |
 
 CSP for pages: `default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; img-src 'self' data:; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`.
 
@@ -148,7 +148,7 @@ CSP for pages: `default-src 'self'; script-src 'self' https://challenges.cloudfl
 - Header `x-r2c2-signature: t=<unix seconds>,v1=<hex HMAC-SHA256>` over `t + "\n" + siteId + "\n" + method + "\n" + path + "\n" + sha256(body)`.
 - Header `x-r2c2-site: <siteId>`.
 - The server rejects missing, invalid, or older than 60 seconds. One shared secret, `R2C2_SIGNING_SECRET`, in the Worker's secrets and the server's `.env`.
-- A future purge route would use the same scheme in the other direction (server → Worker); there's none yet (ADR-011).
+- Nothing is signed in the other direction (server → Worker): a publish needs no purge (ADR-043).
 
 **Enquiry API**
 
@@ -241,7 +241,7 @@ Workers Cache launched in July 2026. Before building on it, confirm:
 
 If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and zone-level purge by tag. Either way, record the decision as an ADR in `docs/decisions/`.
 
-**Result:** 1 and 3 hold, but 2 failed on `workers.dev`: the purge reported success and cleared nothing. [ADR-011](docs/decisions/ADR-011-workers-cache-without-purge.md) keeps Workers Cache without purge for milestone 1 and re-tests purge on a custom domain at T23.
+**Result:** 1 and 3 hold, but 2 failed on `workers.dev`: the purge reported success and cleared nothing. [ADR-011](docs/decisions/ADR-011-workers-cache-without-purge.md) keeps Workers Cache without purge for milestone 1 and re-tests purge on a custom domain at T23. [ADR-043](docs/decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md) later replaced it: the site's revision is part of the cache key, so no purge is needed.
 
 ## 11. Later specs (outlines)
 

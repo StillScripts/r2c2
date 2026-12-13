@@ -1,6 +1,7 @@
 ---
 title: Add Lofty's public home page
 created: 2026-12-06
+completed: 2026-12-13
 plan: docs/plans/add-lofty-public-home-page.md
 ---
 

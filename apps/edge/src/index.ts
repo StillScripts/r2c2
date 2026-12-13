@@ -53,7 +53,7 @@ async function route(
   url.pathname = path
   url.search = ""
   return ctx.exports
-    .Renderer({ props: { siteId: entry.site } })
+    .Renderer({ props: { siteId: entry.site, revision: entry.revision } })
     .fetch(new Request(url, request))
 }
 

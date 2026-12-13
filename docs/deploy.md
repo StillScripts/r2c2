@@ -73,14 +73,15 @@ It reads `R2C2_SIGNING_SECRET` and `TURNSTILE_SITE_KEY` from `/srv/r2c2/shared/.
 
 ### 6. GitHub ✋
 
-Create a Cloudflare API token for deploys from the **Edit Cloudflare Workers** template, on your account and with its zone policy changed from all zones to **Specific zone › `lofty.page`**. The deploys need its Workers Scripts and Workers Routes permissions; the rest come with the template.
+Create a Cloudflare API token for deploys from the **Edit Cloudflare Workers** template, on your account and with its zone policy changed from all zones to **Specific zone › `lofty.page`**. The deploys need its Workers Scripts and Workers Routes permissions; the rest come with the template. It also needs to purge the cache: after each release the deploy purges `https://lofty.page/`, which Cloudflare otherwise keeps for a year (step 11). The token is an account token (`r2c2_ci_deploy`, under **Manage account → Account API tokens**, not My Profile). Edit it, open its `lofty.page` policy, search the permission groups for "purge", tick **Cache & Performance → Cache → Purge**, and save. The token's value doesn't change.
 
 Do this only once the zone is **Active**, because the edge deploy fails while its routes point at a zone that doesn't exist yet. Then, in the repo's **Settings › Environments**, create `production`, limit its deployment branches to `master`, and add:
 
-| Kind     | Name                    | Value                  |
-| -------- | ----------------------- | ---------------------- |
-| Secret   | `CLOUDFLARE_API_TOKEN`  | the deploy token above |
-| Variable | `CLOUDFLARE_ACCOUNT_ID` | the account id         |
+| Kind     | Name                    | Value                                                       |
+| -------- | ----------------------- | ----------------------------------------------------------- |
+| Secret   | `CLOUDFLARE_API_TOKEN`  | the deploy token above                                      |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | the account id                                              |
+| Variable | `CLOUDFLARE_ZONE_ID`    | the `lofty.page` zone id, from the zone's **Overview** page |
 
 ### 7. The pipeline's secret ✋
 
@@ -272,9 +273,17 @@ To rebuild the VM, create a new one, update the tunnel's token if you made a new
 
 - **Rule name:** `Home page`
 - **When incoming requests match:** a custom filter expression, `(http.host eq "lofty.page" and http.request.uri.path eq "/")`
-- **Then:** Cache eligibility **Eligible for cache**. Leave Edge TTL and Browser TTL on **Use cache-control header if present**, so the app's `Cache-Control` decides: an hour at Cloudflare, and stale copies for a week if the VM is down.
+- **Then:** Cache eligibility **Eligible for cache**. Leave Edge TTL and Browser TTL on **Use cache-control header if present**, so the app's `Cache-Control` decides: Cloudflare keeps the page until the deploy workflow purges it after a release (step 6), and serves stale copies for a week if the VM is down.
 
 Only `/` matches, so no Loft page can ever be cached. The Loft lives at `/home` and sends `x-robots-tag: noindex`.
+
+### 12. Give every site a revision ✋
+
+The edge caches a site's pages under its revision, which comes from the site's KV entry ([ADR-043](decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md)), so a publish starts a fresh cache. Entries written before that have no revision and share revision `0` until the site's next sync. Once, after the release that added revisions, sync every site from `/srv/r2c2/current` on the VM:
+
+```bash
+./server edge:sync --all
+```
 
 ## First deploy
 
@@ -294,20 +303,13 @@ curl -sI https://www.lofty.page/about | grep -iE '^(HTTP|location)'   # 301 to h
 curl -sI https://nobody.lofty.page/ | head -1                   # 404
 curl -sI https://lofty.page/up | head -1                        # 200, the Laravel app
 curl -sI https://lofty.page/ | grep -i cf-cache-status        # HIT on the second request (step 11)
+curl -s https://r2c2.lofty.page/ | head -c 300; curl -s https://<another-site>.lofty.page/ | head -c 300   # different pages: sites never share a cache entry
 ```
 
 - Send the contact form on `r2c2.lofty.page` and check the enquiry email arrives (in Resend's test inbox while `RESEND_TEST_MODE=true`). `journalctl -u r2c2-server -f` shows the `POST /api/enquiries`.
-- Change a page over MCP, publish it, and see the change live.
+- Change a page over MCP, publish it, and see the change live within a minute, with `cf-cache-status: MISS` on the first request after the publish and `HIT` after it.
 - Sign out of the Loft and back in.
 
-## Cache purge re-test
+## Cache purge
 
-[ADR-011](decisions/ADR-011-workers-cache-without-purge.md) parked purge after it failed on `workers.dev`. To re-test on the zone (from `apps/edge`):
-
-```bash
-vp run spike:deploy:zone                 # route spike.lofty.page/*, more specific than *.lofty.page/*
-vp run spike:check -- https://spike.lofty.page
-vp run spike:delete
-```
-
-If purge works, bring back `add-signed-purge-route` (T08) and replace ADR-011.
+Nothing purges a site's pages: each publish moves the site to a new revision, and the edge caches pages under it ([ADR-043](decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md), which replaced ADR-011). To make the edge drop a site's cached pages by hand, sync it: `./server edge:sync <slug>` always bumps the revision. A hand edit in R2 stays hidden behind the cache until then, so don't make one without syncing.
