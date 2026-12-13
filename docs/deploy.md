@@ -34,7 +34,7 @@ vp exec wrangler kv namespace create R2C2_ROUTES_PROD   # put its id in env.prod
 
 ### 3. Email ✋
 
-In Resend, add the domain `mail.lofty.page` and copy the records it lists into the zone, typing names without the `lofty.page` suffix. They were a DKIM `TXT` (`resend._domainkey.mail`), two `CNAME`s for SPF and bounces (`send.mail`, `rsend.mail`) and an optional DMARC `TXT` (`_dmarc`). Set both CNAMEs to **DNS only**: Cloudflare proxies new CNAMEs by default, and a proxied one never verifies. Verification took a few minutes.
+In Resend, add the domain `mail.lofty.page` and copy the records it lists into the zone, typing names without the `lofty.page` suffix. They were a DKIM `TXT` (`resend._domainkey.mail`), two `CNAME`s for SPF and bounces (`send.mail`, `rsend.mail`) and an optional DMARC `TXT` (`_dmarc`). Use the DMARC record below instead of Resend's: a domain with two `_dmarc` records has no working policy. Set both CNAMEs to **DNS only**: Cloudflare proxies new CNAMEs by default, and a proxied one never verifies. Verification took a few minutes.
 
 Then create an API key with **Sending access** on `mail.lofty.page` only.
 
@@ -96,7 +96,7 @@ Only the Laravel server uses this secret, so if the value is lost, run the comma
 
 ### 8. The Laravel server's enquiry settings ✋
 
-The server takes enquiries at `POST /api/enquiries`, signed by the edge. Its `R2C2_SIGNING_SECRET` (step 10) is the source of the edge's copy, which step 5 sets. Without it, intake answers 503. Enquiry and verification emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS=noreply@mail.lofty.page`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. To keep email out of junk folders, see step 3. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there through its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`.
+The server takes enquiries at `POST /api/enquiries`, signed by the edge. Its `R2C2_SIGNING_SECRET` (step 10) is the source of the edge's copy, which step 5 sets. Without it, intake answers 503. Enquiry and verification emails go through the `resend` mailer: set `MAIL_MAILER=resend`, `RESEND_API_KEY` and `MAIL_FROM_ADDRESS`. Set `RESEND_TEST_MODE=false` only once `mail.lofty.page` verifies. Until then, every email goes to Resend's test inbox. To keep email out of junk folders, see step 3. Intake rate-limits each site through the cache, so use the database or Redis cache store rather than memory. The edge posts there through its `SERVER_URL` var, in `apps/edge/wrangler.jsonc`.
 
 ### 9. Laravel staff commands
 
