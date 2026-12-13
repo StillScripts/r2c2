@@ -89,7 +89,7 @@ pub struct DomainSummary {
     pub address: bool,
     /// The records that point the domain at Lofty: none for the address.
     pub dns: Vec<DnsRecord>,
-    /// Where visitors to it go: the primary domain, until `set_primary_domain` makes this one
+    /// Where visitors to it go, as a URL: the primary domain, until `set_primary_domain` makes this one
     /// primary. None while it serves the site, or while it can't be reached yet.
     pub redirects_to: Option<String>,
     /// Why it's still pending.
@@ -120,7 +120,7 @@ impl DomainSummary {
             } else {
                 dns_records(&domain.hostname)
             },
-            redirects_to: redirects.then(|| primary.to_owned()),
+            redirects_to: redirects.then(|| format!("https://{primary}")),
             problem: domain.problem.clone(),
         }
     }
