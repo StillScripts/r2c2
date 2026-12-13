@@ -8,7 +8,7 @@ Let an owner move a site from its lofty.page address to a domain of their own, t
 
 Before PR 1 merges (its deploy adds the `*/*` Worker route):
 
-- [ ] Add the Workers route `lofty.page/*` with Worker **None** on the `lofty.page` zone (`docs/deploy.md` step 13.1), so the Loft stays off the edge.
+- [x] Add the Workers route `lofty.page/*` with Worker **None** on the `lofty.page` zone (`docs/deploy.md` step 13.1), so the Loft stays off the edge.
 - [ ] Check that the deploy token's Workers Routes permission covers `*/*`.
 
 After PR 1 merges (`docs/deploy.md` step 13):
