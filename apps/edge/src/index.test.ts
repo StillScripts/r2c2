@@ -35,6 +35,20 @@ describe("gateway", () => {
     }
   })
 
+  // Workers Cache doesn't run in tests, so that a revision starts a fresh cache is checked after
+  // deploy (docs/deploy.md)
+  it("serves a site whose entry carries its revision", async () => {
+    await route("revised.test", {
+      site: "site_rev",
+      status: "live",
+      revision: "7",
+    } satisfies RouteEntry)
+    await env.SITES.put(liveKey("site_rev", "/"), "<p>Home</p>")
+    expect(await (await get("https://revised.test/")).text()).toBe(
+      "<p>Home</p>"
+    )
+  })
+
   it("renders the site from KV, normalising the host and path", async () => {
     await live("normalised.test", "site_n")
     await env.SITES.put(liveKey("site_n", "/about"), "<p>About</p>")

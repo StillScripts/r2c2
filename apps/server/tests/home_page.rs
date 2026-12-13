@@ -27,7 +27,7 @@ async fn cloudflare_can_cache_the_home_page(app: Application) {
 
     response
         .assert_header_contains("cache-control", "public")
-        .assert_header_contains("cache-control", "s-maxage=3600")
+        .assert_header_contains("cache-control", "s-maxage=31536000")
         .assert_header_missing("set-cookie")
         .assert_header_missing("x-robots-tag");
 }

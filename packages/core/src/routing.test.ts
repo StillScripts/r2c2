@@ -5,6 +5,7 @@ describe("routeEntrySchema", () => {
   it.each([
     { site: "s_r2c2", status: "live" },
     { site: "s_r2c2", status: "coming-soon" },
+    { site: "s_r2c2", status: "live", revision: "7" },
     { redirect: "https://r2c2.dev" },
   ])("accepts %j", (entry) => {
     expect(routeEntrySchema.parse(entry)).toEqual(entry)
@@ -13,6 +14,7 @@ describe("routeEntrySchema", () => {
   it.each([
     { site: "s_r2c2", status: "draft" },
     { site: "", status: "live" },
+    { site: "s_r2c2", status: "live", revision: "" },
     { redirect: "not a url" },
     { redirect: "https://r2c2.dev/about" },
     {},

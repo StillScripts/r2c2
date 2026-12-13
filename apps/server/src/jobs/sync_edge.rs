@@ -132,7 +132,8 @@ async fn sync(edge: &Edge, site: &Site) -> laravel::Result<()> {
 }
 
 /// The KV entries each of the site's hostnames should hold, as `routeEntries` in
-/// `packages/core/src/routing.ts` builds them: the KV writes and the keys to delete.
+/// `packages/core/src/routing.ts` builds them: the KV writes and the keys to delete. The site's
+/// entry carries its revision, which the edge caches pages under (ADR-043).
 async fn routes(site: &Site) -> laravel::Result<(Vec<(String, String)>, Vec<String>)> {
     let domains = site.domains().get().await?;
     let address = site.address_hostname();
@@ -153,7 +154,7 @@ async fn routes(site: &Site) -> laravel::Result<(Vec<(String, String)>, Vec<Stri
         let key = route_key(&domain.hostname);
         let entry = match primary {
             Some(primary) if domain.verified_at.is_some() => Some(if primary.id == domain.id {
-                json!({ "site": site.id.to_string(), "status": status })
+                json!({ "site": site.id.to_string(), "status": status, "revision": site.revision.to_string() })
             } else {
                 json!({ "redirect": format!("https://{}", primary.hostname) })
             }),

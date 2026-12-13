@@ -4,6 +4,9 @@ export const routeEntrySchema = z.union([
   z.object({
     site: z.string().min(1),
     status: z.enum(["live", "coming-soon"]),
+    // The site's revision: part of the edge cache key, so a publish starts a fresh cache (ADR-043).
+    // Entries written before it existed have none.
+    revision: z.string().min(1).optional(),
   }),
   z.object({
     redirect: z

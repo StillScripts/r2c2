@@ -21,6 +21,13 @@ const HTML_SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
 }
 
+/**
+ * A site's pages and 404: browsers check back every visit, and the edge keeps them until the
+ * site's next revision, which is part of the cache key (ADR-043).
+ */
+const UNTIL_NEXT_REVISION =
+  "public, max-age=0, must-revalidate, s-maxage=31536000"
+
 const htmlHeaders = (cacheControl: string, tags: string[]) => ({
   "cache-control": cacheControl,
   "cache-tag": tags.join(","),
@@ -32,15 +39,15 @@ export const pageHeaders = (page: {
   pageId: string
   hash: string
 }) => ({
-  ...htmlHeaders(
-    "public, max-age=0, s-maxage=60, stale-while-revalidate=86400",
-    [siteTag(page.siteId), pageTag(page.pageId)]
-  ),
+  ...htmlHeaders(UNTIL_NEXT_REVISION, [
+    siteTag(page.siteId),
+    pageTag(page.pageId),
+  ]),
   etag: `"${page.hash}"`,
 })
 
 export const notFoundHeaders = (siteId: string) =>
-  htmlHeaders("public, max-age=0, s-maxage=60", [siteTag(siteId)])
+  htmlHeaders(UNTIL_NEXT_REVISION, [siteTag(siteId)])
 
 export const comingSoonHeaders = (siteId: string) => ({
   ...htmlHeaders("public, max-age=0, s-maxage=60", [siteTag(siteId)]),

@@ -15,8 +15,7 @@ describe("response headers", () => {
     expect(
       pageHeaders({ siteId: "s_r2c2", pageId: "p_home", hash: "abc" })
     ).toEqual({
-      "cache-control":
-        "public, max-age=0, s-maxage=60, stale-while-revalidate=86400",
+      "cache-control": "public, max-age=0, must-revalidate, s-maxage=31536000",
       "cache-tag": "site-s_r2c2,page-p_home",
       etag: '"abc"',
       "content-type": "text/html; charset=utf-8",
@@ -32,9 +31,9 @@ describe("response headers", () => {
     )
   })
 
-  it("caches 404s briefly under the site tag", () => {
+  it("caches 404s like pages, under the site tag", () => {
     expect(notFoundHeaders("s_r2c2")).toMatchObject({
-      "cache-control": "public, max-age=0, s-maxage=60",
+      "cache-control": "public, max-age=0, must-revalidate, s-maxage=31536000",
       "cache-tag": "site-s_r2c2",
       "x-content-type-options": "nosniff",
     })
