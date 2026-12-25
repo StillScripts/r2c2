@@ -4,8 +4,7 @@ use laravel::{Error, db};
 
 /// Whether these arguments run the server or the queue worker, which can't work on an old schema.
 /// Every other command still runs, `migrate` above all.
-pub fn needed_by(arguments: impl IntoIterator<Item = String>) -> bool {
-    let arguments: Vec<_> = arguments.into_iter().collect();
+pub fn needed_by(arguments: &[String]) -> bool {
     if arguments
         .iter()
         .any(|argument| matches!(argument.as_str(), "-h" | "--help" | "-V" | "--version"))
@@ -42,18 +41,17 @@ pub async fn refuse_pending() -> laravel::Result<()> {
 
 async fn pending() -> laravel::Result<Vec<&'static str>> {
     let ran: HashSet<String> = if db::default_connection()?.schema().has_table("migrations").await? {
-        db::query!("SELECT migration FROM migrations")
-            .select()
+        db::table("migrations")
+            .pluck::<String>("migration")
             .await?
-            .iter()
-            .map(|row| row.try_get("migration"))
-            .collect::<Result<_, _>>()?
+            .into_iter()
+            .collect()
     } else {
         HashSet::new()
     };
 
     Ok(env!("MIGRATIONS")
-        .split(',')
+        .split_terminator(',')
         .filter(|name| !ran.contains(*name))
         .collect())
 }

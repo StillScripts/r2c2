@@ -44,7 +44,7 @@ async fn a_newer_database_is_accepted_so_a_release_can_roll_back(_app: Applicati
 
 #[test]
 fn only_the_server_and_the_queue_worker_need_every_migration() {
-    let needed = |line: &str| needed_by(line.split_whitespace().map(str::to_owned));
+    let needed = |line: &str| needed_by(&line.split_whitespace().map(str::to_owned).collect::<Vec<_>>());
 
     for line in ["", "serve", "--port 8080", "-q", "queue:work --once", "-nv queue:work"] {
         assert!(needed(line), "`{line}` should check");

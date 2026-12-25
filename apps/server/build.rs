@@ -12,6 +12,7 @@ fn migrations() -> Vec<String> {
         .expect("database/migrations is readable")
         .map(|entry| entry.expect("a directory entry").file_name())
         .filter_map(|name| Some(name.to_str()?.strip_suffix(".rs")?.to_owned()))
+        .filter(|name: &String| !name.starts_with('.'))
         .collect();
     names.sort();
     names
