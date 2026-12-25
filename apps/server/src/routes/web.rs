@@ -8,7 +8,7 @@ use laravel::inertia;
 use crate::http::middleware::{HandleInertiaRequests, noindex};
 
 use crate::http::handlers::{
-    access_tokens, home, media, pages, password_resets, registration, session, sites, verification, welcome,
+    access_tokens, domains, home, media, pages, password_resets, registration, session, sites, verification, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -59,6 +59,9 @@ pub fn routes(route: &mut Router) {
             route.get("/sites/{site}", sites::show);
             route.post("/sites/{site}/media", media::store);
             route.delete("/sites/{site}/media/{file}", media::destroy);
+            route.post("/sites/{site}/domains", domains::store);
+            route.put("/sites/{site}/domains/{domain}", domains::update);
+            route.delete("/sites/{site}/domains/{domain}", domains::destroy);
             route.get("/sites/{site}/pages/{page}", pages::show);
             route.get("/sites/{site}/pages/{page}/preview", pages::preview);
             route.post("/access-tokens", access_tokens::store);

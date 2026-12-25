@@ -87,6 +87,8 @@ pub struct DomainSummary {
     pub state: DomainState,
     /// Whether this is the site's own address, which it keeps for life.
     pub address: bool,
+    /// Whether it's a root domain like example.com, which only ever redirects (ADR-045).
+    pub root: bool,
     /// The records that point the domain at Lofty: none for the address.
     pub dns: Vec<DnsRecord>,
     /// Where visitors to it go, as a URL: the primary domain, until `set_primary_domain` makes this one
@@ -108,13 +110,14 @@ impl DomainSummary {
             DomainState::Redirect
         };
 
-        let redirects =
-            state == DomainState::Redirect || (state == DomainState::Pending && is_root_domain(&domain.hostname));
+        let root = !address && is_root_domain(&domain.hostname);
+        let redirects = state == DomainState::Redirect || (state == DomainState::Pending && root);
 
         Self {
             hostname: domain.hostname.clone(),
             state,
             address,
+            root,
             dns: if address {
                 Vec::new()
             } else {
