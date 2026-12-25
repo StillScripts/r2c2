@@ -21,14 +21,19 @@ async fn tokens(app: &Application) -> Vec<String> {
         .collect()
 }
 
+async fn account(email: &str) -> laravel::Result<User> {
+    Ok(User::by_email(email).await?.expect("the account"))
+}
+
+async fn test_site() -> laravel::Result<Site> {
+    Ok(Site::first_where(Site::slug.eq("mcp-test")).await?.expect("the site"))
+}
+
 async fn roles() -> laravel::Result<Vec<Option<Role>>> {
-    let site = Site::first_where(Site::slug.eq("mcp-test")).await?.expect("the site");
+    let site = test_site().await?;
     let mut roles = Vec::new();
     for email in EMAILS {
-        roles.push(
-            site.role_of(&User::by_email(email).await?.expect("the account"))
-                .await?,
-        );
+        roles.push(site.role_of(&account(email).await?).await?);
     }
     Ok(roles)
 }
@@ -49,9 +54,10 @@ async fn it_makes_an_owner_an_editor_and_a_stranger_with_tokens(app: Application
 #[laravel::test]
 async fn running_it_again_resets_roles_and_replaces_tokens(app: Application) -> laravel::Result<()> {
     let old = tokens(&app).await;
-    let site = Site::first_where(Site::slug.eq("mcp-test")).await?.expect("the site");
-    let [owner, editor, stranger] = EMAILS.map(User::by_email);
-    let (owner, editor, stranger) = (owner.await?.unwrap(), editor.await?.unwrap(), stranger.await?.unwrap());
+    let site = test_site().await?;
+    let owner = account("mcp-owner@example.com").await?;
+    let editor = account("mcp-editor@example.com").await?;
+    let stranger = account("mcp-stranger@example.com").await?;
     site.change_role(&editor, Role::Owner, None).await?.unwrap();
     site.remove_member(&owner, None).await?.unwrap();
     site.add_member(&stranger, Role::Editor, None).await?.unwrap();
