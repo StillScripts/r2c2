@@ -12,6 +12,7 @@ pub mod listeners;
 pub mod mail;
 pub mod mcp;
 pub mod media;
+pub mod migrations;
 pub mod models;
 pub mod publishing;
 pub mod routes;
