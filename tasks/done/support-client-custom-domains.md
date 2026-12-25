@@ -1,6 +1,7 @@
 ---
 title: Support client domains through Cloudflare for SaaS
 created: 2026-10-24
+completed: 2026-12-25
 plan: docs/plans/support-client-custom-domains.md
 ---
 
@@ -25,6 +26,6 @@ Then:
 
 After PR 2 merges:
 
-- [ ] Open R2C2's site page in the Loft (https://lofty.page/sites/r2c2) and check the Domains section shows `www.r2c2.site` as primary and `r2c2.site` redirecting to it.
+- [x] Open R2C2's site page in the Loft (https://lofty.page/sites/r2c2) and check the Domains section shows `www.r2c2.site` as primary and `r2c2.site` redirecting to it.
 
 Related: [ADR-044](../../docs/decisions/ADR-044-serve-client-domains-through-cloudflare-for-saas.md), [ADR-015](../../docs/decisions/ADR-015-give-each-site-a-lofty-page-address.md)
