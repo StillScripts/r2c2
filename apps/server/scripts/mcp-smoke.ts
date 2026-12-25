@@ -1,4 +1,4 @@
-import { deepEqual, equal, match } from "node:assert/strict"
+import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { once } from "node:events"
@@ -16,14 +16,16 @@ import {
 } from "@modelcontextprotocol/client"
 import { parseRequest, respond } from "@workspace/html/pipeline"
 
-// Runs the MCP access rules against a real server over HTTP, on a fresh database, as the three
-// accounts `mcp:test-accounts` makes. tests/mcp.rs covers the rules in process and in more
-// detail; this catches what only a running server shows, such as a missing migration.
-// Usage: vp run --filter server mcp:smoke
+// Runs the MCP access rules over HTTP as the three accounts `mcp:test-accounts` makes.
+// tests/mcp.rs covers the rules in process, with a fake pipeline. This adds what it can't: the
+// built server and its commands on a fresh database file, the official client, and the real
+// Tailwind and structure checks.
 
 const SITE = "mcp-test"
 const OWNER = "mcp-owner@example.com"
 const EDITOR = "mcp-editor@example.com"
+const ABOUT = { site: SITE, path: "/about" }
+const OWNERS_ONLY = /^Only the site's owners can /
 const LAST_OWNER = "A site needs an owner. Make someone else an owner first."
 
 const THEME = `@theme {
@@ -54,13 +56,12 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
       sites: [{ name: "MCP Test", slug: SITE, role: "owner" }],
     })
     await owner.answer("update_theme", { site: SITE, css: THEME })
-    const about = { site: SITE, path: "/about" }
-    const saved = await owner.answer("create_page", {
-      ...about,
+    const saved = await owner.answer<{ warnings: string[] }>("create_page", {
+      ...ABOUT,
       html: page("About us"),
     })
     deepEqual(saved.warnings, [])
-    await owner.answer("publish_page", about)
+    await owner.answer("publish_page", ABOUT)
   })
 
   await step("a page that breaks the rules is refused", async () => {
@@ -74,13 +75,13 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
     })
     match(refusal, /no-style/)
     match(refusal, /allowed-tags/)
+    match(refusal, /heading-level/)
   })
 
   await step("the owner renames the site", async () => {
-    const renamed = { name: "Test Bakery", slug: SITE, role: "owner" }
     deepEqual(
       await owner.answer("rename_site", { site: SITE, name: "Test Bakery" }),
-      renamed
+      { name: "Test Bakery", slug: SITE, role: "owner" }
     )
     equal(
       await owner.refusal("rename_site", { site: SITE, name: "" }),
@@ -107,11 +108,15 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
     deepEqual(await editor.answer("list_sites"), {
       sites: [{ name: "Test Bakery", slug: SITE, role: "editor" }],
     })
-    const about = { site: SITE, path: "/about" }
-    const { releases } = await editor.answer("get_page_history", about)
-    await editor.answer("update_page", { ...about, html: page("Our bakers") })
-    await editor.answer("publish_page", about)
-    const { version } = await editor.answer("rollback_page", about)
+    const { releases } = await editor.answer<{
+      releases: { version: string }[]
+    }>("get_page_history", ABOUT)
+    await editor.answer("update_page", { ...ABOUT, html: page("Our bakers") })
+    await editor.answer("publish_page", ABOUT)
+    const { version } = await editor.answer<{ version: string }>(
+      "rollback_page",
+      ABOUT
+    )
     equal(version, releases[0].version)
   })
 
@@ -125,10 +130,7 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
       ["remove_member", { email: OWNER }],
     ]
     for (const [tool, args] of settings) {
-      match(
-        await editor.refusal(tool, { site: SITE, ...args }),
-        /^Only the site's owners can /
-      )
+      match(await editor.refusal(tool, { site: SITE, ...args }), OWNERS_ONLY)
     }
   })
 
@@ -143,15 +145,19 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
   })
 
   await step("ownership changes hands", async () => {
-    for (const [email, role] of [
-      [EDITOR, "owner"],
-      [OWNER, "editor"],
-    ]) {
-      await owner.answer("change_member_role", { site: SITE, email, role })
-    }
+    await owner.answer("change_member_role", {
+      site: SITE,
+      email: EDITOR,
+      role: "owner",
+    })
+    await owner.answer("change_member_role", {
+      site: SITE,
+      email: OWNER,
+      role: "editor",
+    })
     match(
       await owner.refusal("remove_member", { site: SITE, email: EDITOR }),
-      /^Only the site's owners can /
+      OWNERS_ONLY
     )
     await onlyOwnerIsKept(editor, EDITOR)
     await editor.answer("remove_member", { site: SITE, email: OWNER })
@@ -191,12 +197,13 @@ async function connect(url: URL, token: string) {
       .map((block) => (block.type === "text" ? block.text : ""))
       .join("\n")
     equal(result.isError ?? false, refused, `${tool} answered: ${text}`)
-    return text
+    return { text, content: result.structuredContent }
   }
   return {
-    answer: async (tool: string, args: Arguments = {}) =>
-      JSON.parse(await call(tool, args, false)),
-    refusal: (tool: string, args: Arguments) => call(tool, args, true),
+    answer: async <T = unknown>(tool: string, args: Arguments = {}) =>
+      (await call(tool, args, false)).content as T,
+    refusal: async (tool: string, args: Arguments) =>
+      (await call(tool, args, true)).text,
     close: () => client.close(),
   }
 }
@@ -286,7 +293,7 @@ try {
     const deadline = Date.now() + 30_000
     while (!(await fetch(`${origin}/up`).catch(() => null))?.ok) {
       equal(server.exitCode, null, "the server exited")
-      equal(Date.now() < deadline, true, "/up didn't answer in 30 seconds")
+      ok(Date.now() < deadline, "/up didn't answer in 30 seconds")
       await sleep(100)
     }
   })
