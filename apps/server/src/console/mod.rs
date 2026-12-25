@@ -1,6 +1,7 @@
 mod domains;
 mod edge_sync;
 mod inspire;
+mod mcp;
 mod sites;
 
 use laravel::schedule::{self, Schedule};

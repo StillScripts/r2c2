@@ -20,6 +20,7 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 
 - Run tests: `vp run rust:test`, or `cargo test posts` to filter by name
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
+- Test MCP by hand as an owner, an editor and a non-member: `cargo run -- mcp:test-accounts` (local only), then follow [`docs/mcp-checklist.md`](docs/mcp-checklist.md)
 - Lint Rust: `vp run rust:check` (`cargo fmt --check` and clippy with warnings as errors, as CI runs them)
 - Format Rust: `cargo fmt`
 - Typecheck frontend: `npm run types:check`
