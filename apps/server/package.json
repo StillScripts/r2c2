@@ -14,7 +14,8 @@
     "check": "vp check",
     "check:fix": "vp check --fix",
     "rust:check": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
-    "rust:test": "cargo test --locked"
+    "rust:test": "cargo test --locked",
+    "mcp:smoke": "vpx scripts/mcp-smoke.ts"
   },
   "dependencies": {
     "@inertiajs/react": "^3.8.0",
@@ -32,7 +33,9 @@
     "vite": "catalog:"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "catalog:",
     "@types/node": "^22.13.5",
+    "@workspace/html": "workspace:*",
     "concurrently": "^10.0.6",
     "laravel-vite-plugin": "^3.2.0",
     "nodemon": "3.1.11",

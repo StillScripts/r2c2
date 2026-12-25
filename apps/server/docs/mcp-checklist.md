@@ -1,6 +1,6 @@
 # Manual MCP checklist
 
-A pass over the MCP server's access rules with a real assistant, as an owner, an editor and someone who isn't on the site. `tests/mcp.rs` covers the same rules in process (`an_owner_and_an_editor_work_through_the_access_rules`). This pass also checks the running server, its database, and how the refusals read to an assistant.
+A pass over the MCP server's access rules with a real assistant, as an owner, an editor and someone who isn't on the site. `tests/mcp.rs` covers the same rules in process (`an_owner_and_an_editor_work_through_the_access_rules`). `vp run --filter server mcp:smoke` runs most of them against a real server on a fresh database. This pass uses your own local database, and shows how the refusals read to an assistant.
 
 ## Set up
 
