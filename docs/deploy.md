@@ -250,6 +250,8 @@ journalctl -u litestream -u cloudflared --since today
 ls -lt /srv/r2c2/releases                                       # the last 5 releases, newest first
 ```
 
+The server and the queue worker refuse to start while their release has migrations the database hasn't run, and the error in `journalctl -u r2c2-server` (or `-u r2c2-queue`) names them. `release.sh` migrates first, so a deploy only meets this if that step was skipped: run `./server migrate --force` in `/srv/r2c2/current` as `r2c2`. A database ahead of the release is fine, so a rollback still starts.
+
 To roll back, run an older release's own `release.sh`. It switches to that release, restarts and checks `/up`, as a deploy does. The older binary then runs against the newer schema, so check that the migrations in between are additive:
 
 ```bash

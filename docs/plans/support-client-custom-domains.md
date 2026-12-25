@@ -126,7 +126,7 @@ The project owner moved the R2C2 site as an ordinary owner would, with an agent 
 - [x] Watch both domains go from pending to verified without asking anyone, then make `www.r2c2.site` primary.
 - [x] Check that `r2c2.site` and `r2c2.lofty.page` redirect to `https://www.r2c2.site`, and that a form posts from it. The enquiry arrived, in junk, as the first email from the noreply sender.
 - [x] Note anything confusing or slow, and fix it or file a task for it. Fixed along the way: the CAA records each kind of domain needs, the wording for a verified domain that isn't primary yet, and `redirects_to` as a full https URL.
-- [ ] Once PR 2 is live, check R2C2's Domains section in the Loft shows `www.r2c2.site` as primary and `r2c2.site` redirecting.
+- [x] Once PR 2 is live, check R2C2's Domains section in the Loft shows `www.r2c2.site` as primary and `r2c2.site` redirecting.
 
 ## Testing
 
