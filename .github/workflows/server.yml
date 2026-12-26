@@ -49,3 +49,8 @@ jobs:
           cache-on-failure: true
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      # Reuses the server cargo test just built
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          cache: true
+      - run: vp run --filter server mcp:smoke

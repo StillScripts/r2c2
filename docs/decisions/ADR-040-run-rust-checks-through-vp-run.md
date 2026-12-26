@@ -43,7 +43,7 @@ This replaces ADR-030's "so `vp check` and `vp test` still cover the whole repo"
 ## Consequences
 
 - A green `vp check` and `vp test` still says nothing about Rust. CI's `server.yml` is the gate, and AGENTS.md tells agents to run the scripts when they change the server or what it depends on.
-- `server.yml` runs the same cargo commands as the scripts, not the scripts themselves, so its Rust job needs no Node and keeps its cache step between format and clippy. A change to the flags goes in both places.
+- `server.yml` runs the same cargo commands as the scripts, not the scripts themselves, so its Rust job needs no Node and keeps its cache step between format and clippy. (Since 2026-12-25 the job ends with `mcp:smoke`, which does set up Node, after the cargo steps.) A change to the flags goes in both places.
 - Anyone who commits a `.rs` file needs `rustfmt` installed. Only people working on the server do that, and they have Rust anyway.
 
 ## Related
