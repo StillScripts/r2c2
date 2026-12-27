@@ -7,6 +7,9 @@ pub mod parity;
 use app::models::{Page, PageVersion, Site, Stylesheet, Theme};
 use laravel::Application;
 use laravel::model::create;
+use laravel::testing::TestRequest;
+use laravel::testing::prelude::*;
+use serde_json::{Value, json};
 
 /// An app with `RESEND_TEST_MODE` on, so every email goes to Resend's test inbox.
 pub fn test_mode_app() -> Application {
@@ -39,4 +42,23 @@ impl Fixture {
             .create()
             .await
     }
+}
+
+/// Calls the MCP server's `tool` as whoever holds `token`.
+pub fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestRequest {
+    app.post("/api/mcp")
+        .token(token)
+        .json(json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": { "name": tool, "arguments": arguments },
+        }))
+        .header("accept", "application/json, text/event-stream")
+}
+
+/// The reset token in an emailed link: `/reset-password/{token}?email=…`.
+pub fn token_in(url: &str) -> &str {
+    let (_, rest) = url.split_once("/reset-password/").expect("a reset link");
+    rest.split('?').next().expect("a token")
 }

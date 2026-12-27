@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{AccessToken, Membership, Site};
+use crate::models::{AccessToken, AuthorizationCode, Connection, Membership, Site};
 
 /// The backdrop behind the editor.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -40,6 +40,10 @@ pub struct User {
     pub sites: BelongsToMany<Site, Membership>,
     #[has_many]
     pub access_tokens: HasMany<AccessToken>,
+    #[has_many]
+    pub authorization_codes: HasMany<AuthorizationCode>,
+    #[has_many]
+    pub connections: HasMany<Connection>,
 }
 
 impl User {
@@ -52,6 +56,13 @@ impl User {
             email_verified_at: Some(Timestamp::now())
         })
         .await
+    }
+
+    /// Disconnects every assistant connected through OAuth, and any still connecting.
+    pub async fn disconnect_assistants(&self) -> laravel::Result<()> {
+        self.authorization_codes().delete().await?;
+        self.connections().delete().await?;
+        Ok(())
     }
 
     /// The account with `email`, matched as sign-up stores it: trimmed and lowercased (spec 6.14).

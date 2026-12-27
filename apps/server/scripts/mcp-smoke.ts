@@ -13,13 +13,17 @@ import { setTimeout as sleep } from "node:timers/promises"
 import {
   Client,
   StreamableHTTPClientTransport,
+  discoverOAuthServerInfo,
+  extractWWWAuthenticateParams,
+  startAuthorization,
 } from "@modelcontextprotocol/client"
 import { parseRequest, respond } from "@workspace/html/pipeline"
 
 // Runs the MCP access rules over HTTP as the three accounts `mcp:test-accounts` makes.
 // tests/mcp.rs covers the rules in process, with a fake pipeline. This adds what it can't: the
 // built server and its commands on a fresh database file, the official client, and the real
-// Tailwind and structure checks.
+// Tailwind and structure checks. It connects through OAuth too (ADR-046), and races a code and a
+// refresh token, which the tests can't: each of those has one database connection.
 
 const SITE = "mcp-test"
 const OWNER = "mcp-owner@example.com"
@@ -165,6 +169,129 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
   })
 }
 
+const CLAUDE = {
+  client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+  redirect_uri: "https://claude.ai/api/mcp/auth_callback",
+}
+
+/** What a browser adds when a page of ours submits a form, which stands in for a CSRF token. */
+const SAME_ORIGIN = { "sec-fetch-site": "same-origin" }
+
+type Tokens = { access_token: string; refresh_token: string }
+
+async function connectsWithOAuth(origin: string) {
+  const mcpUrl = `${origin}/api/mcp`
+  const { resourceMetadataUrl } = extractWWWAuthenticateParams(
+    await fetch(mcpUrl, { method: "POST" })
+  )
+  const discovered = await discoverOAuthServerInfo(mcpUrl, {
+    resourceMetadataUrl,
+  })
+  // The client falls back to guesses when a document is missing, so check that it wasn't
+  ok(resourceMetadataUrl)
+  equal(discovered.resourceMetadata?.resource, mcpUrl)
+  const metadata = discovered.authorizationServerMetadata
+  ok(metadata)
+  const tokenEndpoint = metadata.token_endpoint
+  const cookie = await signIn(origin)
+
+  const authorize = async () => {
+    const { authorizationUrl, codeVerifier } = await startAuthorization(
+      discovered.authorizationServerUrl,
+      {
+        metadata,
+        clientInformation: { client_id: CLAUDE.client_id },
+        redirectUrl: CLAUDE.redirect_uri,
+        resource: mcpUrl,
+        state: "smoke",
+      }
+    )
+    const response = await submit(
+      authorizationUrl.href,
+      { allow: "true" },
+      { cookie, ...SAME_ORIGIN }
+    )
+    const back = new URL(response.headers.get("location") ?? "")
+    equal(back.searchParams.get("state"), "smoke")
+    equal(back.searchParams.get("iss"), origin)
+    return {
+      ...CLAUDE,
+      grant_type: "authorization_code",
+      code: back.searchParams.get("code") ?? "",
+      code_verifier: codeVerifier,
+      resource: mcpUrl,
+    }
+  }
+  const tokens = async (response: Response) => {
+    equal(response.status, 200)
+    return (await response.json()) as Tokens
+  }
+
+  const connected = await tokens(await submit(tokenEndpoint, await authorize()))
+  const account = await connect(new URL(mcpUrl), connected.access_token)
+  await account.answer("list_sites")
+  await account.close()
+
+  for (let round = 0; round < 5; round++) {
+    await race(mcpUrl, tokenEndpoint, await authorize(), 1)
+
+    const { refresh_token } = await tokens(
+      await submit(tokenEndpoint, await authorize())
+    )
+    const refresh = { ...CLAUDE, grant_type: "refresh_token", refresh_token }
+    await race(mcpUrl, tokenEndpoint, refresh, 2)
+  }
+}
+
+async function signIn(origin: string) {
+  const response = await submit(
+    `${origin}/sign-in`,
+    { email: OWNER, password: "password" },
+    SAME_ORIGIN
+  )
+  equal(response.headers.get("location"), `${origin}/home`)
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";")[0])
+    .join("; ")
+}
+
+/** Sends the same request eight times at once: `wins` work, then all their tokens stop working. */
+async function race(
+  mcpUrl: string,
+  tokenEndpoint: string,
+  body: Record<string, string>,
+  wins: number
+) {
+  const responses = await Promise.all(
+    Array.from({ length: 8 }, () => submit(tokenEndpoint, body))
+  )
+  const statuses = responses.map(({ status }) => status)
+  equal(
+    statuses.filter((status) => status === 200).length,
+    wins,
+    statuses.join()
+  )
+  equal(statuses.filter((status) => status === 400).length, 8 - wins)
+  for (const response of responses.filter(({ ok }) => ok)) {
+    const { access_token } = (await response.json()) as Tokens
+    const headers = { authorization: `Bearer ${access_token}` }
+    equal((await fetch(mcpUrl, { method: "POST", headers })).status, 401)
+  }
+}
+
+const submit = (
+  url: string,
+  body: Record<string, string>,
+  headers: Record<string, string> = {}
+) =>
+  fetch(url, {
+    method: "POST",
+    body: new URLSearchParams(body),
+    headers,
+    redirect: "manual",
+  })
+
 async function onlyOwnerIsKept(account: Account, email: string) {
   const member = { site: SITE, email }
   equal(await account.refusal("remove_member", member), LAST_OWNER)
@@ -305,6 +432,10 @@ try {
   for (const token of tokens) {
     accounts.push(await connect(url, token))
   }
+  await step(
+    "an assistant connects with OAuth, and each code and token works once",
+    () => connectsWithOAuth(origin)
+  )
   const [owner, editor, stranger] = accounts
   await accessRules(owner, editor, stranger)
 } catch (error) {

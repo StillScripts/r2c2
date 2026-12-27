@@ -31,7 +31,7 @@ Accepted
 
 - Pros: works with claude.ai and ChatGPT connectors from day one.
 - Cons: the app would have to be an authorization server (discovery, dynamic client registration, consent), which Laravel for Rust doesn't provide, before a single tool exists.
-- Deferred: tokens prove the tools now. OAuth comes in `add-mcp-server`, beside the tokens, using the same guard idea.
+- Deferred: tokens prove the tools now. OAuth came later, beside the tokens and in the same guard ([ADR-046](ADR-046-authorize-assistants-with-our-own-oauth-server.md)).
 
 ### MCP sessions
 
@@ -42,7 +42,7 @@ Accepted
 ## Consequences
 
 - Claude Code connects with `claude mcp add --transport http loft <url>/api/mcp --header "Authorization: Bearer <token>"`, which Home shows when a token is made.
-- rmcp's own `Host` check is off: Laravel's `TrustHosts` middleware already checks the Host header against `APP_URL` for the whole app. The 401 has no `WWW-Authenticate` header yet; OAuth discovery adds one.
+- rmcp's own `Host` check is off: Laravel's `TrustHosts` middleware already checks the Host header against `APP_URL` for the whole app. The 401's `WWW-Authenticate` header points to OAuth discovery ([ADR-046](ADR-046-authorize-assistants-with-our-own-oauth-server.md)).
 - A token's `last_used_at` is written at most once a minute, since every MCP message is its own request.
 
 ## Related

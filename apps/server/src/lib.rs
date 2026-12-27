@@ -14,6 +14,7 @@ pub mod mcp;
 pub mod media;
 pub mod migrations;
 pub mod models;
+pub mod oauth;
 pub mod publishing;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]

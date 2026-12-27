@@ -3,6 +3,7 @@ use laravel::console::{Console, command};
 use laravel::model::{create, joined};
 
 use crate::models::{AccessToken, Membership, Role, Site, User};
+use crate::oauth;
 
 const SITE: &str = "MCP Test";
 const SITE_SLUG: &str = "mcp-test";
@@ -32,7 +33,7 @@ pub async fn mcp_test_accounts(console: &mut Console) -> laravel::Result<u8> {
         ])
         .await?;
 
-    let url = laravel::url::to("/api/mcp");
+    let url = oauth::mcp_url();
     for (role, user) in [("owner", &owner), ("editor", &editor), ("stranger", &stranger)] {
         user.access_tokens()
             .filter(AccessToken::name.eq(TOKEN))

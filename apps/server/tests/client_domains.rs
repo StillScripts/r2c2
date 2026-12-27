@@ -1,3 +1,5 @@
+mod common;
+
 use app::domains::check_pending;
 use app::jobs::{ForgetHostname, SyncTurnstile};
 use app::models::{AccessToken, AuditLog, Domain, Membership, Role, Site, User};
@@ -9,6 +11,8 @@ use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
+
+use common::call;
 
 const HOSTNAMES: &str = "https://api.cloudflare.com/client/v4/zones/zone/custom_hostnames";
 const WIDGET: &str =
@@ -101,18 +105,6 @@ async fn member(role: Role) -> laravel::Result<(User, Site, String)> {
     let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
 
     Ok((user, site, token))
-}
-
-fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestRequest {
-    app.post("/api/mcp")
-        .token(token)
-        .json(json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": { "name": tool, "arguments": arguments },
-        }))
-        .header("accept", "application/json, text/event-stream")
 }
 
 async fn answer(request: TestRequest) -> Value {

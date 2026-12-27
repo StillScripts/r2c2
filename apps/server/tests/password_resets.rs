@@ -7,13 +7,9 @@ use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 
-const SENT: &str = "If that email has an account, a reset link is on its way.";
+use common::token_in;
 
-/// The reset token in an emailed link: `/reset-password/{token}?email=…`.
-fn token_in(url: &str) -> &str {
-    let (_, rest) = url.split_once("/reset-password/").expect("a reset link");
-    rest.split('?').next().expect("a token")
-}
+const SENT: &str = "If that email has an account, a reset link is on its way.";
 
 async fn request_link(app: &Application, email: &str) -> TestResponse {
     app.post("/forgot-password")
