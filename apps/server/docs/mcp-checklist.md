@@ -46,6 +46,12 @@ Check the last-owner rule here, with the only owner acting on their own account.
 - [ ] `list_sites` doesn't show `mcp-test`.
 - [ ] `list_pages` on `mcp-test` says "You have no site", and reads the same as on a site that doesn't exist.
 
+## Signing in instead of a token
+
+- [ ] Remove `loft-owner`, then add it again without the header: `claude mcp add --transport http loft-owner http://localhost:8000/api/mcp`. In `/mcp`, choose to sign in. The browser asks to let Claude Code in, names the account and warns that the request comes from this computer.
+- [ ] After Allow, `list_sites` works, and Home lists Claude Code as connected.
+- [ ] After Disconnect on Home, the next tool call asks to sign in again.
+
 ## Changing hands
 
 - [ ] As the owner, make `mcp-editor@example.com` an owner, then make `mcp-owner@example.com` an editor.

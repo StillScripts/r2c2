@@ -6,6 +6,7 @@ import { useEffect } from "react"
 import {
   ConnectAssistant,
   type AccessToken,
+  type Connection,
 } from "@/components/connect-assistant"
 import { YourSites, type SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
@@ -24,11 +25,13 @@ function initials(name: string) {
 export default function Home({
   view,
   sites,
+  connections,
   access_tokens,
   mcp_url,
 }: {
   view: View
   sites: SiteSummary[]
+  connections: Connection[]
   access_tokens: AccessToken[]
   mcp_url: string
 }) {
@@ -72,7 +75,11 @@ export default function Home({
         Hello, {user.name.split(/\s+/)[0]}.
       </h1>
       <YourSites sites={sites} />
-      <ConnectAssistant mcpUrl={mcp_url} accessTokens={access_tokens} />
+      <ConnectAssistant
+        mcpUrl={mcp_url}
+        connections={connections}
+        accessTokens={access_tokens}
+      />
     </PageShell>
   )
 }

@@ -46,11 +46,7 @@ impl AccessToken {
             return Ok(None);
         };
 
-        // A display hint, not an audit log: write it at most once a minute, not on every request.
-        if access_token
-            .last_used_at
-            .is_none_or(|used| used.plus(1.minutes()).is_past())
-        {
+        if use_is_stale(access_token.last_used_at) {
             update!(access_token {
                 last_used_at: laravel::now()
             })
@@ -60,7 +56,13 @@ impl AccessToken {
     }
 }
 
-fn hash(token: &str) -> String {
+/// Whether to note another use. It's a display hint, not an audit log, so it's written at most once
+/// a minute, not on every request.
+pub(super) fn use_is_stale(last_used_at: Option<Timestamp>) -> bool {
+    last_used_at.is_none_or(|used| used.plus(1.minutes()).is_past())
+}
+
+pub(super) fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token))
 }
 

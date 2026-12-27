@@ -2,6 +2,8 @@
 title: Add OAuth to the MCP server
 depth: detailed
 created: 2026-12-26
+decisions:
+  - docs/decisions/ADR-046-authorize-assistants-with-our-own-oauth-server.md
 ---
 
 # Add OAuth to the MCP server
@@ -46,20 +48,20 @@ A 401 from `/api/mcp` gains `WWW-Authenticate: Bearer resource_metadata="…", s
 
 **Codes.** Allow makes a random code, valid for one minute and used once. An `authorization_codes` row holds its hash, with the user, client, redirect URI and challenge. Redeeming it is a conditional update, so two requests can't both win (the cache's `pull` isn't atomic). A code used a second time disconnects the connection it made.
 
-**Tokens** (`POST /oauth/token`, form-encoded, throttled, no session or CSRF check). It exchanges a code, checking the client, redirect URI and PKCE verifier, or refreshes a token, checking that the client is the one it was issued to. `resource`, when sent, must be the MCP URL. Errors use OAuth's JSON (`invalid_grant` and so on), and responses are `no-store`. The throttle counts failures by token or code as well as by address, because everyone on claude.ai shares Anthropic's addresses.
+**Tokens** (`POST /oauth/token`, form-encoded, throttled, no session or CSRF check). It exchanges a code, checking the client, redirect URI and PKCE verifier, or refreshes a token, checking that the client is the one it was issued to. `resource`, when sent, must be the MCP URL. Errors use OAuth's JSON (`invalid_grant` and so on), and responses are `no-store`. The throttle allows 600 requests a minute from one address, because everyone on claude.ai shares Anthropic's. The tokens are too long to guess, so it only protects the database.
 
 Two more tables:
 
 - `connections`: a person's link to one assistant: `user_id`, `client_id`, `client_name`, `last_used_at`. It's made when the code is redeemed, so an abandoned attempt never shows on Home. Connecting again makes a new one, so two Claude accounts don't disconnect each other.
-- `connection_tokens`: `connection_id`, `kind` (`access` or `refresh`), `token_hash` (unique), `expires_at`, `used_at`. Rows go when their connection does.
+- `connection_tokens`: `connection_id`, `kind` (`access` or `refresh`), `token_hash` (unique), `expires_at`, `used_at`, and `retry_until` for a refresh token that may still be retried. Rows go when their connection does.
 
 Tokens are random, stored only as hashes, and recognisable by prefix (`loft_at_`, `loft_rt_`), as `loft_` is now. Access tokens last an hour. Refresh tokens last 60 days and are replaced on every use, so a connection in regular use never expires. An old access token works until its hour is up, so requests already under way don't fail.
 
-A refresh token used again within 30 seconds of its first use is treated as a retry by a client that lost our response. It gets a new pair, once, and the refresh token it replaces stops working, so a connection only ever has one live refresh token. Any other reuse is treated as theft and deletes the whole connection. Rotation runs in a transaction with a conditional update.
+A refresh token used again within 30 seconds of its first use is treated as a retry by a client that lost our response. It gets a new pair, once, and the refresh token it replaces stops working, so a connection only ever has one live refresh token. Once that replacement has been used, the retry is off: the first answer did arrive. Any other reuse is treated as theft and deletes the whole connection. Rotation runs in a transaction with a conditional update.
 
 **Guard.** `AccessTokens` looks the bearer token up in both places and accepts access tokens only, never refresh tokens. The tools don't change: they act as the user, with the same policies.
 
-**Password reset** disconnects every assistant, since it's what someone does when they think their account is compromised, and then returns to the page the person was heading for, so "Forgot password" doesn't lose the connection being made.
+**Password reset** disconnects every assistant, and any part-way through connecting, since it's what someone does when they think their account is compromised, and then returns to the page the person was heading for, so "Forgot password" doesn't lose the connection being made.
 
 **Home.** "Connect an assistant" leads with the address to paste, with a copy button, and short steps for Claude, ChatGPT and Claude Code. Connected assistants are listed with a Disconnect button. The token form moves below, for tools that need a header.
 
@@ -70,7 +72,7 @@ An hourly task deletes expired codes and tokens, and connections with none left.
 - **Dynamic client registration, as the task asked:** deprecated in the MCP specification, and it needs a public endpoint that writes to our database for anyone. All three assistants we want support CIMD. It can be added later if a client needs it.
 - **Fetching client documents:** what the specification intends, and new assistants would work without a release. But the server would fetch URLs strangers choose, and a stranger's app could ask for access under any name. Limiting it to `claude.ai` and `chatgpt.com` is safer, but adds a fetch, a cache and failure cases to look up three fixed answers.
 - **A hosted identity service (such as WorkOS or Auth0):** what OpenAI recommends, and less security code of our own. But accounts already live here, so it means moving or bridging sign-in, plus a bill and a dependency. This is the option to pick if we'd rather not own this code.
-- **An OAuth server crate:** the flow is four endpoints with one client type, and a crate would still need our storage, consent page and CIMD. Check for a well-kept one before building; use hand-written code if none fits.
+- **An OAuth server crate:** the flow is four endpoints with one client type, and a crate would still need our storage, consent page and CIMD. Checked on 2026-12-27; neither candidate fits, for the reasons in the ADR.
 - **Signed JWT access tokens:** no database lookup, but they can't be revoked at once, and Disconnect has to work straight away.
 - **Read-only and write scopes:** worth having once someone asks for a read-only assistant. Clients request every scope we advertise, so for now it would add choices without adding safety.
 
@@ -82,19 +84,19 @@ An hourly task deletes expired codes and tokens, and connections with none left.
 
 ## Action items
 
-- [ ] Check crates.io for a maintained OAuth 2.1 server crate that fits; note the outcome in the ADR.
-- [ ] Record the ADR, and point ADR-033's deferred OAuth section at it.
-- [ ] Add the `authorization_codes`, `connections` and `connection_tokens` migrations and models, with issuing, authenticating, rotating and reuse detection, and their tests.
-- [ ] Add `src/oauth.rs`: the known clients, matching redirect URIs, and PKCE.
-- [ ] Add `src/http/handlers/oauth.rs` with the metadata, authorize and token handlers, and their routes in `src/routes/web.rs`.
-- [ ] Extend the guard with the new tokens and the `WWW-Authenticate` error, and open CORS for the metadata in `src/config/cors.rs`.
-- [ ] Build the consent page and update Home, following `docs/design/loft.md`, with the copy through `copywriting` and `humanizer` and the look through `no-ai-design-slop`.
-- [ ] Disconnect assistants on password reset, and return to the intended page.
-- [ ] Add the hourly clean-up to `src/console/mod.rs`.
-- [ ] Write the tests below and run every check.
-- [ ] Extend `mcp:smoke` to check discovery on the running server.
+- [x] Check crates.io for a maintained OAuth 2.1 server crate that fits; note the outcome in the ADR.
+- [x] Record the ADR, and point ADR-033's deferred OAuth section at it.
+- [x] Add the `authorization_codes`, `connections` and `connection_tokens` migrations and models, with issuing, authenticating, rotating and reuse detection, and their tests.
+- [x] Add `src/oauth.rs`: the known clients, matching redirect URIs, and PKCE.
+- [x] Add the `oauth_metadata`, `authorizations`, `oauth_tokens` and `connections` handlers, and their routes in `src/routes/web.rs`.
+- [x] Extend the guard with the new tokens and the `WWW-Authenticate` error, and open CORS for the metadata in `src/config/cors.rs`.
+- [x] Build the consent page and update Home, following `docs/design/loft.md`, with the copy through `copywriting` and `humanizer` and the look through `no-ai-design-slop`.
+- [x] Disconnect assistants on password reset, and return to the intended page.
+- [x] Add the hourly clean-up to `src/console/mod.rs`.
+- [x] Write the tests below and run every check.
+- [x] Extend `mcp:smoke` to connect through OAuth on the running server, and to race a code and a refresh token.
 - [ ] Run `/security-review` on the branch and fix what it finds.
-- [ ] Update `SPEC.md` §11, `apps/server/docs/mcp-checklist.md` and `docs/deploy.md`, and create the tool annotations task.
+- [x] Update `SPEC.md` §11, `apps/server/docs/mcp-checklist.md` and `docs/deploy.md`, and create the tool annotations task.
 
 ## Testing
 
@@ -123,7 +125,7 @@ After merge, by a person with the accounts: connect claude.ai, ChatGPT and Claud
 
 ## Decisions
 
-- Needs ADR: authorize assistants with our own OAuth server, with a fixed list of known clients (by client ID metadata URL) instead of dynamic registration.
+- [ADR-046](../decisions/ADR-046-authorize-assistants-with-our-own-oauth-server.md): authorize assistants with our own OAuth server, for a fixed list of known clients.
 
 ## Open questions
 

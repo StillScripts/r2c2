@@ -4583,6 +4583,7 @@ dependencies = [
  "ammonia",
  "aws-credential-types",
  "aws-sigv4",
+ "base64",
  "ego-tree",
  "futures",
  "getrandom 0.4.3",
@@ -4607,6 +4608,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "url",
 ]
 
 [[package]]

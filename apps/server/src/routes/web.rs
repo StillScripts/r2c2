@@ -8,7 +8,8 @@ use laravel::inertia;
 use crate::http::middleware::{HandleInertiaRequests, noindex};
 
 use crate::http::handlers::{
-    access_tokens, domains, home, media, pages, password_resets, registration, session, sites, verification, welcome,
+    access_tokens, authorizations, connections, domains, home, media, oauth_metadata, oauth_tokens, pages,
+    password_resets, registration, session, sites, verification, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -19,6 +20,26 @@ pub fn routes(route: &mut Router) {
         .without_middleware::<inertia::Adapter<HandleInertiaRequests>>()
         .group(|route| {
             route.get("/", welcome::show);
+        });
+
+    // Assistants call these from their own servers, without a session (ADR-046).
+    route
+        .middleware(noindex)
+        .without_middleware::<StartSession>()
+        .without_middleware::<PreventRequestForgery>()
+        .without_middleware::<inertia::Adapter<HandleInertiaRequests>>()
+        .group(|route| {
+            route.get("/.well-known/oauth-authorization-server", oauth_metadata::server);
+            route.get("/.well-known/oauth-protected-resource", oauth_metadata::resource);
+            route.get(
+                "/.well-known/oauth-protected-resource/api/mcp",
+                oauth_metadata::resource,
+            );
+            // Everyone on claude.ai shares its addresses, and tokens are too long to guess, so this
+            // only keeps the database from being flooded.
+            route
+                .post("/oauth/token", oauth_tokens::store)
+                .middleware(Throttle::per_minute(600).bucket("oauth-token"));
         });
 
     route
@@ -66,6 +87,9 @@ pub fn routes(route: &mut Router) {
             route.get("/sites/{site}/pages/{page}/preview", pages::preview);
             route.post("/access-tokens", access_tokens::store);
             route.delete("/access-tokens/{access_token}", access_tokens::destroy);
+            route.get("/oauth/authorize", authorizations::create);
+            route.post("/oauth/authorize", authorizations::store);
+            route.delete("/connections/{connection}", connections::destroy);
         });
 
     route.fallback(async || laravel::abort(404));

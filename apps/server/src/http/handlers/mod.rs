@@ -1,9 +1,13 @@
 pub mod access_tokens;
+pub mod authorizations;
+pub mod connections;
 pub mod domains;
 pub mod enquiries;
 pub mod home;
 pub mod mcp;
 pub mod media;
+pub mod oauth_metadata;
+pub mod oauth_tokens;
 pub mod pages;
 pub mod password_resets;
 pub mod registration;

@@ -342,6 +342,14 @@ curl -s https://r2c2.lofty.page/ | head -c 300; curl -s https://<another-site>.l
 - Change a page over MCP, publish it, and see the change live within a minute, with `cf-cache-status: MISS` on the first request after the publish and `HIT` after it.
 - Sign out of the Loft and back in.
 
+### Connecting assistants
+
+Claude and ChatGPT call `/.well-known/oauth-*`, `/oauth/token` and `/api/mcp` from their own servers, so Cloudflare's bot rules can block them. If connecting fails before the sign-in page or straight after Allow:
+
+1. In the `lofty.page` zone, open **Security → Events** and look for blocked or challenged requests to those paths.
+2. If there are any, add a custom rule that skips the rule that blocked them, for those paths only. The app checks every token itself.
+3. If there are none, look in the app's logs for "refused an unknown OAuth client or redirect". It means the assistant changed its address, which needs a change to `CLIENTS` in `apps/server/src/oauth.rs`.
+
 ## Cache purge
 
 Nothing purges a site's pages: each publish moves the site to a new revision, and the edge caches pages under it ([ADR-043](decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md), which replaced ADR-011). To make the edge drop a site's cached pages by hand, sync it: `./server edge:sync <slug>` always bumps the revision. A hand edit in R2 stays hidden behind the cache until then, so don't make one without syncing.

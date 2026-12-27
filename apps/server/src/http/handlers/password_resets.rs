@@ -72,15 +72,17 @@ pub async fn edit(
 }
 
 /// Saves the new password and signs the member in. Opening the emailed link proves they own the
-/// address, so it also counts as verifying it.
+/// address, so it also counts as verifying it. Whoever knew the old password may have connected an
+/// assistant with it, so they're all disconnected.
 pub async fn update(
     passwords: Passwords<User>,
     auth: Auth<User>,
     Valid(form): Valid<NewPassword>,
 ) -> laravel::Result<Redirect> {
     let mut user = passwords.reset(&form.email, &form.token, &form.password).await?;
+    user.disconnect_assistants().await?;
     user.mark_email_verified().await?;
     auth.login(&user).await?;
 
-    Ok(redirect!(home::show))
+    Ok(Redirect::intended(home::show, ()))
 }
