@@ -44,11 +44,15 @@ impl Client {
     }
 
     /// Whether the client may be answered at `uri`. An app on the person's own computer listens on
-    /// whichever port is free, so only a plain-HTTP (localhost) address may add one.
+    /// whichever port is free, so only a plain-HTTP (localhost) address may add one. It has to be
+    /// written as the parser writes it, so what's checked here is what the browser follows.
     fn allows(&self, uri: &str) -> bool {
         self.redirect_uris.contains(&uri)
             || Url::parse(uri).is_ok_and(|mut url| {
-                url.scheme() == "http" && url.set_port(None).is_ok() && self.redirect_uris.contains(&url.as_str())
+                url.as_str() == uri
+                    && url.scheme() == "http"
+                    && url.set_port(None).is_ok()
+                    && self.redirect_uris.contains(&url.as_str())
             })
     }
 }

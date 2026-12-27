@@ -339,6 +339,19 @@ async fn an_unknown_assistant_or_address_is_never_redirected_to(app: Application
             ("client_id", Some(CLAUDE_CODE)),
             ("redirect_uri", Some("javascript:alert(1)//callback")),
         ],
+        // These parse to an allowed address, but would hide the page's warning or confuse a browser.
+        [
+            ("client_id", Some(CLAUDE_CODE)),
+            ("redirect_uri", Some("HTTP://localhost:8080/callback")),
+        ],
+        [
+            ("client_id", Some(CLAUDE_CODE)),
+            ("redirect_uri", Some(" http://localhost:8080/callback")),
+        ],
+        [
+            ("client_id", Some(CLAUDE_CODE)),
+            ("redirect_uri", Some("http://\u{ff4c}ocalhost:8080/callback")),
+        ],
     ];
 
     let twice = format!("{}&client_id={CLAUDE}", authorize_url(&[]));

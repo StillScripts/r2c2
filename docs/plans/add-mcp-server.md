@@ -36,13 +36,13 @@ What the clients need, checked on 2026-12-26:
 - `/.well-known/oauth-protected-resource/api/mcp`, and the same document without the `/api/mcp` suffix. Its `resource` is exactly the MCP URL (`<APP_URL>/api/mcp`), and it names `APP_URL` as the authorization server.
 - `/.well-known/oauth-authorization-server`, with the issuer (`APP_URL`, no trailing slash), the two endpoints, S256, `none`, CIMD support, the `authorization_code` and `refresh_token` grants, and `iss` support.
 
-A 401 from `/api/mcp` gains `WWW-Authenticate: Bearer resource_metadata="…", scope="loft"`, plus `error="invalid_token"` when a token was sent. The guard returns it with the framework's `unauthenticated()` error.
+A 401 from `/api/mcp` gains `WWW-Authenticate: Bearer resource_metadata="…", scope="loft"`, plus `error="invalid_token"` when a token was sent. The guard returns it with the 401.
 
 **One scope.** `loft` means "work on your sites as you", which is what a personal access token does. The authorization server's metadata also lists `offline_access`, because clients ask for it to get a refresh token. Protected resource metadata doesn't list it. A refresh token is issued either way. An unknown scope is ignored, and the token response says what was granted.
 
 **Known clients only.** The three `client_id` URLs above are a constant list in code, each with its name and redirect URIs. Any other `client_id` is refused and logged. The specification expects a server to fetch these documents, but with fixed clients there's nothing to look up: no request to an address a stranger chose, no cache, and no lookalike app on our consent page. A new client, or a changed redirect, is a small code change. Every other assistant can still use a personal access token.
 
-**Authorize** (`GET /oauth/authorize`, signed in with a verified email). The client and `redirect_uri` are checked first; if either is wrong, the person sees an error page and is never redirected. The redirect URI must match exactly, except that Claude Code's may have any port. It's compared as a parsed URL, never by prefix. A missing or repeated parameter counts as wrong. Every later problem redirects back with an OAuth error. Every response sent back carries `iss` and the client's `state` exactly as it came, so `state` skips the framework's trimming of input. `response_type=code` and an S256 challenge are required, and `resource`, when sent, must be the MCP URL.
+**Authorize** (`GET /oauth/authorize`, signed in with a verified email). The client and `redirect_uri` are checked first; if either is wrong, the person sees an error page and is never redirected. The redirect URI must match exactly, except that Claude Code's may have any port. It's compared as a parsed URL, never by prefix, and refused unless it's written exactly as the parser writes it, so the address checked is the one the browser follows. A missing or repeated parameter counts as wrong. Every later problem redirects back with an OAuth error. Every response sent back carries `iss` and the client's `state` exactly as it came, so `state` skips the framework's trimming of input. `response_type=code` and an S256 challenge are required, and `resource`, when sent, must be the MCP URL.
 
 **Consent.** An Inertia page, `auth/Authorize`, says which assistant is asking, which account is signed in, what it will be able to do and which host the browser goes to next. For a localhost redirect it adds a warning to continue only if you just started this from an app on this computer. Allow and Cancel post to `/oauth/authorize`, which checks everything again and never trusts the page. It shows every time, even for an assistant connected before. The page can't be put in a frame. Redirects to the client use `inertia::location`, because Inertia can't follow a redirect to another site.
 
@@ -95,7 +95,7 @@ An hourly task deletes expired codes and tokens, and connections with none left.
 - [x] Add the hourly clean-up to `src/console/mod.rs`.
 - [x] Write the tests below and run every check.
 - [x] Extend `mcp:smoke` to connect through OAuth on the running server, and to race a code and a refresh token.
-- [ ] Run `/security-review` on the branch and fix what it finds.
+- [x] Run `/security-review` on the branch and fix what it finds.
 - [x] Update `SPEC.md` §11, `apps/server/docs/mcp-checklist.md` and `docs/deploy.md`, and create the tool annotations task.
 
 ## Testing
