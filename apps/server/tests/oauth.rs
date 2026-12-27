@@ -1,3 +1,5 @@
+mod common;
+
 use app::mail::{ResetYourPassword, VerifyYourEmail};
 use app::models::{AccessToken, AuthorizationCode, Connection, ConnectionToken, User};
 use laravel::mail;
@@ -5,6 +7,8 @@ use laravel::testing::prelude::*;
 use laravel::testing::{TestRequest, TestResponse};
 use serde_json::{Value, json};
 use url::{Url, form_urlencoded};
+
+use common::{call, token_in};
 
 const CLAUDE: &str = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 const CLAUDE_REDIRECT: &str = "https://claude.ai/api/mcp/auth_callback";
@@ -116,15 +120,7 @@ async fn connect(app: &Application, user: &User) -> (String, String) {
 }
 
 fn mcp(app: &Application, token: &str) -> TestRequest {
-    app.post("/api/mcp")
-        .token(token)
-        .json(json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": { "name": "list_sites", "arguments": {} },
-        }))
-        .header("accept", "application/json, text/event-stream")
+    call(app, token, "list_sites", json!({}))
 }
 
 #[laravel::test(app = over_https)]
@@ -189,7 +185,7 @@ async fn someone_connects_claude_uses_it_and_disconnects_it(app: Application) ->
         .equals("assistant", "Claude")
         .equals("destination", "claude.ai")
         .equals("local", false)
-        .equals("action", url.as_str());
+        .url(&url);
 
     let back = answer(&app, &user, &url, true).await;
     assert!(back.as_str().starts_with(&format!("{CLAUDE_REDIRECT}?")));
@@ -284,80 +280,36 @@ async fn an_answer_from_the_page_leaves_for_the_assistant(app: Application) -> l
 async fn an_unknown_assistant_or_address_is_never_redirected_to(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let refused = [
-        [
-            ("client_id", Some("https://evil.com/client.json")),
-            ("redirect_uri", Some("https://evil.com/cb")),
-        ],
-        [("client_id", None), ("redirect_uri", Some(CLAUDE_REDIRECT))],
-        [("client_id", Some(CLAUDE)), ("redirect_uri", None)],
-        [("client_id", Some(CHATGPT)), ("redirect_uri", Some(CLAUDE_REDIRECT))],
-        [
-            ("client_id", Some(CLAUDE)),
-            ("redirect_uri", Some("https://claude.ai:8443/api/mcp/auth_callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE)),
-            ("redirect_uri", Some("https://claude.ai/api/mcp/auth_callback/")),
-        ],
-        [
-            ("client_id", Some(CLAUDE)),
-            ("redirect_uri", Some("https://claude.ai/api/mcp/auth_callback?a=b")),
-        ],
-        [
-            ("client_id", Some(CLAUDE)),
-            ("redirect_uri", Some("http://localhost/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://localhost.evil.com/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://localhost@evil.com/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://localhost:1@evil.com/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://user@localhost/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("https://localhost/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://localhost:8080/callback/../x")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://localhost:8080/callback#x")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("javascript:alert(1)//callback")),
-        ],
+        (Some("https://evil.com/client.json"), Some("https://evil.com/cb")),
+        (None, Some(CLAUDE_REDIRECT)),
+        (Some(CLAUDE), None),
+        (Some(CHATGPT), Some(CLAUDE_REDIRECT)),
+        (Some(CLAUDE), Some("https://claude.ai:8443/api/mcp/auth_callback")),
+        (Some(CLAUDE), Some("https://claude.ai/api/mcp/auth_callback/")),
+        (Some(CLAUDE), Some("https://claude.ai/api/mcp/auth_callback?a=b")),
+        (Some(CLAUDE), Some("http://localhost/callback")),
+        (Some(CLAUDE_CODE), Some("http://localhost.evil.com/callback")),
+        (Some(CLAUDE_CODE), Some("http://localhost@evil.com/callback")),
+        (Some(CLAUDE_CODE), Some("http://localhost:1@evil.com/callback")),
+        (Some(CLAUDE_CODE), Some("http://user@localhost/callback")),
+        (Some(CLAUDE_CODE), Some("https://localhost/callback")),
+        (Some(CLAUDE_CODE), Some("http://localhost:8080/callback/../x")),
+        (Some(CLAUDE_CODE), Some("http://localhost:8080/callback#x")),
+        (Some(CLAUDE_CODE), Some("javascript:alert(1)//callback")),
         // These parse to an allowed address, but would hide the page's warning or confuse a browser.
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("HTTP://localhost:8080/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some(" http://localhost:8080/callback")),
-        ],
-        [
-            ("client_id", Some(CLAUDE_CODE)),
-            ("redirect_uri", Some("http://\u{ff4c}ocalhost:8080/callback")),
-        ],
+        (Some(CLAUDE_CODE), Some("HTTP://localhost:8080/callback")),
+        (Some(CLAUDE_CODE), Some(" http://localhost:8080/callback")),
+        (Some(CLAUDE_CODE), Some("http://\u{ff4c}ocalhost:8080/callback")),
     ];
 
     let twice = format!("{}&client_id={CLAUDE}", authorize_url(&[]));
-    for url in refused.iter().map(|changes| authorize_url(changes)).chain([twice]) {
+    for url in refused
+        .map(|(client, redirect)| authorize_url(&[("client_id", client), ("redirect_uri", redirect)]))
+        .into_iter()
+        .chain([twice])
+    {
         let page = app.get(&url).acting_as(&user).await;
-        page.assert_status(400).assert_header_missing("location");
+        page.assert_forbidden().assert_header_missing("location");
         page.assert_inertia()
             .component("Error")
             .equals("error.message", "We don't know this assistant.");
@@ -367,7 +319,7 @@ async fn an_unknown_assistant_or_address_is_never_redirected_to(app: Application
             .acting_as(&user)
             .form([("allow", "true")])
             .await
-            .assert_status(400)
+            .assert_forbidden()
             .assert_header_missing("location");
     }
     assert_eq!(AuthorizationCode::query().count().await?, 0);
@@ -483,8 +435,7 @@ async fn a_password_reset_disconnects_assistants_and_comes_back(app: Application
     let guest = app.get(&url).await;
     app.post("/forgot-password").form([("email", &user.email)]).await;
     let link = mail.queued::<ResetYourPassword>()[0].mailable().url.clone();
-    let (_, rest) = link.split_once("/reset-password/").expect("a reset link");
-    let reset = rest.split('?').next().expect("a token");
+    let reset = token_in(&link);
     app.post("/reset-password")
         .with_cookies_from(&guest)
         .form([("token", reset), ("email", &user.email), ("password", "a-new-password")])

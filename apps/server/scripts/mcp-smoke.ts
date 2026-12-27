@@ -1,6 +1,6 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
-import { createHash, randomBytes } from "node:crypto"
+import { randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs"
 import { createServer } from "node:http"
@@ -13,6 +13,9 @@ import { setTimeout as sleep } from "node:timers/promises"
 import {
   Client,
   StreamableHTTPClientTransport,
+  discoverOAuthServerInfo,
+  extractWWWAuthenticateParams,
+  startAuthorization,
 } from "@modelcontextprotocol/client"
 import { parseRequest, respond } from "@workspace/html/pipeline"
 
@@ -178,22 +181,33 @@ type Tokens = { access_token: string; refresh_token: string }
 
 async function connectsWithOAuth(origin: string) {
   const mcpUrl = `${origin}/api/mcp`
-  const { tokenEndpoint, authorizationEndpoint } = await discover(mcpUrl)
-  const verifier = randomBytes(32).toString("base64url")
-  const challenge = createHash("sha256").update(verifier).digest("base64url")
+  const { resourceMetadataUrl } = extractWWWAuthenticateParams(
+    await fetch(mcpUrl, { method: "POST" })
+  )
+  const discovered = await discoverOAuthServerInfo(mcpUrl, {
+    resourceMetadataUrl,
+  })
+  // The client falls back to guesses when a document is missing, so check that it wasn't
+  ok(resourceMetadataUrl)
+  equal(discovered.resourceMetadata?.resource, mcpUrl)
+  const metadata = discovered.authorizationServerMetadata
+  ok(metadata)
+  const tokenEndpoint = metadata.token_endpoint
   const cookie = await signIn(origin)
 
   const authorize = async () => {
-    const query = new URLSearchParams({
-      ...CLAUDE,
-      response_type: "code",
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-      resource: mcpUrl,
-      state: "smoke",
-    })
+    const { authorizationUrl, codeVerifier } = await startAuthorization(
+      discovered.authorizationServerUrl,
+      {
+        metadata,
+        clientInformation: { client_id: CLAUDE.client_id },
+        redirectUrl: CLAUDE.redirect_uri,
+        resource: mcpUrl,
+        state: "smoke",
+      }
+    )
     const response = await submit(
-      `${authorizationEndpoint}?${query.toString()}`,
+      authorizationUrl.href,
       { allow: "true" },
       { cookie, ...SAME_ORIGIN }
     )
@@ -204,7 +218,7 @@ async function connectsWithOAuth(origin: string) {
       ...CLAUDE,
       grant_type: "authorization_code",
       code: back.searchParams.get("code") ?? "",
-      code_verifier: verifier,
+      code_verifier: codeVerifier,
       resource: mcpUrl,
     }
   }
@@ -226,28 +240,6 @@ async function connectsWithOAuth(origin: string) {
     )
     const refresh = { ...CLAUDE, grant_type: "refresh_token", refresh_token }
     await race(mcpUrl, tokenEndpoint, refresh, 2)
-  }
-}
-
-async function discover(mcpUrl: string) {
-  const read = async <T>(url: string) => (await fetch(url)).json() as T
-  const refused = await fetch(mcpUrl, { method: "POST" })
-  const challenge = refused.headers.get("www-authenticate") ?? ""
-  const resource = await read<{
-    resource: string
-    authorization_servers: string[]
-  }>(/resource_metadata="([^"]+)"/.exec(challenge)?.[1] ?? "")
-  equal(resource.resource, mcpUrl)
-  const [issuer] = resource.authorization_servers
-  const server = await read<{
-    issuer: string
-    token_endpoint: string
-    authorization_endpoint: string
-  }>(`${issuer}/.well-known/oauth-authorization-server`)
-  equal(server.issuer, issuer)
-  return {
-    tokenEndpoint: server.token_endpoint,
-    authorizationEndpoint: server.authorization_endpoint,
   }
 }
 

@@ -3,11 +3,7 @@ import { Button } from "@workspace/ui/components/button"
 import { LogOut } from "lucide-react"
 import { useEffect } from "react"
 
-import {
-  ConnectAssistant,
-  type AccessToken,
-  type Connection,
-} from "@/components/connect-assistant"
+import { ConnectAssistant, type Access } from "@/components/connect-assistant"
 import { YourSites, type SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
 import { rememberAccount } from "@/lib/has-account"
@@ -31,8 +27,8 @@ export default function Home({
 }: {
   view: View
   sites: SiteSummary[]
-  connections: Connection[]
-  access_tokens: AccessToken[]
+  connections: Access[]
+  access_tokens: Access[]
   mcp_url: string
 }) {
   const { user } = usePage<SharedProps>().props

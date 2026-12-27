@@ -68,6 +68,6 @@ async fn exchange(params: &Params) -> laravel::Result<Result<TokenPair, Value>> 
     Ok(tokens.map_or_else(|| error("invalid_grant", "That's no longer valid. Connect again."), Ok))
 }
 
-fn error<T>(error: &str, description: &str) -> Result<T, Value> {
+fn error(error: &str, description: &str) -> Result<TokenPair, Value> {
     Err(json!({ "error": error, "error_description": description }))
 }

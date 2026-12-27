@@ -67,12 +67,12 @@ impl AuthorizationCode {
         // requests can't both find the code unused.
         db::transaction_with_attempts(3, async |_| {
             let unused = Self::query().filter(Self::id.eq(code.id) & Self::used_at.is_null());
-            if update!(unused {
+            let claimed = update!(unused {
                 used_at: laravel::now()
             })
             .await?
-                == 1
-            {
+                == 1;
+            if claimed {
                 let (connection, tokens) = Connection::open(code.user_id, client_id).await?;
                 update!(Self::query().filter(Self::id.eq(code.id)) { connection_id: connection.id }).await?;
                 return Ok(Some(tokens));

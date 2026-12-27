@@ -10,17 +10,15 @@ interface AuthorizeProps {
   destination: string
   /** Whether that's an app on this computer, which could be any app. */
   local: boolean
-  /** Where the answer posts to: this page's address, with the assistant's request. */
-  action: string
 }
 
 export default function Authorize({
   assistant,
   destination,
   local,
-  action,
 }: AuthorizeProps) {
-  const { user } = usePage<SharedProps>().props
+  // The address carries the assistant's request, which the answer posts back to.
+  const { url, props } = usePage<SharedProps>()
 
   return (
     <AuthCard
@@ -39,7 +37,7 @@ export default function Authorize({
         </p>
 
         <dl className="flex flex-col gap-3 border-y border-white/10 py-4 text-[13px]">
-          <Detail label="Your account">{user?.email}</Detail>
+          <Detail label="Your account">{props.user?.email}</Detail>
           <Detail label="Takes you to">
             {local ? `${destination} (this computer)` : destination}
           </Detail>
@@ -52,10 +50,32 @@ export default function Authorize({
           </p>
         )}
 
-        <div className="flex flex-col gap-2">
-          <Answer action={action} allow />
-          <Answer action={action} />
-        </div>
+        <Form action={url} method="post" className="flex flex-col gap-2">
+          {({ processing }) => (
+            <>
+              <Button
+                type="submit"
+                name="allow"
+                value="true"
+                variant="lamp"
+                size="pill-lg"
+                disabled={processing}
+              >
+                Allow
+              </Button>
+              <Button
+                type="submit"
+                name="allow"
+                value="false"
+                variant="ghost"
+                size="pill-lg"
+                disabled={processing}
+              >
+                Cancel
+              </Button>
+            </>
+          )}
+        </Form>
       </div>
     </AuthCard>
   )
@@ -67,32 +87,5 @@ function Detail({ label, children }: { label: string; children?: string }) {
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate font-mono text-xs">{children}</dd>
     </div>
-  )
-}
-
-function Answer({
-  action,
-  allow = false,
-}: {
-  action: string
-  allow?: boolean
-}) {
-  return (
-    <Form action={action} method="post">
-      {({ processing }) => (
-        <>
-          <input type="hidden" name="allow" value={String(allow)} />
-          <Button
-            type="submit"
-            variant={allow ? "lamp" : "ghost"}
-            size="pill-lg"
-            disabled={processing}
-            className="w-full"
-          >
-            {allow ? "Allow" : "Cancel"}
-          </Button>
-        </>
-      )}
-    </Form>
   )
 }

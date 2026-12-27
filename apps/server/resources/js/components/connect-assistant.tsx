@@ -18,15 +18,12 @@ import { Field } from "@/components/field"
 import { Notice } from "@/components/notice"
 
 /** Something that can work on the user's sites: an assistant that signed in, or a token. */
-interface Access {
+export interface Access {
   id: number
   name: string
   last_used_at: string | null
   created_at: string
 }
-
-export type AccessToken = Access
-export type Connection = Access
 
 const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
 
@@ -120,8 +117,8 @@ export function ConnectAssistant({
   accessTokens,
 }: {
   mcpUrl: string
-  connections: Connection[]
-  accessTokens: AccessToken[]
+  connections: Access[]
+  accessTokens: Access[]
 }) {
   const { issued_token } = usePage().flash
   return (

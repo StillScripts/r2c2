@@ -1,3 +1,5 @@
+mod common;
+
 use app::config::EDGE_DISK;
 use app::media;
 use app::models::{
@@ -9,6 +11,8 @@ use laravel::storage;
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+
+use common::call;
 
 /// The first bytes of a PNG this size: all `media::add` reads to know what it is.
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -24,18 +28,6 @@ async fn member(role: Role) -> laravel::Result<(User, Site)> {
     let site = Site::factory().create().await?;
     user.sites().attach((&site, joined!(Membership { role }))).await?;
     Ok((user, site))
-}
-
-fn call(app: &Application, token: &str, tool: &str, arguments: Value) -> TestRequest {
-    app.post("/api/mcp")
-        .token(token)
-        .json(json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": { "name": tool, "arguments": arguments },
-        }))
-        .header("accept", "application/json, text/event-stream")
 }
 
 async fn answer(request: TestRequest) -> Value {

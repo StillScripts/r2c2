@@ -26,8 +26,8 @@ impl RequestGuard for AccessTokens {
 
         // Tells an assistant where to start connecting (RFC 9728).
         let mut challenge = format!(
-            r#"Bearer resource_metadata="{}/.well-known/oauth-protected-resource/api/mcp", scope="{}""#,
-            oauth::issuer(),
+            r#"Bearer resource_metadata="{}", scope="{}""#,
+            oauth::resource_metadata_url(),
             oauth::SCOPE
         );
         if token.is_some() {

@@ -50,9 +50,6 @@ pub struct ConnectionToken {
     pub retry_until: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
-
-    #[belongs_to]
-    pub connection: BelongsTo<Connection>,
 }
 
 /// What an assistant holds: an hour's access, and the means to renew it.
@@ -107,6 +104,9 @@ impl Connection {
 
     /// The user an access token acts for, noting that its connection was used.
     pub async fn authenticate(access: &str) -> laravel::Result<Option<User>> {
+        if !access.starts_with(ACCESS_PREFIX) {
+            return Ok(None);
+        }
         let Some((_, mut connection)) = ConnectionToken::live(access, TokenKind::Access).await? else {
             return Ok(None);
         };
@@ -182,39 +182,44 @@ impl ConnectionToken {
     async fn spend(&self) -> laravel::Result<bool> {
         let now = laravel::now();
         let unused = Self::query().filter(Self::id.eq(self.id) & Self::used_at.is_null());
-        if update!(unused { used_at: now.clone() }).await? == 0 {
-            return Ok(false);
-        }
-
-        let siblings = Self::query().filter(Self::connection_id.eq(self.connection_id));
-        update!(siblings {
-            retry_until: None::<Timestamp>
+        let spent = update!(unused {
+            used_at: now.clone(),
+            retry_until: now.plus(30.seconds())
         })
-        .await?;
-        update!(Self::query().filter(Self::id.eq(self.id)) { retry_until: now.plus(30.seconds()) }).await?;
-        Ok(true)
+        .await?
+            == 1;
+        if spent {
+            let replaced = Self::query().filter(
+                Self::connection_id.eq(self.connection_id) & Self::id.ne(self.id) & Self::retry_until.is_not_null(),
+            );
+            update!(replaced {
+                retry_until: None::<Timestamp>
+            })
+            .await?;
+        }
+        Ok(spent)
     }
 
     /// Uses a refresh token once more, and the replacement that never arrived with it.
     async fn spend_retry(&self) -> laravel::Result<bool> {
         let retryable = Self::query().filter(Self::id.eq(self.id) & Self::retry_until.ge(laravel::now()));
-        if update!(retryable {
+        let spent = update!(retryable {
             retry_until: None::<Timestamp>
         })
         .await?
-            == 0
-        {
-            return Ok(false);
+            == 1;
+        if spent {
+            let undelivered = Self::query().filter(
+                Self::connection_id.eq(self.connection_id)
+                    & Self::kind.eq(TokenKind::Refresh)
+                    & Self::used_at.is_null(),
+            );
+            update!(undelivered {
+                used_at: laravel::now()
+            })
+            .await?;
         }
-
-        let undelivered = Self::query().filter(
-            Self::connection_id.eq(self.connection_id) & Self::kind.eq(TokenKind::Refresh) & Self::used_at.is_null(),
-        );
-        update!(undelivered {
-            used_at: laravel::now()
-        })
-        .await?;
-        Ok(true)
+        Ok(spent)
     }
 }
 

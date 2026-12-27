@@ -2,7 +2,6 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
-use serde_json::json;
 
 use crate::models::{AuthorizationCode, User};
 use crate::oauth::{AuthorizationRequest, Refusal};
@@ -16,8 +15,7 @@ pub struct Decision {
 /// Asks whether an assistant may connect. It always asks, even an assistant that's connected
 /// already, because any app on someone's computer can say it's Claude Code.
 pub async fn create(request: Request) -> laravel::Result<Response> {
-    let query = request.uri().query().unwrap_or_default();
-    let asked = match AuthorizationRequest::parse(query) {
+    let asked = match AuthorizationRequest::parse(request.uri().query().unwrap_or_default()) {
         Ok(asked) => asked,
         Err(refusal) => return refuse(refusal),
     };
@@ -29,7 +27,6 @@ pub async fn create(request: Request) -> laravel::Result<Response> {
             assistant => asked.client.name,
             destination => asked.destination(),
             local => asked.is_local(),
-            action => format!("{}?{query}", request.path()),
         },
     )
     .into_response()
@@ -55,13 +52,8 @@ pub async fn store(user: Authenticated<User>, decision: ValidRequest<Decision>) 
 
 fn refuse(refusal: Refusal) -> laravel::Result<Response> {
     match refusal {
-        // The `Error` page, but an ordinary error would only say "Bad Request".
-        Refusal::Untrusted => Ok(inertia::render(
-            "Error",
-            props! { error => json!({ "status": 400, "message": "We don't know this assistant." }) },
-        )
-        .into_response()
-        .with_status(400)),
+        // 403, because it's the one error whose page shows its message.
+        Refusal::Untrusted => Err(laravel::abort_with(403, "We don't know this assistant.")),
         Refusal::Redirect(url) => Ok(inertia::location(url)?.into_response()),
     }
 }

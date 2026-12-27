@@ -67,6 +67,11 @@ pub fn mcp_url() -> String {
     format!("{}/api/mcp", issuer())
 }
 
+/// Where the MCP server says how to connect to it (RFC 9728).
+pub fn resource_metadata_url() -> String {
+    format!("{}/.well-known/oauth-protected-resource/api/mcp", issuer())
+}
+
 /// A request to connect that a person may be asked about.
 #[derive(Debug)]
 pub struct AuthorizationRequest {
