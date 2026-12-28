@@ -59,7 +59,8 @@ async fn member(role: Role) -> laravel::Result<(User, Site, String)> {
 }
 
 /// The hints a tool gives, which assistants use to decide when to ask first: whether it only reads,
-/// whether it can overwrite, remove or take away access, and whether it reaches the public internet.
+/// whether it can overwrite, remove or take away access, and whether it reaches the public internet
+/// or changes what anyone can see there.
 type Hints = [Option<bool>; 3];
 
 const READS: Hints = [Some(true), Some(false), Some(false)];
@@ -155,9 +156,9 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             ("change_member_role", CHANGES),
             ("check_page", READS),
             ("create_page", ADDS),
-            ("create_site", ADDS),
-            ("delete_media", CHANGES),
-            ("finish_upload", ADDS),
+            ("create_site", ADDS_PUBLICLY),
+            ("delete_media", CHANGES_PUBLICLY),
+            ("finish_upload", ADDS_PUBLICLY),
             ("get_page", READS),
             ("get_page_history", READS),
             ("get_theme", READS),

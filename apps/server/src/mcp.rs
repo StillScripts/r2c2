@@ -629,7 +629,7 @@ impl Loft {
 
     #[tool(
         description = "Create a site, with you as its owner. Returns it as list_sites does.",
-        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]
     async fn create_site(
         &self,
@@ -1198,7 +1198,7 @@ impl Loft {
     #[tool(
         description = "Add the image sent to a request_upload link to the site's media library. Returns it as \
                        list_media does. The same image added twice is the same entry.",
-        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]
     async fn finish_upload(
         &self,
@@ -1234,7 +1234,7 @@ impl Loft {
         description = "Delete an image from a site's media library. Owners only. An image a page's draft, live \
                        version or any earlier version uses, or the theme uses, can't be deleted, so no page can \
                        lose it.",
-        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn delete_media(
         &self,
