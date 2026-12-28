@@ -1,4 +1,4 @@
-Work on the user's R2C2 websites: their sites, each site's theme, and its pages. Every page is plain HTML, checked against the house rules and the site's theme before it's saved.
+Work on the user's R2C2 websites: their sites, each site's theme, its pages and the parts they share. Every page is plain HTML, checked against the house rules and the site's theme before it's saved.
 
 ## How to work
 
@@ -22,6 +22,18 @@ Work on the user's R2C2 websites: their sites, each site's theme, and its pages.
 - At most 500 KB of HTML.
 - `get_page` returns the draft with a `data-r2c2-id` on each element of its body. When you change a page with `update_page`, send the whole document and keep those attributes on the elements you keep; new elements get their own.
 
+## Shared parts
+
+When more than one page has the same header, footer or call to action, keep it in a shared part, so one change updates every page.
+
+- `save_part` makes a part or changes its draft, and `list_parts` and `get_part` read them. A part is HTML for the `<body>`, such as one `<header>` element, with every tag closed. It can't hold another part.
+- A page places a part with `<site-part name="header"></site-part>`: empty, closed, once per page, and directly inside `<body>` or a block such as `<main>`, `<section>` or `<div>`. Save the part before the pages that use it. `get_page` returns the tag, not the part's HTML.
+- The part's HTML counts as part of the page for every rule above, such as one `h1` and headings in order. An `id` or a form name can't be in both.
+- Write links to work from any page: `/#contact`, not `#contact`. A link to the page being viewed gets `aria-current="page"` when published, so style it in the theme (`&[aria-current="page"] { … }` inside a `nav-link` component class).
+- A new part goes live with the first page published with it. After that, a change goes live only with `publish_part`, which rebuilds every live page that uses the part, or none if any of them breaks a rule. The pages' own unpublished edits stay unpublished, but the site's current theme goes live with them. Preview a page that uses the part first, and publish only when the user agrees to a change on every page.
+- `rollback_part` undoes a publish. `rollback_page` brings back a page's own content and keeps the parts as they are now. `delete_part` works once no page uses the part.
+- A change that needs the pages and the part to move together, such as putting the `h1` in the header, can be refused both ways round. Save it as a part with a new name, move the pages to it one at a time, then delete the old one.
+
 ## Images
 
 Each site has a media library of WebP, AVIF, PNG, JPEG and GIF images, up to 10 MB each; SVG isn't allowed. `list_media` gives each image's `url` (`/assets/<hash>.<ext>`), `width` and `height`. Use the URL as an `<img>` `src` (or in a `srcset`), with its `width` and `height` and alt text describing it. A page can't be published or previewed with an `/assets/` image the library doesn't hold.
@@ -31,7 +43,7 @@ To add an image:
 - **A file the user has:** if you can run shell commands, `request_upload` gives a signed link and a `curl` command: replace `FILE` with the image's path, run it, then call `finish_upload`. Otherwise ask the user to upload it on the site's page in the Loft.
 - **An image online:** `import_image` fetches it from an `https` URL. Only import images the user owns or may use.
 
-The same image added twice is the same entry. Owners can delete an image with `delete_media`, but not while a page's draft, its live version or any earlier version uses it, or the theme does: pages keep every version they've published, for rollback.
+The same image added twice is the same entry. Owners can delete an image with `delete_media`, but not while a page's draft, its live version or any earlier version uses it, or a shared part or the theme does: pages keep every version they've published, for rollback.
 
 ## The theme
 

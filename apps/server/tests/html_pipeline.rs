@@ -1,7 +1,7 @@
 mod common;
 
 use app::html::{
-    MAX_PAGE_BYTES, ProblemKind, ReleaseOptions, ThemeToken, assign_element_ids, assign_element_ids_with,
+    MAX_PAGE_BYTES, Parts, ProblemKind, ReleaseOptions, ThemeToken, assign_element_ids, assign_element_ids_with,
     build_release, check_draft, check_page, check_theme, components, hash_content, theme_tokens,
 };
 use app::models::{Page, Site};
@@ -87,6 +87,9 @@ async fn a_head_without_an_end_tag_ends_where_the_body_starts() {
     let draft = "<html><head><title>Home</title>\n<body><h1 class=\"lead\" data-r2c2-id=\"h\">Hi</h1></body></html>";
     let options = ReleaseOptions {
         theme_css: "",
+        parts: &Parts::default(),
+        held_media: None,
+        path: "/",
         canonical_url: None,
         sitekey: None,
         elements_url: "/_elements/abc.js",
@@ -134,11 +137,18 @@ async fn the_honeypot_field_name_is_refused_on_save() {
 async fn a_saved_draft_gets_ids_only_once_it_passes() {
     let node = Replay::default();
 
-    let saved = check_draft("<head><title>Home</title></head><p>Hi</p>", "", &node)
+    let saved = check_draft(
+        "<head><title>Home</title></head><p>Hi</p>",
+        &Parts::default(),
+        "",
+        &node,
+    )
+    .await
+    .expect("check")
+    .expect("no problems");
+    let refused = check_draft("<head></head><p>Hi</p>", &Parts::default(), "", &node)
         .await
-        .expect("check")
-        .expect("no problems");
-    let refused = check_draft("<head></head><p>Hi</p>", "", &node).await.expect("check");
+        .expect("check");
 
     assert_eq!(saved.outline.title, "Home");
     assert!(saved.draft_with_ids.contains("<p data-r2c2-id="));

@@ -40,6 +40,7 @@ Check the last-owner rule here, with the only owner acting on their own account.
 - [ ] `list_sites` shows `mcp-test` with the role `editor`.
 - [ ] `get_theme`, `update_page` and `publish_page` work. So does `rollback_page` on `/about`, once it has been published twice.
 - [ ] `update_theme`, `launch_site`, `rename_site`, `add_member`, `change_member_role` and `remove_member` are each refused as only for the site's owners.
+- [ ] `save_part` makes a `header`, and a page with `<site-part name="header"></site-part>` publishes with it. After another `save_part`, `publish_part` changes the live page.
 
 ## Not a member (`loft-stranger`)
 

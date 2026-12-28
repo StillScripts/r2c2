@@ -4,18 +4,20 @@ import { ArrowLeft, ChevronRight } from "lucide-react"
 
 import { MediaLibrary, type MediaSummary } from "@/components/media-library"
 import { LivePill, MovedNote, Time } from "@/components/page-status"
+import { SharedParts, type PartSummary } from "@/components/shared-parts"
 import { SiteDomains, type DomainSummary } from "@/components/site-domains"
 import type { SiteSummary } from "@/components/your-sites"
 import { PageShell } from "@/layouts/page-shell"
 import type { PageSummary, View } from "@/types"
 
-/** A site's pages, read-only: assistants make and change them (ADR-032). Its media library
+/** A site's pages and shared parts, read-only: assistants make and change them (ADR-032). Its media library
  * takes uploads, for assistants that can't send files (ADR-043), and owners manage its domains
  * here as well as over MCP (ADR-044). */
 export default function Site({
   view,
   site,
   pages,
+  parts,
   media,
   domains,
   host,
@@ -23,6 +25,7 @@ export default function Site({
   view: View
   site: SiteSummary
   pages: PageSummary[]
+  parts: PartSummary[]
   media: MediaSummary[]
   domains: DomainSummary[]
   host: string
@@ -86,6 +89,8 @@ export default function Site({
           </p>
         )}
       </section>
+
+      <SharedParts parts={parts} />
 
       <MediaLibrary
         slug={site.slug}

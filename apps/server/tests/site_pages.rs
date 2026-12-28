@@ -1,4 +1,4 @@
-use app::models::{Membership, Page, Role, Site, User};
+use app::models::{Membership, Page, Part, Role, Site, User};
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
 
@@ -12,6 +12,8 @@ async fn a_member_sees_the_sites_pages(app: Application) -> laravel::Result<()> 
     create!(Page::factory() { site: &site, title: "Our bread", path: "/bread" }).await?;
     create!(Page::factory() { site: &site, title: "Harbour Bakery", path: "/" }).await?;
     create!(Page::factory() { title: "Someone else's", path: "/" }).await?;
+    create!(Part::factory() { site: &site, name: "header" }).await?;
+    Part::factory().create().await?;
 
     app.get(format!("/sites/{}", site.slug))
         .acting_as(&user)
@@ -26,7 +28,12 @@ async fn a_member_sees_the_sites_pages(app: Application) -> laravel::Result<()> 
         .equals("pages.0.live", false)
         .has("pages.0.updated_at")
         .equals("pages.1.path", "/bread")
-        .missing("pages.0.draft_html");
+        .missing("pages.0.draft_html")
+        .has_count("parts", 1)
+        .equals("parts.0.name", "header")
+        .equals("parts.0.live", false)
+        .has_count("parts.0.live_on", 0)
+        .missing("parts.0.draft_html");
 
     Ok(())
 }

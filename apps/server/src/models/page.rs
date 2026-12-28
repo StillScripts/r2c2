@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::html::{CheckedDraft, Pipeline, Problem, check_draft};
-use crate::models::{Declaration, Enquiry, Form, PageVersion, Release, Site};
+use crate::models::{Declaration, Enquiry, Form, PageVersion, Part, Release, Site};
 
 /// A page path is at most this long, as in `packages/core/src/pages.ts`.
 pub const MAX_PATH_LENGTH: usize = 200;
@@ -121,7 +121,7 @@ impl Page {
             draft_with_ids,
             outline,
             warnings,
-        } = match check_draft(html, &site.draft_css, pipeline).await? {
+        } = match check_draft(html, &Part::drafts(site.id).await?, &site.draft_css, pipeline).await? {
             Ok(checked) => checked,
             Err(problems) => return Ok(Err(DraftError::Problems(problems))),
         };
@@ -168,7 +168,7 @@ impl Page {
         let mut warnings = Vec::new();
         let mut update = self.update();
         if let Some(html) = html {
-            match check_draft(html, theme_css, pipeline).await? {
+            match check_draft(html, &Part::drafts(site_id).await?, theme_css, pipeline).await? {
                 Ok(checked) => {
                     update = update
                         .draft_html(checked.draft_with_ids)
@@ -239,14 +239,14 @@ impl Page {
         self.live_path.as_deref().unwrap_or(&self.path)
     }
 
-    /// The only place that sets `live_version_id`: refuses a version of another page. The version
-    /// goes live at the page's current path, which applies any move since the last release.
-    pub async fn set_live_version(&mut self, version: Option<&PageVersion>) -> laravel::Result<()> {
+    /// Puts `version` live at `path`, or takes the page offline. The only place that sets
+    /// `live_version_id`: refuses a version of another page.
+    pub async fn set_live_version(&mut self, version: Option<&PageVersion>, path: &str) -> laravel::Result<()> {
         if version.is_some_and(|version| version.page_id != self.id) {
             return Err(laravel::Error::msg("the live version must belong to the page"));
         }
 
-        let live_path = version.map(|_| self.path.clone());
+        let live_path = version.map(|_| path.to_owned());
         update!(self {
             live_version_id: version.map(|version| version.id),
             live_path: live_path,

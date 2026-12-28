@@ -124,6 +124,46 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
     equal(version, releases[0].version)
   })
 
+  await step("the editor shares a header between pages", async () => {
+    const part = { site: SITE, name: "header" }
+    const header = (link: string) =>
+      `<header>\n<a class="btn" href="/about">${link}</a>\n</header>`
+    const withHeader = (heading: string) =>
+      page(heading).replace(
+        "<body>",
+        '<body>\n<site-part name="header"></site-part>'
+      )
+    match(
+      await editor.refusal("update_page", { ...ABOUT, html: withHeader("Us") }),
+      /no part named "header"/
+    )
+    await editor.answer("save_part", { ...part, html: header("About") })
+    for (const path of ["/about", "/visit"]) {
+      const target = { site: SITE, path }
+      const tool = path === "/about" ? "update_page" : "create_page"
+      await editor.answer(tool, { ...target, html: withHeader("Us") })
+      await editor.answer("publish_page", target)
+    }
+
+    await editor.answer("save_part", {
+      ...part,
+      html: header("Our <h1>bakery</h1>"),
+    })
+    match(
+      await editor.refusal("publish_part", part),
+      /Nothing changed[^]*\/about:\nLine[^]*heading-level[^]*\/visit:/
+    )
+    await editor.answer("save_part", { ...part, html: header("Our bakery") })
+    const { live_on, warnings } = await editor.answer<{
+      live_on: string[]
+      warnings: string[]
+    }>("publish_part", part)
+    deepEqual(live_on, ["/about", "/visit"])
+    deepEqual(warnings, [])
+    await editor.answer("rollback_part", part)
+    match(await editor.refusal("delete_part", part), /still used on \/about/)
+  })
+
   await step("the editor can't change settings", async () => {
     const settings: [string, Arguments][] = [
       ["update_theme", { css: "" }],

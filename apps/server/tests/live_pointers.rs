@@ -36,7 +36,7 @@ async fn removing_the_live_version_clears_the_pointer(_app: Application) -> lara
     let fixture = Fixture::new().await?;
     let version = fixture.version().await?;
     let Fixture { mut page, .. } = fixture;
-    page.set_live_version(Some(&version)).await?;
+    page.set_live_version(Some(&version), "/").await?;
 
     version.delete().await?;
 
@@ -50,7 +50,7 @@ async fn the_live_version_must_belong_to_the_page(_app: Application) -> laravel:
     let Fixture { mut page, .. } = Fixture::new().await?;
     let other = PageVersion::factory().create().await?;
 
-    assert!(page.set_live_version(Some(&other)).await.is_err());
+    assert!(page.set_live_version(Some(&other), "/").await.is_err());
     assert_eq!(Page::find_or_fail(page.id).await?.live_version_id, None);
 
     Ok(())
