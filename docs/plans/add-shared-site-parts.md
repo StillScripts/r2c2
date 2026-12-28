@@ -28,24 +28,27 @@ A named piece of body HTML belonging to a site, with a draft and published versi
 
 - `parts`: `site_id`, `name` (lowercase words and hyphens, unique on the site), `draft_html`, `live_version_id`.
 - `part_versions`: `part_id`, `user_id`, `html`, `hash`, unique on the part and hash. Immutable, for undo.
-- `page_versions.source_html`, nullable: the draft a version was rendered from, saved only when it uses parts. Existing versions use none, so nothing needs backfilling.
-- `releases.part`, nullable: the name of the part whose publish or rollback caused that release, so a page's history can say so.
+- `part_releases`: `part_id`, `part_version_id`, `user_id`. One row each time a part goes live, by publish or rollback. "Previous version" means the newest release whose version isn't the live one, as for pages.
+- `page_versions.source_html`, nullable: the draft a version was rendered from, saved only when it uses parts. Existing versions use none, so nothing needs backfilling. When a publish makes HTML identical to an earlier version, that row is reused as now, and takes the new source (or none).
+- `releases.part_release_id`, nullable: the part release that caused a page's release, so its history can say so.
 
 Which pages use a part is read from their HTML, not stored in another table.
 
 ### Rules for the tag
 
-- `<site-part name="…">` must be empty, closed, and in the body. A name with no part is an error that says which parts exist.
-- A page can use each part once. Element ids and form names stay unique that way.
-- A part holds body HTML only: no `html`, `head`, `body`, `title` or `meta`, and no other parts. At most 100 KB, and the filled page still has to fit in 500 KB.
+- `<site-part name="…">` must be empty, closed, and directly inside `body`, `header`, `footer`, `main`, `nav`, `section`, `article`, `aside` or `div`, where any block HTML is valid. A name with no part is an error that says which parts exist.
+- A page can use each part once. An `id` that appears both on the page and in a part, or in two parts, is an error.
+- A part holds body HTML only: no `html`, `head`, `body`, `title` or `meta`, and no other parts. Tags are checked as written, because the parser adds or drops the first three. At most 100 KB, and the filled page still has to fit in 500 KB.
 
 ### Filling and checking
 
-A new `src/html/parts.rs` replaces each tag with its part's HTML. The filled page then goes through the existing checks and `build_release` unchanged, so the rules, forms, CSS classes and image checks see what visitors get, and the pipeline Worker never sees the tag.
+A new `src/html/parts.rs` replaces each tag with its part's HTML. The filled page then goes through the existing checks and `build_release`, so the rules, forms, CSS classes and image checks see what visitors get, and the pipeline Worker never sees the tag.
 
 - **Draft kept as written.** Element ids are assigned to the page's draft and to the part's draft separately. `get_page` returns the tag, never the part's HTML.
-- **Line numbers.** Filling moves lines, so problems are mapped back: to the page's own line, or to "in the part `header`, line 3".
-- **Current page.** A link in a part whose `href` is exactly the page's served path gets `aria-current="page"`, unless the link already has `aria-current`. A shared menu can't mark the current page any other way.
+- **Balanced HTML.** A part is parsed on its own and filled in from the parsed tree, without comments. An unclosed `<div>` or a stray `</main>` then can't swallow or close anything on the page.
+- **Element ids.** A part's `data-r2c2-id`s get its name in front when filled in (`header-1a2b3c4d`). They can't clash with the page's, and the same inputs always give the same page. `render`'s check that a draft already has its ids compares the filled page.
+- **Line numbers.** A filled part starts and ends on its own line, so each problem maps back exactly: to the page's own line, or to "in the part `header`, line 3".
+- **Current page.** A link in a part whose `href` is exactly the page's address gets `aria-current="page"`, unless the link already has `aria-current`. A shared menu can't mark the current page any other way.
 - **Checking a part on its own.** Saving a part checks it inside a minimal page, dropping only the `heading-level` rule, since a footer's `h2` is only right or wrong in context.
 
 ### Which version of a part a page gets
@@ -57,31 +60,35 @@ A new `src/html/parts.rs` replaces each tag with its part's HTML. The filled pag
 | Publish a page using a part that has never been live | its draft, which goes live in the same transaction      |
 | Publish or roll back a part                          | the version going live, on every live page that uses it |
 
+The page's address, for its canonical link and current link, is `path` when a page is published, rolled back or previewed, because those apply a pending move. It's `live_path` when a part rebuilds the page, because that doesn't. `go_live` and `set_live_version` take the address instead of reading `path`.
+
 So a live page always shows the live part, whichever way it got there. When a preview shows part changes that aren't live yet, its result says so and names `publish_part`.
 
 ### Publishing a part
 
-1. Read the site's revision, then find the live pages whose `source_html` uses the part.
+1. Refuse if the draft is already live. Read the site and its revision, then find the live pages whose `source_html` uses the part.
 2. Render each from `source_html`, not its draft, with every other part's live version, the site's current theme, and a canonical link to the address it's served at now. Render up to eight at a time.
 3. If any page fails, change nothing and list each page with its problems.
-4. In one transaction: check the revision hasn't moved, save the part version and the page versions, move every pointer without changing any page's `live_path`, add the releases, sync the forms, and call `Site::touch` once.
-5. If the revision moved, someone published meanwhile: start again, up to three times, then refuse with "try again".
+4. In one transaction: check the revision hasn't moved, save the part version and the page versions, move every pointer without changing any page's `live_path`, add the releases, sync the forms, and call `Site::touch` once, even when no live page uses the part.
+5. If the revision moved, someone published meanwhile: start again from step 1 with everything re-read, up to three times, then refuse with "try again".
 
-`publish` and `rollback` for a page that uses parts make the same revision check, so they can't put an old part live beside a new one.
+`publish` and `rollback` for a page that uses parts make the same check with the same retries, so they can't put an old part live beside a new one.
 
 **Forms in parts.** A form clash is checked against live pages outside the batch, and pages inside it must agree with each other. Changing a footer form's fields then works, because all its pages change together.
 
-**Theme.** Rebuilt pages use the site's current theme, exactly as `publish_page` does. A part is written and previewed against that theme. The cost: theme changes not yet published to those pages go live with the part. The tool's description says so.
+**Theme.** Whenever a page with parts is rebuilt, by a part or by a page rollback, it uses the site's current theme, exactly as `publish_page` does. Parts are written and previewed against that theme, so an older one could leave them unstyled. The cost: theme changes not yet published to those pages go live with the part. The tool's description says so.
+
+**Changing a page and a part together**, such as moving the `h1` into the header, can leave each blocking the other. The way through is a part with a new name: publish the pages that use it one by one, then delete the old part. The instructions and the refusal say so.
 
 ### Undoing
 
 - **A part:** `rollback_part` puts the previous version live, or one named by its hash, and rebuilds the pages the same way. The draft stays.
-- **A page:** `rollback_page` brings back the page's own content, with today's live parts and that version's own theme. With no version given, it goes to the last release whose own content differs, skipping releases a part caused. "Own content" is `source_html`, or `html` for a version without parts. Versions without parts roll back as they do now, with no render.
-- **Deleting:** `delete_part` is refused while any page's draft or live version uses the part. Rolling a page back to a version whose part is gone is refused, naming the part.
+- **A page:** `rollback_page` brings back the page's own content, with today's live parts and theme. With no version given, it goes to the last release whose own content differs, skipping releases a part caused. "Own content" is `source_html`, or `html` for a version without parts. A version whose own content is already live is refused as already live. Undoing only a theme change on these pages means changing the theme back. Versions without parts roll back exactly as they do now, theme included, with no render.
+- **Deleting:** `delete_part` is refused while any page's draft or live version uses the part, checked inside the transaction. Rolling a page back to a version whose part is gone is refused, naming the part.
 
 ### MCP tools
 
-`list_parts`, `get_part` (draft, live state, versions, and the pages using it), `save_part` (creates or replaces the draft), `publish_part`, `rollback_part` and `delete_part`. Owners and editors may use them all, as they already may publish any page. Each gets the three hints from `annotate-mcp-tools`: `save_part` and `delete_part` can overwrite; `publish_part` and `rollback_part` can too, and are public.
+`list_parts`, `get_part` (its draft, its live HTML when that differs, its versions, and the pages using it), `save_part` (creates or replaces the draft), `publish_part`, `rollback_part` and `delete_part`. Owners and editors may use them all, as they already may publish any page. Each gets the three hints from `annotate-mcp-tools`: `save_part` and `delete_part` can overwrite; `publish_part` and `rollback_part` can too, and are public.
 
 The instructions gain a short section: use parts for anything on more than one page, link to sections as `/#contact`, style the current link with `[aria-current=page]`, preview on a page before publishing, and publish a part only when the user agrees.
 
@@ -110,9 +117,9 @@ A read-only "Shared parts" card on the site page: each part's name, how many liv
 
 ## Action items
 
-- [ ] Add the migration, `Part` and `PartVersion` models with factories, `PageVersion::source_html` and `Release::part`.
-- [ ] Add `src/html/parts.rs`: find tags, check the tag rules, fill, mark the current link, and map lines. Give `Problem` an optional part name.
-- [ ] Fill before `check_draft`, `check_page` and `build_release`, keeping the draft and its ids separate from the filled page.
+- [ ] Add the migration, `Part`, `PartVersion` and `PartRelease` models with factories, `PageVersion::source_html` and `Release::part_release_id`.
+- [ ] Add `src/html/parts.rs`: find tags, check the tag rules, normalise and fill, prefix ids, mark the current link, and map lines. Give `Problem` an optional part name.
+- [ ] Fill before `check_draft`, `check_page` and `build_release`, keeping the draft and its ids separate from the filled page. `Page::save_draft` and `publishing::rollback` take the site.
 - [ ] Add saving a part, with its own checks.
 - [ ] Save `source_html` on publish, use live parts, put a new part live with its first page, and check the revision.
 - [ ] Add publishing and rolling back a part in one transaction, with a `go_live` that can keep the served path and touches the site once.
@@ -125,10 +132,11 @@ A read-only "Shared parts" card on the site page: each part's name, how many liv
 
 ## Testing
 
-- **Filling:** missing part, used twice, not empty, self-closed, in the head, nested, over the size limit; problems name the right line and part.
+- **Filling:** missing part, used twice, not empty, self-closed, in the head or a `<p>`, nested, over the size limit, a repeated `id`, and unclosed or stray tags in a part; problems name the right line and part.
 - **Publishing a part:** every live page changes and the others don't; an unfinished draft and a pending move both stay unpublished; one failing page changes nothing; one site sync is queued.
 - **Forms:** a footer form's fields can change; a clash with a page outside the batch is refused.
 - **Concurrency:** a page published while a part renders doesn't end up with the old part.
+- **Same HTML, new source:** a header moved into a part word for word is still rebuilt when the part changes.
 - **Undo:** page rollback keeps the live header and skips part releases; part rollback restores every page.
 - **Unchanged pages:** a page without parts publishes with the same hash as before.
 - **Access:** a stranger can't tell the site exists.
