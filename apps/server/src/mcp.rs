@@ -617,14 +617,20 @@ impl Loft {
         }
     }
 
-    #[tool(description = "List the sites you can work on, with your role on each.")]
+    #[tool(
+        description = "List the sites you can work on, with your role on each.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
     async fn list_sites(&self, Extension(user): Extension<User>) -> Result<Json<Sites>, ToolError> {
         Ok(Json(Sites {
             sites: SiteSummary::all_for(&user).await?,
         }))
     }
 
-    #[tool(description = "Create a site, with you as its owner. Returns it as list_sites does.")]
+    #[tool(
+        description = "Create a site, with you as its owner. Returns it as list_sites does.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
+    )]
     async fn create_site(
         &self,
         Extension(user): Extension<User>,
@@ -643,7 +649,8 @@ impl Loft {
 
     #[tool(
         description = "Get a site's theme: its CSS, the component classes it declares and its tokens. \
-                       Read it before writing a page, and build the page from those classes."
+                       Read it before writing a page, and build the page from those classes.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn get_theme(
         &self,
@@ -661,7 +668,8 @@ impl Loft {
     #[tool(
         description = "Replace a site's theme with new Tailwind CSS. Owners only. It's checked first, and \
                        refused if it doesn't compile. Pages are checked against the new theme when next saved. \
-                       Returns its component classes and tokens, not the CSS sent."
+                       Returns its component classes and tokens, not the CSS sent.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
     async fn update_theme(
         &self,
@@ -690,7 +698,8 @@ impl Loft {
 
     #[tool(
         description = "Launch a site, so its published pages are public at its address, or set launched to \
-                       false to show the coming-soon page again. Owners only. Launch only when the user asks."
+                       false to show the coming-soon page again. Owners only. Launch only when the user asks.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn launch_site(
         &self,
@@ -716,7 +725,8 @@ impl Loft {
 
     #[tool(
         description = "List a site's domains: its own lofty.page address and any domains of its own, with the one \
-                       that serves the site, and the DNS record and any problem for each pending one."
+                       that serves the site, and the DNS record and any problem for each pending one.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn list_domains(
         &self,
@@ -733,7 +743,8 @@ impl Loft {
                        Owners only. Returns the DNS records they add at their DNS provider and what to do next. \
                        Lofty verifies the domain once those records work. Adding it doesn't move the site: once \
                        it's verified, set_primary_domain does. A root domain like example.com only ever \
-                       redirects, so to use one, add www.example.com too and make that primary."
+                       redirects, so to use one, add www.example.com too and make that primary.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]
     async fn add_domain(
         &self,
@@ -762,7 +773,8 @@ impl Loft {
         description = "Serve a site from one of its verified domains, other than a root domain like example.com, \
                        which only redirects. Every other domain, its lofty.page address included, then redirects there. Give its lofty.page address to move it back. Owners only. \
                        Do this only when the user asks. A page's canonical link names the primary domain it \
-                       was published under, so offer to publish the live pages again afterwards."
+                       was published under, so offer to publish the live pages again afterwards.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn set_primary_domain(
         &self,
@@ -785,7 +797,8 @@ impl Loft {
 
     #[tool(
         description = "Take a domain off a site. Owners only. If it was the primary domain, the site goes back to \
-                       its lofty.page address, which can't be removed."
+                       its lofty.page address, which can't be removed.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn remove_domain(
         &self,
@@ -806,7 +819,10 @@ impl Loft {
         Ok(Json(domains(&Site::find_or_fail(site.id).await?).await?))
     }
 
-    #[tool(description = "Rename a site. Owners only. Its slug and address stay the same.")]
+    #[tool(
+        description = "Rename a site. Owners only. Its slug and address stay the same.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+    )]
     async fn rename_site(
         &self,
         Extension(user): Extension<User>,
@@ -826,7 +842,10 @@ impl Loft {
         Ok(Json(SiteSummary::from(&site)))
     }
 
-    #[tool(description = "List the people on a site, with each one's role.")]
+    #[tool(
+        description = "List the people on a site, with each one's role.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
     async fn list_members(
         &self,
         Extension(user): Extension<User>,
@@ -846,7 +865,8 @@ impl Loft {
 
     #[tool(
         description = "Add someone to a site by the email of their account, as an editor unless you say owner. \
-                       Owners only. They need an account first: ask them to sign up."
+                       Owners only. They need an account first: ask them to sign up.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
     async fn add_member(
         &self,
@@ -875,7 +895,10 @@ impl Loft {
         Ok(Json(Member::new(member, role)))
     }
 
-    #[tool(description = "Change someone's role on a site. Owners only. A site always keeps at least one owner.")]
+    #[tool(
+        description = "Change someone's role on a site. Owners only. A site always keeps at least one owner.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+    )]
     async fn change_member_role(
         &self,
         Extension(user): Extension<User>,
@@ -900,7 +923,10 @@ impl Loft {
         Ok(Json(Member::new(member, role)))
     }
 
-    #[tool(description = "Take someone off a site. Owners only. A site's last owner can't be removed.")]
+    #[tool(
+        description = "Take someone off a site. Owners only. A site's last owner can't be removed.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+    )]
     async fn remove_member(
         &self,
         Extension(user): Extension<User>,
@@ -920,7 +946,10 @@ impl Loft {
         Ok(Json(Removed { removed: true }))
     }
 
-    #[tool(description = "List a site's pages, by path.")]
+    #[tool(
+        description = "List a site's pages, by path.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
     async fn list_pages(
         &self,
         Extension(user): Extension<User>,
@@ -931,7 +960,10 @@ impl Loft {
         }))
     }
 
-    #[tool(description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps.")]
+    #[tool(
+        description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
     async fn get_page(
         &self,
         Extension(user): Extension<User>,
@@ -948,7 +980,8 @@ impl Loft {
 
     #[tool(
         description = "Create a page from a whole HTML document. The page is checked first: an error refuses it, \
-                       and warnings come back with the saved page. It's a draft until published."
+                       and warnings come back with the saved page. It's a draft until published.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
     async fn create_page(
         &self,
@@ -967,7 +1000,8 @@ impl Loft {
 
     #[tool(
         description = "Replace a page's draft with a whole new HTML document, move it to a new path, or both. \
-                       The HTML is checked as create_page checks it."
+                       The HTML is checked as create_page checks it.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
     async fn update_page(
         &self,
@@ -1002,7 +1036,8 @@ impl Loft {
 
     #[tool(
         description = "Publish a page's draft, so it's served at its path. The draft is checked again, and an \
-                       error refuses it. Publish only when the user has asked for it or agreed to it."
+                       error refuses it. Publish only when the user has asked for it or agreed to it.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn publish_page(
         &self,
@@ -1024,7 +1059,8 @@ impl Loft {
     #[tool(
         description = "Render a page's saved draft as it would look published and return a link to it on the \
                        site's own domain, so the user can see it before it goes live. Anyone with the link can \
-                       open it; search engines don't index it. It works before the site launches."
+                       open it; search engines don't index it. It works before the site launches.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]
     async fn preview_page(
         &self,
@@ -1049,7 +1085,8 @@ impl Loft {
 
     #[tool(
         description = "Put an earlier published version of a page live again, at the page's current path. \
-                       The draft is left as it is."
+                       The draft is left as it is.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn rollback_page(
         &self,
@@ -1071,7 +1108,10 @@ impl Loft {
         }))
     }
 
-    #[tool(description = "Take a published page offline. Its draft and history stay, so it can be published again.")]
+    #[tool(
+        description = "Take a published page offline. Its draft and history stay, so it can be published again.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
+    )]
     async fn unpublish_page(
         &self,
         Extension(user): Extension<User>,
@@ -1086,7 +1126,8 @@ impl Loft {
 
     #[tool(
         description = "List the times a page went live or offline, newest first, with each version's hash for \
-                       rollback_page."
+                       rollback_page.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn get_page_history(
         &self,
@@ -1102,7 +1143,8 @@ impl Loft {
 
     #[tool(
         description = "List a site's images, newest first. Use an image's url as an <img> src on any of the \
-                       site's pages, with its width and height and real alt text."
+                       site's pages, with its width and height and real alt text.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn list_media(
         &self,
@@ -1117,7 +1159,8 @@ impl Loft {
     #[tool(
         description = "Get a signed link to upload one image file to a site, for assistants that can run a \
                        shell command: send the file with the curl command it gives, then call finish_upload. \
-                       WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. The link works for 15 minutes."
+                       WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. The link works for 15 minutes.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
     async fn request_upload(
         &self,
@@ -1154,7 +1197,8 @@ impl Loft {
 
     #[tool(
         description = "Add the image sent to a request_upload link to the site's media library. Returns it as \
-                       list_media does. The same image added twice is the same entry."
+                       list_media does. The same image added twice is the same entry.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]
     async fn finish_upload(
         &self,
@@ -1171,7 +1215,8 @@ impl Loft {
     #[tool(
         description = "Fetch an image from a public https URL into a site's media library. Returns it as \
                        list_media does. WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. Only import images the \
-                       user owns or may use."
+                       user owns or may use.",
+        annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]
     async fn import_image(
         &self,
@@ -1188,7 +1233,8 @@ impl Loft {
     #[tool(
         description = "Delete an image from a site's media library. Owners only. An image a page's draft, live \
                        version or any earlier version uses, or the theme uses, can't be deleted, so no page can \
-                       lose it."
+                       lose it.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn delete_media(
         &self,
@@ -1210,7 +1256,8 @@ impl Loft {
 
     #[tool(
         description = "Check a whole HTML document against the site's house rules and theme without saving it. \
-                       Errors would refuse a save; warnings wouldn't."
+                       Errors would refuse a save; warnings wouldn't.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn check_page(
         &self,

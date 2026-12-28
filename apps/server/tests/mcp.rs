@@ -58,6 +58,17 @@ async fn member(role: Role) -> laravel::Result<(User, Site, String)> {
     Ok((user, site, token))
 }
 
+/// The hints a tool gives, which assistants use to decide when to ask first: whether it only reads,
+/// whether it can overwrite, remove or take away access, and whether it reaches the public internet
+/// or changes what anyone can see there.
+type Hints = [Option<bool>; 3];
+
+const READS: Hints = [Some(true), Some(false), Some(false)];
+const ADDS: Hints = [Some(false), Some(false), Some(false)];
+const ADDS_PUBLICLY: Hints = [Some(false), Some(false), Some(true)];
+const CHANGES: Hints = [Some(false), Some(true), Some(false)];
+const CHANGES_PUBLICLY: Hints = [Some(false), Some(true), Some(true)];
+
 /// An MCP request from an assistant holding `token`, which streamable HTTP has accept both
 /// JSON and an event stream.
 fn mcp(app: &Application, token: &str, message: Value) -> TestRequest {
@@ -125,44 +136,50 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
     .await
     .assert_ok()
     .json();
-    let names: Vec<&str> = tools["result"]["tools"]
+    let hints: Vec<_> = tools["result"]["tools"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|tool| tool["name"].as_str())
+        .map(|tool| {
+            let hint = |name: &str| tool["annotations"][name].as_bool();
+            (
+                tool["name"].as_str().unwrap_or_default(),
+                [hint("readOnlyHint"), hint("destructiveHint"), hint("openWorldHint")],
+            )
+        })
         .collect();
     assert_eq!(
-        names,
+        hints,
         [
-            "add_domain",
-            "add_member",
-            "change_member_role",
-            "check_page",
-            "create_page",
-            "create_site",
-            "delete_media",
-            "finish_upload",
-            "get_page",
-            "get_page_history",
-            "get_theme",
-            "import_image",
-            "launch_site",
-            "list_domains",
-            "list_media",
-            "list_members",
-            "list_pages",
-            "list_sites",
-            "preview_page",
-            "publish_page",
-            "remove_domain",
-            "remove_member",
-            "rename_site",
-            "request_upload",
-            "rollback_page",
-            "set_primary_domain",
-            "unpublish_page",
-            "update_page",
-            "update_theme",
+            ("add_domain", ADDS_PUBLICLY),
+            ("add_member", ADDS),
+            ("change_member_role", CHANGES),
+            ("check_page", READS),
+            ("create_page", ADDS),
+            ("create_site", ADDS_PUBLICLY),
+            ("delete_media", CHANGES_PUBLICLY),
+            ("finish_upload", ADDS_PUBLICLY),
+            ("get_page", READS),
+            ("get_page_history", READS),
+            ("get_theme", READS),
+            ("import_image", ADDS_PUBLICLY),
+            ("launch_site", CHANGES_PUBLICLY),
+            ("list_domains", READS),
+            ("list_media", READS),
+            ("list_members", READS),
+            ("list_pages", READS),
+            ("list_sites", READS),
+            ("preview_page", ADDS_PUBLICLY),
+            ("publish_page", CHANGES_PUBLICLY),
+            ("remove_domain", CHANGES_PUBLICLY),
+            ("remove_member", CHANGES),
+            ("rename_site", CHANGES),
+            ("request_upload", ADDS),
+            ("rollback_page", CHANGES_PUBLICLY),
+            ("set_primary_domain", CHANGES_PUBLICLY),
+            ("unpublish_page", CHANGES_PUBLICLY),
+            ("update_page", CHANGES),
+            ("update_theme", CHANGES),
         ]
     );
 
