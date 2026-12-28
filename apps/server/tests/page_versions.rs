@@ -54,7 +54,7 @@ async fn a_page_loads_its_versions_and_live_version(_app: Application) -> larave
     } = Fixture::new().await?;
     let live = PageVersion::factory().for_page(&page, &stylesheet).create().await?;
     PageVersion::factory().for_page(&page, &stylesheet).create().await?;
-    page.set_live_version(Some(&live)).await?;
+    page.set_live_version(Some(&live), "/").await?;
 
     page.load((Page::versions, Page::live_version)).await?;
 

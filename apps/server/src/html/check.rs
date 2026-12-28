@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, attribute_problem};
 use super::document::Document;
 use super::outline::PageOutline;
-use super::parts::Parts;
+use super::parts::{Filled, Parts};
 use super::pipeline::Pipeline;
 use super::problem::{Problem, ProblemKind, Severity};
 use lol_html::errors::RewritingError;
@@ -40,10 +40,19 @@ pub async fn check_draft(
     theme_css: &str,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<CheckedDraft, Vec<Problem>>> {
-    let filled = match parts.fill(html)? {
-        Ok(filled) => filled,
-        Err(problems) => return Ok(Err(problems)),
-    };
+    match parts.fill(html)? {
+        Ok(filled) => check_filled(html, &filled, theme_css, pipeline).await,
+        Err(problems) => Ok(Err(problems)),
+    }
+}
+
+/// `check_draft` for a draft whose parts are already `filled` in.
+pub(super) async fn check_filled(
+    html: &str,
+    filled: &Filled,
+    theme_css: &str,
+    pipeline: &impl Pipeline,
+) -> laravel::Result<Result<CheckedDraft, Vec<Problem>>> {
     Ok(match check_page(&filled.html, theme_css, pipeline).await? {
         Ok(CheckedPage { outline, warnings }) => Ok(CheckedDraft {
             draft_with_ids: assign_element_ids(html)?,

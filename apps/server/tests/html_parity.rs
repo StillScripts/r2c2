@@ -96,6 +96,7 @@ async fn builds_the_same_release() {
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
             parts: &Parts::default(),
+            held_media: None,
             path: "/",
             canonical_url: case.canonical_url.as_deref(),
             sitekey: case.sitekey.as_deref(),

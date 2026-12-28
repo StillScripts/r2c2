@@ -29,7 +29,7 @@ pub use page::{DraftError, MAX_PATH_LENGTH, Page, PageFactory, PageSummary};
 pub use page_version::{PageVersion, PageVersionFactory};
 pub use part::{
     MAX_PART_NAME_LENGTH, Part, PartDraftError, PartFactory, PartRelease, PartReleaseSummary, PartSummary, PartUse,
-    PartVersion, live_source,
+    PartVersion,
 };
 pub use release::{Release, ReleaseFactory, ReleaseSummary};
 pub use site::{MAX_NAME_LENGTH, Site, SiteAccess, SiteFactory, SitePolicy, SiteSummary};

@@ -115,8 +115,7 @@ impl From<PartError> for ToolError {
                     .into_iter()
                     .map(|(path, error)| match error {
                         PublishError::Problems(problems) => {
-                            let (errors, _) = Problem::by_severity(problems);
-                            format!("{path}:\n{}", lines(&errors).join("\n"))
+                            format!("{path}:\n{}", error_lines(problems))
                         }
                         error => format!("{path}: {error}"),
                     })
@@ -576,8 +575,8 @@ pub struct LivePart {
 }
 
 impl LivePart {
-    async fn new(published: PublishedPart) -> laravel::Result<Self> {
-        let PublishedPart { part, version, pages } = published;
+    fn new(PublishedPart { part, pages }: PublishedPart) -> Self {
+        let live_on = pages.iter().map(|(path, _)| path.clone()).collect();
         let mut warnings: Vec<String> = Vec::new();
         for (path, problems) in pages {
             for (problem, line) in problems.iter().zip(lines(&problems)) {
@@ -592,11 +591,15 @@ impl LivePart {
                 }
             }
         }
-        Ok(Self {
-            summary: PartSummary::new(&part, &PartUse::on(part.site_id).await?),
-            version,
+        Self {
+            summary: PartSummary::new(&part, live_on),
+            version: part
+                .live_version
+                .as_ref()
+                .map(|live| live.hash.clone())
+                .unwrap_or_default(),
             warnings,
-        })
+        }
     }
 }
 
@@ -631,7 +634,6 @@ fn not_saved(what: &str, problems: Vec<Problem>) -> String {
     message
 }
 
-/// Problems as an assistant reads them: `Line 12: Images need alt text describing them. (img-alt)`.
 /// Why a saved draft couldn't be rendered, starting with `outcome`, and how to retry `action`.
 fn draft_errors(outcome: &str, action: &str, problems: Vec<Problem>) -> String {
     let (errors, _) = Problem::by_severity(problems);
@@ -643,6 +645,12 @@ fn draft_errors(outcome: &str, action: &str, problems: Vec<Problem>) -> String {
     format!("{outcome}. {fix} then {action} again:\n{}", lines(&errors).join("\n"))
 }
 
+/// The errors among `problems`, a line each.
+fn error_lines(problems: Vec<Problem>) -> String {
+    lines(&Problem::by_severity(problems).0).join("\n")
+}
+
+/// Problems as an assistant reads them: `Line 12: Images need alt text describing them. (img-alt)`.
 fn lines(problems: &[Problem]) -> Vec<String> {
     problems
         .iter()
@@ -1272,13 +1280,10 @@ impl Loft {
         )
         .await?
         .map_err(|error| match error {
-            PublishError::Problems(problems) => {
-                let (errors, _) = Problem::by_severity(problems);
-                ToolError::invalid(format!(
-                    "That version can't go live with the site's parts, theme and images as they are now:\n{}",
-                    lines(&errors).join("\n")
-                ))
-            }
+            PublishError::Problems(problems) => ToolError::invalid(format!(
+                "That version can't go live with the site's parts, theme and images as they are now:\n{}",
+                error_lines(problems)
+            )),
             error => error.into(),
         })?;
 
@@ -1348,17 +1353,13 @@ impl Loft {
     ) -> Result<Json<PartDetail>, ToolError> {
         let site = site(&user, &slug, SitePolicy::view).await?;
         let part = part(&site, &name).await?;
-        let uses = PartUse::on(site.id).await?;
+        let live = PartUse::live(site.id).await?;
+        let drafts = PartUse::drafts(site.id).await?;
 
         Ok(Json(PartDetail {
-            summary: PartSummary::new(&part, &uses),
-            in_drafts_of: uses.draft_pages(&name).map(|page| page.path.clone()).collect(),
-            live_html: part
-                .live_version
-                .as_ref()
-                .map(|live| &live.html)
-                .filter(|html| **html != part.draft_html)
-                .cloned(),
+            summary: PartSummary::new(&part, PartUse::paths(&live, &name)),
+            in_drafts_of: PartUse::paths(&drafts, &name),
+            live_html: part.replaced_html().map(str::to_owned),
             releases: PartReleaseSummary::all_for(&part).await?,
             html: part.draft_html,
         }))
@@ -1381,7 +1382,7 @@ impl Loft {
         part.load(Part::live_version).await?;
 
         Ok(Json(SavedPart {
-            summary: PartSummary::new(&part, &PartUse::on(site.id).await?),
+            summary: PartSummary::new(&part, PartUse::paths(&PartUse::live(site.id).await?, &name)),
             warnings: lines(&warnings),
         }))
     }
@@ -1402,7 +1403,7 @@ impl Loft {
 
         let published = publishing::publish_part(&part, &user, &PipelineWorker::configured()).await??;
 
-        Ok(Json(LivePart::new(published).await?))
+        Ok(Json(LivePart::new(published)))
     }
 
     #[tool(
@@ -1424,7 +1425,7 @@ impl Loft {
         let published =
             publishing::rollback_part(&part, version.as_deref(), &user, &PipelineWorker::configured()).await??;
 
-        Ok(Json(LivePart::new(published).await?))
+        Ok(Json(LivePart::new(published)))
     }
 
     #[tool(

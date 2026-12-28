@@ -1,12 +1,13 @@
 use laravel::db::{self, col};
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model, update};
-use laravel::prelude::*;
 use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::html::{CheckedPart, Parts, Pipeline, Problem, check_part, hash_content, is_part_name, part_names};
-use crate::models::{Page, PageVersion, Site, User};
+use crate::html::{
+    CheckedPart, PART_TAG_START, Parts, Pipeline, Problem, check_part, hash_content, is_part_name, part_names,
+};
+use crate::models::{Site, User};
 
 /// The longest a part's name may be.
 pub const MAX_PART_NAME_LENGTH: usize = 50;
@@ -98,6 +99,12 @@ impl Part {
         Ok(parts.into_iter().map(|part| (part.name, part.draft_html)).collect())
     }
 
+    /// What's live, when the draft differs from it. Needs the live version loaded.
+    pub fn replaced_html(&self) -> Option<&str> {
+        let live = self.live_version.as_ref()?;
+        (live.html != self.draft_html).then_some(&live.html)
+    }
+
     /// Makes the part called `name` on `site`, or replaces its draft, or says why not. Returns
     /// the part and the warnings that didn't block it.
     pub async fn save_draft(
@@ -173,68 +180,74 @@ impl Part {
     }
 }
 
-/// Where a site's pages use its parts, read from their HTML.
+/// A page that uses parts, read from its HTML.
 pub struct PartUse {
-    /// The live pages that use any part, with their live versions, by path.
-    live: Vec<(Page, Vec<String>)>,
-    /// The pages whose drafts use any part, by path.
-    drafts: Vec<(Page, Vec<String>)>,
+    pub page_id: u64,
+    /// Where the page is served, or will be if this is its draft.
+    pub path: String,
+    /// The page's HTML with its `<site-part>` tags.
+    pub source: String,
+    names: Vec<String>,
+}
+
+#[derive(db::FromRow)]
+struct PartUseRow {
+    id: u64,
+    path: String,
+    /// Where the page is served, unset on one published before live paths were kept.
+    live_path: Option<String>,
+    source: String,
 }
 
 impl PartUse {
-    pub async fn on(site_id: u64) -> laravel::Result<Self> {
-        const TAG: &str = "<site-part";
-        let live = Page::query()
-            .filter(Page::site_id.eq(site_id) & Page::live_version.exists_where(PageVersion::source_html.is_not_null()))
-            .with(Page::live_version)
-            .order_by(Page::path.asc())
+    /// The live pages of site `site_id` that use any part, by path, with what each was last
+    /// published from.
+    pub async fn live(site_id: u64) -> laravel::Result<Vec<Self>> {
+        let rows: Vec<PartUseRow> = db::table("pages as p")
+            .join("page_versions as v", col("v.id").eq(col("p.live_version_id")))
+            .select(["p.id", "p.path", "p.live_path", "v.source_html as source"])
+            .filter(col("p.site_id").eq(site_id) & col("v.source_html").is_not_null())
+            .order_by("p.path")
             .get()
             .await?;
-        let drafts = Page::query()
-            .filter(Page::site_id.eq(site_id) & Page::draft_html.contains(TAG))
-            .order_by(Page::path.asc())
+        Self::from_rows(rows)
+    }
+
+    /// The pages of site `site_id` whose drafts use any part, by path.
+    pub async fn drafts(site_id: u64) -> laravel::Result<Vec<Self>> {
+        let rows: Vec<PartUseRow> = db::table("pages")
+            .select(["id", "path", "live_path", "draft_html as source"])
+            .filter(col("site_id").eq(site_id) & col("draft_html").contains(PART_TAG_START))
+            .order_by("path")
             .get()
             .await?;
+        Self::from_rows(rows.into_iter().map(|row| PartUseRow { live_path: None, ..row }))
+    }
 
-        Ok(Self {
-            live: live
-                .into_iter()
-                .map(|page| {
-                    let names = part_names(live_source(&page).unwrap_or_default())?;
-                    Ok((page, names))
+    /// The paths of those of `uses` that use the part called `name`.
+    pub fn paths(uses: &[Self], name: &str) -> Vec<String> {
+        uses.iter()
+            .filter(|page| page.uses(name))
+            .map(|page| page.path.clone())
+            .collect()
+    }
+
+    pub fn uses(&self, name: &str) -> bool {
+        self.names.iter().any(|used| used == name)
+    }
+
+    fn from_rows(rows: impl IntoIterator<Item = PartUseRow>) -> laravel::Result<Vec<Self>> {
+        rows.into_iter()
+            .map(|row| {
+                Ok(Self {
+                    names: part_names(&row.source)?,
+                    page_id: row.id,
+                    path: row.live_path.unwrap_or(row.path),
+                    source: row.source,
                 })
-                .collect::<laravel::Result<_>>()?,
-            drafts: drafts
-                .into_iter()
-                .map(|page| {
-                    let names = part_names(&page.draft_html)?;
-                    Ok((page, names))
-                })
-                .collect::<laravel::Result<_>>()?,
-        })
+            })
+            .collect()
     }
-
-    /// The live pages that use the part called `name`, with their live versions loaded.
-    pub fn live_pages<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Page> {
-        using(&self.live, name)
-    }
-
-    /// The pages whose drafts use the part called `name`.
-    pub fn draft_pages<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Page> {
-        using(&self.drafts, name)
-    }
-}
-
-fn using<'a>(pages: &'a [(Page, Vec<String>)], name: &'a str) -> impl Iterator<Item = &'a Page> {
-    pages
-        .iter()
-        .filter(move |(_, names)| names.iter().any(|used| used == name))
-        .map(|(page, _)| page)
-}
-
-/// What `page`'s live version was rendered from, when it uses parts. Needs its live version loaded.
-pub fn live_source(page: &Page) -> Option<&str> {
-    page.live_version.as_ref()?.source_html.as_deref()
 }
 
 /// A part without its HTML, as the Loft and `list_parts` list it.
@@ -253,17 +266,14 @@ pub struct PartSummary {
 }
 
 impl PartSummary {
-    /// `part` with its live version loaded.
-    pub fn new(part: &Part, uses: &PartUse) -> Self {
-        let live = part.live_version.as_ref();
+    /// `part`, with its live version loaded, used by the live pages at `live_on`.
+    pub fn new(part: &Part, live_on: Vec<String>) -> Self {
+        let live = part.live_version.is_some();
         Self {
             name: part.name.clone(),
-            live: live.is_some(),
-            unpublished_changes: live.is_none_or(|version| version.html != part.draft_html),
-            live_on: uses
-                .live_pages(&part.name)
-                .map(|page| page.served_path().to_owned())
-                .collect(),
+            live,
+            unpublished_changes: !live || part.replaced_html().is_some(),
+            live_on,
             updated_at: part.updated_at,
         }
     }
@@ -274,8 +284,11 @@ impl PartSummary {
         if parts.is_empty() {
             return Ok(vec![]);
         }
-        let uses = PartUse::on(site.id).await?;
-        Ok(parts.iter().map(|part| Self::new(part, &uses)).collect())
+        let uses = PartUse::live(site.id).await?;
+        Ok(parts
+            .iter()
+            .map(|part| Self::new(part, PartUse::paths(&uses, &part.name)))
+            .collect())
     }
 }
 

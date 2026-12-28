@@ -46,7 +46,7 @@ async fn live_site() -> laravel::Result<(Site, Page, PageVersion)> {
     let fixture = Fixture::new().await?;
     let version = fixture.version().await?;
     let Fixture { site, mut page, .. } = fixture;
-    page.set_live_version(Some(&version)).await?;
+    page.set_live_version(Some(&version), &page.path.clone()).await?;
     create!(Release::factory() { page_id: page.id, page_version_id: Some(version.id), path: page.path.as_str() })
         .await?;
     site.ensure_address().await?;

@@ -28,6 +28,7 @@ async fn builds_the_r2c2_pages_like_packages_html(_app: Application) -> laravel:
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
             parts: &Parts::default(),
+            held_media: None,
             path: "/",
             canonical_url: case.canonical_url.as_deref(),
             sitekey: case.sitekey.as_deref(),

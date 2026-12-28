@@ -29,7 +29,7 @@ async fn a_member_sees_a_pages_history_newest_first(app: Application) -> laravel
         path: "/about",
     })
     .await?;
-    page.set_live_version(Some(&version)).await?;
+    page.set_live_version(Some(&version), &page.path.clone()).await?;
     create!(Release::factory() { page_id: page.id, path: "/about" }).await?;
 
     app.get(format!("/sites/{}/pages/{}", site.slug, page.slug))

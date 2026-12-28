@@ -239,15 +239,9 @@ impl Page {
         self.live_path.as_deref().unwrap_or(&self.path)
     }
 
-    /// Puts `version` live at the page's current path, which applies any move since the last
-    /// release, or takes the page offline.
-    pub async fn set_live_version(&mut self, version: Option<&PageVersion>) -> laravel::Result<()> {
-        let path = self.path.clone();
-        self.set_live_version_at(version, &path).await
-    }
-
-    /// The only place that sets `live_version_id`: refuses a version of another page.
-    pub async fn set_live_version_at(&mut self, version: Option<&PageVersion>, path: &str) -> laravel::Result<()> {
+    /// Puts `version` live at `path`, or takes the page offline. The only place that sets
+    /// `live_version_id`: refuses a version of another page.
+    pub async fn set_live_version(&mut self, version: Option<&PageVersion>, path: &str) -> laravel::Result<()> {
         if version.is_some_and(|version| version.page_id != self.id) {
             return Err(laravel::Error::msg("the live version must belong to the page"));
         }

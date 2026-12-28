@@ -161,8 +161,8 @@ impl Site {
         Ok(())
     }
 
-    /// `touch`, unless something else changed the site since `revision`: then nothing happens and
-    /// it returns false. Call it before other writes, inside a transaction.
+    /// `touch`, unless something else went live on the site since `revision`: then nothing happens
+    /// and it returns false. Call it before other writes, inside a transaction.
     pub async fn touch_since(site_id: u64, revision: i64) -> laravel::Result<bool> {
         let bumped = Site::query()
             .filter(Site::id.eq(site_id) & Site::revision.eq(revision))

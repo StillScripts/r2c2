@@ -7,8 +7,9 @@ use lol_html::{RewriteStrSettings, doc_comments, doctype, element, end_tag};
 use sha2::{Digest, Sha256};
 
 use super::allowlist::HONEYPOT_FIELD;
-use super::check::{CheckedDraft, check_draft};
+use super::check::{CheckedDraft, check_filled};
 use super::document::Document;
+use super::media::media_urls;
 use super::outline::{PageOutline, SITE_FORM};
 use super::parts::Parts;
 use super::pipeline::Pipeline;
@@ -21,6 +22,9 @@ pub struct ReleaseOptions<'a> {
     pub theme_css: &'a str,
     /// What the page's `<site-part>` tags are filled in with.
     pub parts: &'a Parts,
+    /// The URLs of the images the site holds: any other `/assets/` image stops the publish.
+    /// `None` skips the check.
+    pub held_media: Option<&'a HashSet<String>>,
     /// Where the page is served, for marking the current page's link in its parts.
     pub path: &'a str,
     /// `https://<primary host><path>`, or `None` when the site has no primary domain.
@@ -67,11 +71,16 @@ pub async fn build_release(
     options: &ReleaseOptions<'_>,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Release, Vec<Problem>>> {
-    let checked = check_draft(draft, options.parts, options.theme_css, pipeline).await?;
-    let mut sitekey = match options.parts.fill(draft)? {
-        Ok(filled) => filled.locate(sitekey_problems(&filled.html, options.sitekey)),
-        Err(_) => vec![],
+    let filled = match options.parts.fill(draft)? {
+        Ok(filled) => filled,
+        Err(problems) => return Ok(Err(problems)),
     };
+    let missing = missing_media(&filled.html, options.held_media);
+    if !missing.is_empty() {
+        return Ok(Err(filled.locate(missing)));
+    }
+    let checked = check_filled(draft, &filled, options.theme_css, pipeline).await?;
+    let mut sitekey = filled.locate(sitekey_problems(&filled.html, options.sitekey));
     let CheckedDraft {
         draft_with_ids,
         outline,
@@ -107,6 +116,17 @@ pub async fn build_release(
         uses_elements,
         warnings,
     }))
+}
+
+/// The page's `/assets/` images that aren't in `held`, so a mistyped hash can't go live as a
+/// broken image (ADR-043).
+fn missing_media(html: &str, held: Option<&HashSet<String>>) -> Vec<Problem> {
+    let Some(held) = held else { return vec![] };
+    media_urls(html)
+        .into_iter()
+        .filter(|(_, url)| !held.contains(url))
+        .map(|(line, url)| Problem::new(line, ProblemKind::UnknownMedia { url }))
+        .collect()
 }
 
 /// Forms need a Turnstile site key to publish.

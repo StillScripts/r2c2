@@ -9,9 +9,9 @@ use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer};
 use lol_html::errors::RewritingError;
 use lol_html::{RewriteStrSettings, element, end_tag};
-use scraper::{ElementRef, Selector};
+use scraper::{Element, ElementRef, Selector};
 
-use super::allowlist::{MAX_PART_BYTES, PART_TAG};
+use super::allowlist::{MAX_PART_BYTES, PART_TAG, PART_TAG_START};
 use super::check::{check_page, has_errors, page_problem};
 use super::document::Document;
 use super::ids::{ID_ATTRIBUTE, assign_element_ids};
@@ -131,10 +131,7 @@ impl Parts {
 }
 
 fn parent_tag(element: ElementRef<'_>) -> Option<&str> {
-    element
-        .parent()
-        .and_then(ElementRef::wrap)
-        .map(|parent| parent.value().name())
+    element.parent_element().map(|parent| parent.value().name())
 }
 
 fn rendered(name: &str, html: &str, path: &str) -> laravel::Result<String> {
@@ -169,7 +166,7 @@ struct PartTag {
 }
 
 fn part_tags(html: &str) -> Result<Vec<PartTag>, RewritingError> {
-    if !html.to_ascii_lowercase().contains("<site-part") {
+    if !html.to_ascii_lowercase().contains(PART_TAG_START) {
         return Ok(vec![]);
     }
     let in_head = Rc::new(Cell::new(false));
@@ -190,7 +187,7 @@ fn part_tags(html: &str) -> Result<Vec<PartTag>, RewritingError> {
                 in_head.set(false);
                 Ok(())
             }))
-            .append_element_content_handler(element!("site-part", |el| {
+            .append_element_content_handler(element!(PART_TAG, |el| {
                 let start = el.source_location().bytes();
                 let end = closing_tag_end(html, start.end);
                 tags.borrow_mut().push(PartTag {

@@ -15,6 +15,8 @@ pub const MAX_PART_BYTES: usize = 100 * 1024;
 /// Placed in a page where a shared part goes. It isn't in `ALLOWED_TAGS`: the checks see the page
 /// with its parts filled in.
 pub const PART_TAG: &str = "site-part";
+/// How a part's tag starts, for skipping HTML that has none without parsing it.
+pub const PART_TAG_START: &str = "<site-part";
 
 /// The field name the honeypot input takes, so a page can't use it (`packages/core`).
 pub const HONEYPOT_FIELD: &str = "website";

@@ -17,11 +17,11 @@ use crate::edge::{
     elements_key, put_all,
 };
 use crate::html::{
-    ASSETS_PREFIX, FormDefinition, Parts, Pipeline, Problem, ProblemKind, Release as Rendered, ReleaseOptions,
-    build_release, hash_content, media_urls, part_names,
+    ASSETS_PREFIX, FormDefinition, Parts, Pipeline, Problem, Release as Rendered, ReleaseOptions, build_release,
+    part_names,
 };
 use crate::models::{
-    Form, Media, Page, PageVersion, Part, PartRelease, PartUse, Release, Site, Stylesheet, Theme, User, live_source,
+    Form, Media, Page, PageVersion, Part, PartRelease, PartUse, Release, Site, Stylesheet, Theme, User,
 };
 
 /// Why a page's live version didn't change.
@@ -92,10 +92,12 @@ async fn publish_html(
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Published, PublishError>> {
     let names = part_names(html)?;
+    let source_html = (!names.is_empty()).then_some(html);
     for _ in 0..ATTEMPTS {
-        let revision = Site::find_or_fail(site.id).await?.revision;
-        let (parts, new_parts) = live_parts(site.id, &names).await?;
-        let rendering = Rendering::new(site, &parts, primary_origin(site).await?);
+        let site = &Site::find_or_fail(site.id).await?;
+        let all_parts = Part::all_with_live(site.id).await?;
+        let parts = live_html(&all_parts);
+        let rendering = Rendering::new(site, &parts, primary_origin(site).await?).await?;
         let release = match rendering.release(html, &page.path, pipeline).await? {
             Ok(release) => release,
             Err(problems) => return Ok(Err(PublishError::Problems(problems))),
@@ -107,14 +109,17 @@ async fn publish_html(
         let published = db::transaction_with_attempts(3, async |_| {
             if names.is_empty() {
                 Site::touch(site.id).await?;
-            } else if !Site::touch_since(site.id, revision).await? {
+            } else if !Site::touch_since(site.id, site.revision).await? {
                 return Ok(None);
             }
-            for part in &new_parts {
+            for part in &all_parts {
+                if part.live_version_id.is_some() || !names.contains(&part.name) {
+                    continue;
+                }
                 part.clone().go_live(&part.draft_html, user).await?;
             }
             let theme = Theme::snapshot(site.id, &site.draft_css).await?;
-            let version = save_version(page.id, &theme, html, &names, &release, user).await?;
+            let version = save_version(page.id, &theme, source_html, &release, user).await?;
             let live = go_live(page, Some(&version), &page.path, None, user).await?;
             Ok(Some((version, live)))
         })
@@ -131,37 +136,29 @@ async fn publish_html(
     Ok(Err(PublishError::Busy))
 }
 
-/// What fills a page of site `site_id` that's going live: each part's live version, or the draft
-/// of a part that has never been live. Returns those of `names` that would go live for the first
-/// time too.
-async fn live_parts(site_id: u64, names: &[String]) -> laravel::Result<(Parts, Vec<Part>)> {
-    let parts = Part::all_with_live(site_id).await?;
-    let html = parts
+/// What fills a page that's going live: each part's live version, or the draft of a part that has
+/// never been live.
+fn live_html(parts: &[Part]) -> Parts {
+    parts
         .iter()
         .map(|part| {
             let html = part.live_version.as_ref().map_or(&part.draft_html, |live| &live.html);
             (part.name.clone(), html.clone())
         })
-        .collect();
-    let new = parts
-        .into_iter()
-        .filter(|part| part.live_version_id.is_none() && names.contains(&part.name))
-        .collect();
-    Ok((html, new))
+        .collect()
 }
 
-/// Saves what was rendered from `source` as a version of the page. Identical HTML reuses its
+/// Saves `release` as a version of the page, with the `source_html` it was rendered from if that
+/// uses parts. Identical HTML reuses its
 /// version, which may have been rendered from a different source: a header moved into a part word
 /// for word gives the same page, but has to follow the part from then on.
 async fn save_version(
     page_id: u64,
     theme: &Theme,
-    source: &str,
-    parts: &[String],
+    source_html: Option<&str>,
     release: &Rendered,
     user: &User,
 ) -> laravel::Result<PageVersion> {
-    let source_html = (!parts.is_empty()).then(|| source.to_owned());
     let stylesheet = Stylesheet::snapshot(theme, &release.css).await?;
     let mut version = PageVersion::first_or_create(
         PageVersion::page_id.eq(page_id) & PageVersion::hash.eq(&release.hash),
@@ -170,7 +167,7 @@ async fn save_version(
             stylesheet_id: stylesheet.id,
             user_id: Some(user.id),
             html: &release.html,
-            source_html: source_html.clone(),
+            source_html: source_html.map(str::to_owned),
             title: &release.outline.title,
             description: release.outline.description.clone(),
             forms: Json(release.outline.forms.clone()),
@@ -178,9 +175,9 @@ async fn save_version(
         }),
     )
     .await?;
-    if version.source_html != source_html {
+    if version.source_html.as_deref() != source_html {
         update!(version {
-            source_html: source_html
+            source_html: source_html.map(str::to_owned)
         })
         .await?;
     }
@@ -202,8 +199,8 @@ pub enum PartError {
 
 /// A part that has gone live, and the pages rebuilt with it.
 pub struct PublishedPart {
+    /// With its live version loaded.
     pub part: Part,
-    pub version: String,
     /// Each page's path and what the checks would like changed on it.
     pub pages: Vec<(String, Vec<Problem>)>,
 }
@@ -249,31 +246,28 @@ async fn put_part_live(
             return Ok(Err(PartError::AlreadyLive));
         }
 
-        let uses = PartUse::on(site.id).await?;
-        let pages: Vec<(&Page, &str)> = uses
-            .live_pages(&part.name)
-            .filter_map(|page| Some((page, live_source(page)?)))
-            .collect();
-        let (mut parts, _) = live_parts(site.id, &[]).await?;
+        let mut pages = PartUse::live(site.id).await?;
+        pages.retain(|page| page.uses(&part.name));
+        let mut parts = live_html(&Part::all_with_live(site.id).await?);
         parts.insert(&part.name, html);
-        let rendering = Rendering::new(&site, &parts, primary_origin(&site).await?);
+        let rendering = Rendering::new(&site, &parts, primary_origin(&site).await?).await?;
         // A closure passed to `map` would make this future's `Send` too general to prove.
         let mut renders = Vec::with_capacity(pages.len());
-        for (page, source) in &pages {
-            renders.push(rendering.release(source, page.served_path(), pipeline));
+        for page in &pages {
+            renders.push(rendering.release(&page.source, &page.path, pipeline));
         }
         let rendered: Vec<_> = stream::iter(renders).buffered(CONCURRENT_RENDERS).try_collect().await?;
 
-        let mut releases = Vec::new();
+        let mut rebuilt = Vec::new();
         let mut refused = Vec::new();
-        for ((page, _), release) in pages.iter().zip(rendered) {
+        for (page, release) in pages.iter().zip(rendered) {
             match release {
-                Ok(release) => releases.push(release),
-                Err(problems) => refused.push((page.served_path().to_owned(), PublishError::Problems(problems))),
+                Ok(release) => rebuilt.push((page, release)),
+                Err(problems) => refused.push((page.path.clone(), PublishError::Problems(problems))),
             }
         }
         if refused.is_empty() {
-            refused = batch_form_clashes(site.id, &pages, &releases).await?;
+            refused = batch_form_clashes(site.id, &rebuilt).await?;
         }
         if !refused.is_empty() {
             return Ok(Err(PartError::Pages(refused)));
@@ -293,10 +287,10 @@ async fn put_part_live(
             let mut part = part.clone();
             let part_release = part.go_live(html, user).await?;
             let theme = Theme::snapshot(site.id, &site.draft_css).await?;
-            for ((page, source), release) in pages.iter().zip(&releases) {
-                let names = part_names(source)?;
-                let version = save_version(page.id, &theme, source, &names, release, user).await?;
-                go_live(page, Some(&version), page.served_path(), Some(&part_release), user).await?;
+            for (used, release) in &rebuilt {
+                let version = save_version(used.page_id, &theme, Some(&used.source), release, user).await?;
+                let page = Page::find_or_fail(used.page_id).await?;
+                go_live(&page, Some(&version), &used.path, Some(&part_release), user).await?;
             }
             Ok(Some(part))
         })
@@ -306,11 +300,9 @@ async fn put_part_live(
             part.load(Part::live_version).await?;
             return Ok(Ok(PublishedPart {
                 part,
-                version: hash_content(html),
-                pages: pages
-                    .iter()
-                    .zip(releases)
-                    .map(|((page, _), release)| (page.served_path().to_owned(), release.warnings))
+                pages: rebuilt
+                    .into_iter()
+                    .map(|(page, release)| (page.path.clone(), release.warnings))
                     .collect(),
             }));
         }
@@ -321,11 +313,11 @@ async fn put_part_live(
 /// Deletes `part`, unless a page's draft or live version uses it: then gives their paths.
 pub async fn delete_part(part: &Part) -> laravel::Result<Result<(), Vec<String>>> {
     db::transaction_with_attempts(3, async |_| {
-        let uses = PartUse::on(part.site_id).await?;
-        let paths: BTreeSet<String> = uses
-            .live_pages(&part.name)
-            .map(|page| page.served_path().to_owned())
-            .chain(uses.draft_pages(&part.name).map(|page| page.path.clone()))
+        let live = PartUse::live(part.site_id).await?;
+        let drafts = PartUse::drafts(part.site_id).await?;
+        let paths: BTreeSet<String> = PartUse::paths(&live, &part.name)
+            .into_iter()
+            .chain(PartUse::paths(&drafts, &part.name))
             .collect();
         if paths.is_empty() {
             Site::touch(part.site_id).await?;
@@ -348,8 +340,8 @@ pub struct Preview {
     pub unpublished_parts: Vec<String>,
 }
 
-/// Renders `page`'s draft and its parts' drafts as publish would, without a canonical link, and writes it to the edge
-/// at `/_drafts/<slug>/<hash>`, where anyone with the link can see it (ADR-042). Files go first,
+/// Renders `page`'s draft and its parts' drafts as publish would, without a canonical link, and
+/// writes it to the edge at `/_drafts/<slug>/<hash>`, where anyone with the link can see it (ADR-042). Files go first,
 /// so the page never loads before its CSS. Without edge settings nothing is written, but the link
 /// is still returned.
 pub async fn preview(
@@ -365,15 +357,11 @@ pub async fn preview(
     let names = part_names(&page.draft_html)?;
     let unpublished_parts = parts
         .iter()
-        .filter(|part| names.contains(&part.name))
-        .filter(|part| {
-            part.live_version
-                .as_ref()
-                .is_some_and(|live| live.html != part.draft_html)
-        })
+        .filter(|part| names.contains(&part.name) && part.replaced_html().is_some())
         .map(|part| part.name.clone())
         .collect();
     let release = match Rendering::new(site, &drafts, None)
+        .await?
         .release(&page.draft_html, &page.path, pipeline)
         .await?
     {
@@ -429,18 +417,21 @@ struct Rendering<'a> {
     /// What canonical links start with, or `None` to leave them out.
     origin: Option<String>,
     sitekey: Option<String>,
+    held_media: HashSet<String>,
     elements_url: String,
 }
 
 impl<'a> Rendering<'a> {
-    fn new(site: &'a Site, parts: &'a Parts, origin: Option<String>) -> Self {
-        Self {
+    async fn new(site: &'a Site, parts: &'a Parts, origin: Option<String>) -> laravel::Result<Self> {
+        let media = Media::query().filter(Media::site_id.eq(site.id)).get().await?;
+        Ok(Self {
             site,
             parts,
             origin,
             sitekey: laravel::config().section::<Turnstile>().site_key.clone(),
+            held_media: media.iter().map(Media::url).collect(),
             elements_url: format!("{ELEMENTS_PREFIX}{}.js", *ELEMENTS_HASH),
-        }
+        })
     }
 
     /// `html`, a draft with its element ids, as it's served at `path`.
@@ -454,6 +445,7 @@ impl<'a> Rendering<'a> {
         let options = ReleaseOptions {
             theme_css: &self.site.draft_css,
             parts: self.parts,
+            held_media: Some(&self.held_media),
             path,
             canonical_url: canonical_url.as_deref(),
             sitekey: self.sitekey.as_deref(),
@@ -461,14 +453,6 @@ impl<'a> Rendering<'a> {
             css_url: &|hash| format!("{ASSETS_PREFIX}{hash}.css"),
         };
 
-        let filled = match self.parts.fill(html)? {
-            Ok(filled) => filled,
-            Err(problems) => return Ok(Err(problems)),
-        };
-        let missing = missing_media(self.site, &filled.html).await?;
-        if !missing.is_empty() {
-            return Ok(Err(filled.locate(missing)));
-        }
         let release = match build_release(html, &options, pipeline).await? {
             Ok(release) => release,
             Err(problems) => return Ok(Err(problems)),
@@ -480,28 +464,6 @@ impl<'a> Rendering<'a> {
         }
         Ok(Ok(release))
     }
-}
-
-/// The page's `/assets/` images that the site's media library doesn't hold, so a mistyped hash
-/// can't go live as a broken image (ADR-043).
-async fn missing_media(site: &Site, html: &str) -> laravel::Result<Vec<Problem>> {
-    let urls = media_urls(html);
-    if urls.is_empty() {
-        return Ok(Vec::new());
-    }
-    let held: HashSet<String> = Media::query()
-        .filter(Media::site_id.eq(site.id))
-        .get()
-        .await?
-        .iter()
-        .map(Media::url)
-        .collect();
-
-    Ok(urls
-        .into_iter()
-        .filter(|(_, url)| !held.contains(url))
-        .map(|(line, url)| Problem::new(line, ProblemKind::UnknownMedia { url }))
-        .collect())
 }
 
 /// Puts an earlier version of `page` live again, at the page's current path (spec 8.3): the one
@@ -567,7 +529,9 @@ pub async fn unpublish(page: &mut Page, user: &User) -> laravel::Result<Result<(
 /// only changed a part isn't one to go back to.
 async fn previous_version(page: &Page, live: Option<&PageVersion>) -> laravel::Result<Option<PageVersion>> {
     let releases = Release::query()
-        .filter(Release::page_id.eq(page.id) & Release::page_version_id.is_not_null())
+        .filter(
+            Release::page_id.eq(page.id) & Release::page_version_id.is_not_null() & Release::part_release_id.is_null(),
+        )
         .order_by(Release::id.desc())
         .get()
         .await?;
@@ -611,15 +575,14 @@ async fn form_clash(site_id: u64, except: &[u64], forms: &[FormDefinition]) -> l
 /// it. The batch goes live together, so what its pages declare now doesn't matter.
 async fn batch_form_clashes(
     site_id: u64,
-    pages: &[(&Page, &str)],
-    releases: &[Rendered],
+    pages: &[(&PartUse, Rendered)],
 ) -> laravel::Result<Vec<(String, PublishError)>> {
-    let ids: Vec<u64> = pages.iter().map(|(page, _)| page.id).collect();
+    let ids: Vec<u64> = pages.iter().map(|(page, _)| page.page_id).collect();
     let mut declared: HashMap<&str, (&FormDefinition, &str)> = HashMap::new();
     let mut clashes = Vec::new();
 
-    for ((page, _), release) in pages.iter().zip(releases) {
-        let path = page.served_path();
+    for (page, release) in pages {
+        let path = page.path.as_str();
         let forms = &release.outline.forms;
         let inside = forms.iter().find_map(|form| {
             let (first, other) = *declared.entry(&form.name).or_insert((form, path));
@@ -657,7 +620,7 @@ async fn go_live(
     .await?;
 
     let mut page = page.clone();
-    page.set_live_version_at(version, path).await?;
+    page.set_live_version(version, path).await?;
 
     let forms = version.map(|version| version.forms.0.as_slice()).unwrap_or_default();
     let mut declared = Vec::with_capacity(forms.len());

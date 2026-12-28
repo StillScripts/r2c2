@@ -88,6 +88,7 @@ async fn a_head_without_an_end_tag_ends_where_the_body_starts() {
     let options = ReleaseOptions {
         theme_css: "",
         parts: &Parts::default(),
+        held_media: None,
         path: "/",
         canonical_url: None,
         sitekey: None,
