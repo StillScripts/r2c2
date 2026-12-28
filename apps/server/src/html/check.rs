@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, attribute_problem};
 use super::document::Document;
 use super::outline::PageOutline;
+use super::parts::Parts;
 use super::pipeline::Pipeline;
 use super::problem::{Problem, ProblemKind, Severity};
 use lol_html::errors::RewritingError;
@@ -31,19 +32,25 @@ pub struct CheckedDraft {
     pub warnings: Vec<Problem>,
 }
 
-/// Saving a draft (spec 8.1): the house rules, then element ids for a page that passed.
+/// Saving a draft (spec 8.1): the house rules on the page with its `parts` filled in, then element
+/// ids for a page that passed. The draft itself keeps its `<site-part>` tags.
 pub async fn check_draft(
     html: &str,
+    parts: &Parts,
     theme_css: &str,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<CheckedDraft, Vec<Problem>>> {
-    Ok(match check_page(html, theme_css, pipeline).await? {
+    let filled = match parts.fill(html)? {
+        Ok(filled) => filled,
+        Err(problems) => return Ok(Err(problems)),
+    };
+    Ok(match check_page(&filled.html, theme_css, pipeline).await? {
         Ok(CheckedPage { outline, warnings }) => Ok(CheckedDraft {
             draft_with_ids: assign_element_ids(html)?,
             outline,
-            warnings,
+            warnings: filled.locate(warnings),
         }),
-        Err(problems) => Err(problems),
+        Err(problems) => Err(filled.locate(problems)),
     })
 }
 
@@ -79,17 +86,16 @@ pub async fn check_page(
         classes
             .into_iter()
             .filter(|(_, class)| invalid.contains(class))
-            .map(|(line, class)| Problem {
-                line,
-                kind: ProblemKind::UnknownClass { class },
-            }),
+            .map(|(line, class)| Problem::new(line, ProblemKind::UnknownClass { class })),
     );
-    problems.extend(structure.into_iter().map(|issue| Problem {
-        line: issue.line,
-        kind: ProblemKind::Structure {
-            rule: issue.rule,
-            message: issue.message,
-        },
+    problems.extend(structure.into_iter().map(|issue| {
+        Problem::new(
+            issue.line,
+            ProblemKind::Structure {
+                rule: issue.rule,
+                message: issue.message,
+            },
+        )
     }));
 
     Problem::sort(&mut problems);
@@ -104,14 +110,14 @@ pub async fn check_page(
     })
 }
 
-fn has_errors(problems: &[Problem]) -> bool {
+pub(super) fn has_errors(problems: &[Problem]) -> bool {
     problems
         .iter()
         .any(|problem| problem.kind.severity() == Severity::Error)
 }
 
 pub(super) fn page_problem(kind: ProblemKind) -> Problem {
-    Problem { line: 1, kind }
+    Problem::new(1, kind)
 }
 
 /// The component classes a theme declares with `@utility`, in order.
@@ -141,7 +147,7 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
 
     for element in document.html.root_element().descendent_elements() {
         let line = document.line(element);
-        let mut problem = |kind| problems.push(Problem { line, kind });
+        let mut problem = |kind| problems.push(Problem::new(line, kind));
         let tag = element.value().name();
         if !ALLOWED_TAGS.contains(&tag) {
             problem(ProblemKind::Tag { tag: tag.to_owned() });

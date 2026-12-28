@@ -95,6 +95,8 @@ Internal packages ship as source (`exports` point at `src`) and are consumed wit
 
 Rollback is step 4 with an older version.
 
+A page can place shared parts with `<site-part name="header"></site-part>`. They're filled in before step 1, and publishing a changed part puts every live page that uses it through these steps, all in one transaction ([ADR-047](docs/decisions/ADR-047-fill-shared-parts-in-at-publish.md)).
+
 **Taking an enquiry**
 
 1. `<site-form>` wraps a real `<form method="post" action="/_api/forms/<name>">`, so it works without JavaScript.
@@ -170,6 +172,9 @@ SQLite, through the framework's migrations in `apps/server/database/migrations`.
 | `stylesheets`   | immutable compiled CSS                                                                                                                                       |
 | `pages`         | path, title, draft HTML and `live_version_id`                                                                                                                |
 | `page_versions` | immutable published HTML with its outline                                                                                                                    |
+| `parts`         | each site's shared HTML, such as its header: name, draft HTML and `live_version_id` ([ADR-047](docs/decisions/ADR-047-fill-shared-parts-in-at-publish.md))   |
+| `part_versions` | immutable published HTML of a part                                                                                                                           |
+| `part_releases` | each time a part went live                                                                                                                                   |
 | `releases`      | each move of a page's live pointer: publish, rollback, unpublish                                                                                             |
 | `forms`         | the forms intake accepts, with their fields ([ADR-029](docs/decisions/ADR-029-register-forms-per-site-with-a-pivot.md))                                      |
 | `form_page`     | which live pages declare each form                                                                                                                           |
@@ -263,7 +268,7 @@ If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and
 
 **Templates.** Copy what's content, reference what's design.
 
-- Referenced, so one change updates every page: the theme, component classes, shared parts placed with `<site-part name="header">` and filled in at publish, and collection templates (one item template filled from data, such as listings or staff).
+- Referenced, so one change updates every page: the theme, component classes, shared parts placed with `<site-part name="header"></site-part>` and filled in at publish (built, [ADR-047](docs/decisions/ADR-047-fill-shared-parts-in-at-publish.md)), and collection templates (one item template filled from data, such as listings or staff).
 - Copied, so the page owns its HTML afterwards: sections (hero, services, team, testimonials, FAQ, contact) and page starters.
 - Site kits bundle a theme, parts, sections and starter pages, such as a dental clinic kit. They live in the repo as plain folders: `kits/<name>/` with `theme.css`, `parts/`, `sections/`, `pages/` and `kit.json`, so the community can contribute them.
 - The AI gets the site's kit and the house rules as context on every edit. The MCP server exposes the same kit as resources.
@@ -282,6 +287,7 @@ If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and
 Every page is checked at publish in `packages/html`, whether it came from a person, the Loft's AI or an MCP client. A failure stops the publish and returns specific, fixable messages with line numbers, such as: `Line 12: bg-[#1f5b8a] isn't a theme colour. Use bg-brand.`
 
 - Only allowed tags, attributes and platform custom tags. No scripts, inline event handlers or `style` attributes.
+- A page's shared parts are filled in first, so these rules apply to the page visitors get.
 - Classes must compile against the site's theme, which sits on top of Tailwind's defaults; a theme that wants only its own colours, fonts, radii and shadows resets them with `--color-*: initial;` and friends. Arbitrary values such as `max-w-[1200px]` are allowed, except `url(`. A class the theme can't compile is a warning, not an error, since it has no effect ([ADR-018](docs/decisions/ADR-018-start-sites-from-tailwind-defaults.md)).
 - Prefer the site's component classes (`btn`, `card`, `section`, `prose`) over long utility strings, so a rebrand is a theme change.
 - Images come from the site's media in R2, never hotlinked, and have alt text.

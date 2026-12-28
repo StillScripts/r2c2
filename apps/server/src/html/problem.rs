@@ -1,18 +1,25 @@
 use std::fmt;
 
-use super::allowlist::{ASSETS_PREFIX, HONEYPOT_FIELD, MAX_PAGE_BYTES};
+use super::allowlist::{ASSETS_PREFIX, HONEYPOT_FIELD, MAX_PAGE_BYTES, MAX_PART_BYTES};
 
 /// Something wrong with a page's HTML, at the line where it starts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
+    /// The shared part the line is in, or `None` for the page's own HTML.
+    pub part: Option<String>,
     pub line: u64,
     pub kind: ProblemKind,
 }
 
 impl Problem {
-    /// Line order, keeping the order problems were found in within a line.
+    pub fn new(line: u64, kind: ProblemKind) -> Self {
+        Self { part: None, line, kind }
+    }
+
+    /// The page's problems in line order, then each part's, keeping the order problems were found
+    /// in within a line.
     pub fn sort(problems: &mut [Problem]) {
-        problems.sort_by_key(|problem| problem.line);
+        problems.sort_by(|a, b| (&a.part, a.line).cmp(&(&b.part, b.line)));
     }
 
     /// Writes each error among `problems` on its own indented line, leaving out warnings.
@@ -101,6 +108,34 @@ pub enum ProblemKind {
     UnknownClass {
         class: String,
     },
+    /// A `<site-part>` without a usable name.
+    PartName,
+    UnknownPart {
+        part: String,
+        parts: Vec<String>,
+    },
+    DuplicatePart {
+        part: String,
+    },
+    PartNotEmpty,
+    PartPlace,
+    /// An `id` used both in a part and elsewhere on the page it's filled into.
+    SharedId {
+        id: String,
+    },
+    PartSize,
+    /// A tag of the page around a part, or another part, inside one.
+    PartTag {
+        tag: String,
+    },
+    UnclosedTag {
+        tag: String,
+    },
+    StrayTag {
+        tag: String,
+    },
+    /// Something in a part swallows whatever comes after it.
+    OpenPart,
 }
 
 impl ProblemKind {
@@ -133,6 +168,17 @@ impl ProblemKind {
             Self::Honeypot => "honeypot",
             Self::PreferComponents { .. } => "prefer-components",
             Self::UnknownClass { .. } => "unknown-class",
+            Self::PartName
+            | Self::UnknownPart { .. }
+            | Self::DuplicatePart { .. }
+            | Self::PartNotEmpty
+            | Self::PartPlace
+            | Self::SharedId { .. }
+            | Self::PartSize
+            | Self::PartTag { .. }
+            | Self::UnclosedTag { .. }
+            | Self::StrayTag { .. }
+            | Self::OpenPart => "site-part",
         }
     }
 
@@ -201,12 +247,46 @@ impl fmt::Display for ProblemKind {
                     "{class} doesn't match anything in this site's theme, so it has no effect."
                 )
             }
+            Self::PartName => f.write_str(
+                r#"<site-part> needs the name of a part, in lowercase letters, numbers and hyphens, like "header"."#,
+            ),
+            Self::UnknownPart { part, parts } if parts.is_empty() => write!(
+                f,
+                r#"The site has no part named "{part}". Make it with save_part first."#
+            ),
+            Self::UnknownPart { part, parts } => {
+                write!(f, r#"The site has no part named "{part}". It has: {}."#, parts.join(", "))
+            }
+            Self::DuplicatePart { part } => {
+                write!(f, r#"The page already uses the part "{part}". A page can use each part once."#)
+            }
+            Self::PartNotEmpty => f.write_str(
+                r#"<site-part> has to be empty and closed, like <site-part name="header"></site-part>."#,
+            ),
+            Self::PartPlace => f.write_str(
+                "<site-part> goes directly inside <body>, <header>, <footer>, <main>, <nav>, <section>, <article>, <aside> or <div>.",
+            ),
+            Self::SharedId { id } => write!(
+                f,
+                r#"The id "{id}" is already used elsewhere on the page. An id has to be unique across the page and its parts."#
+            ),
+            Self::PartSize => write!(f, "The part is over {} KB.", MAX_PART_BYTES / 1024),
+            Self::PartTag { tag } => write!(
+                f,
+                "<{tag}> doesn't belong in a part, which holds HTML for the page's <body> and no other parts."
+            ),
+            Self::UnclosedTag { tag } => write!(f, "<{tag}> is never closed. In a part, every tag needs its closing tag."),
+            Self::StrayTag { tag } => write!(f, "</{tag}> closes nothing in this part."),
+            Self::OpenPart => f.write_str("A comment, a tag or a <textarea> is left open."),
         }
     }
 }
 
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Line {}: {}", self.line, self.kind)
+        match &self.part {
+            Some(part) => write!(f, r#"In the part "{part}", line {}: {}"#, self.line, self.kind),
+            None => write!(f, "Line {}: {}", self.line, self.kind),
+        }
     }
 }

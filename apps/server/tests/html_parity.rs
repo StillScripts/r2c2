@@ -4,7 +4,7 @@
 mod common;
 
 use app::html::{
-    FormDefinition, Problem, ReleaseOptions, Severity, assign_element_ids_with, build_release, check_page,
+    FormDefinition, Parts, Problem, ReleaseOptions, Severity, assign_element_ids_with, build_release, check_page,
     survives_sanitiser,
 };
 use common::html::{Replay, counter, css_url};
@@ -95,6 +95,8 @@ async fn builds_the_same_release() {
         };
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
+            parts: &Parts::default(),
+            path: "/",
             canonical_url: case.canonical_url.as_deref(),
             sitekey: case.sitekey.as_deref(),
             elements_url: &case.elements_url,

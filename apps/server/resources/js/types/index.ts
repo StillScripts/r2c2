@@ -24,4 +24,6 @@ export type ReleaseSummary = {
   /** The version's hash; null when the page went offline. */
   version: string | null
   title: string | null
+  /** The shared part whose change rebuilt the page, if that's why. */
+  part: string | null
 }

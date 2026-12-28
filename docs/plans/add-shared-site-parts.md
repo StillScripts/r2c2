@@ -2,6 +2,8 @@
 title: Add shared parts with `<site-part>`
 depth: detailed
 created: 2026-12-28
+decisions:
+  - docs/decisions/ADR-047-fill-shared-parts-in-at-publish.md
 ---
 
 # Add shared parts with `<site-part>`
@@ -45,7 +47,7 @@ Which pages use a part is read from their HTML, not stored in another table.
 A new `src/html/parts.rs` replaces each tag with its part's HTML. The filled page then goes through the existing checks and `build_release`, so the rules, forms, CSS classes and image checks see what visitors get, and the pipeline Worker never sees the tag.
 
 - **Draft kept as written.** Element ids are assigned to the page's draft and to the part's draft separately. `get_page` returns the tag, never the part's HTML.
-- **Balanced HTML.** A part is parsed on its own and filled in from the parsed tree, without comments. An unclosed `<div>` or a stray `</main>` then can't swallow or close anything on the page.
+- **Balanced HTML.** Every tag in a part has to be closed, and nothing closed twice or left open. Otherwise it could swallow or close something on the page. Refusing it, instead of repairing it, keeps the author's HTML and exact line numbers.
 - **Element ids.** A part's `data-r2c2-id`s get its name in front when filled in (`header-1a2b3c4d`). They can't clash with the page's, and the same inputs always give the same page. `render`'s check that a draft already has its ids compares the filled page.
 - **Line numbers.** A filled part starts and ends on its own line, so each problem maps back exactly: to the page's own line, or to "in the part `header`, line 3".
 - **Current page.** A link in a part whose `href` is exactly the page's address gets `aria-current="page"`, unless the link already has `aria-current`. A shared menu can't mark the current page any other way.
@@ -83,7 +85,7 @@ So a live page always shows the live part, whichever way it got there. When a pr
 ### Undoing
 
 - **A part:** `rollback_part` puts the previous version live, or one named by its hash, and rebuilds the pages the same way. The draft stays.
-- **A page:** `rollback_page` brings back the page's own content, with today's live parts and theme. With no version given, it goes to the last release whose own content differs, skipping releases a part caused. "Own content" is `source_html`, or `html` for a version without parts. A version whose own content is already live is refused as already live. Undoing only a theme change on these pages means changing the theme back. Versions without parts roll back exactly as they do now, theme included, with no render.
+- **A page:** `rollback_page` brings back the page's own content, with today's live parts and theme. With no version given, it goes to the last release whose own content differs, which skips releases a part caused. "Own content" is `source_html`, or `html` for a version without parts. A version whose own content is already live is refused as already live. Undoing only a theme change on these pages means changing the theme back. Versions without parts roll back exactly as they do now, theme included, with no render.
 - **Deleting:** `delete_part` is refused while any page's draft or live version uses the part, checked inside the transaction. Rolling a page back to a version whose part is gone is refused, naming the part.
 
 ### MCP tools
@@ -117,18 +119,18 @@ A read-only "Shared parts" card on the site page: each part's name, how many liv
 
 ## Action items
 
-- [ ] Add the migration, `Part`, `PartVersion` and `PartRelease` models with factories, `PageVersion::source_html` and `Release::part_release_id`.
-- [ ] Add `src/html/parts.rs`: find tags, check the tag rules, normalise and fill, prefix ids, mark the current link, and map lines. Give `Problem` an optional part name.
-- [ ] Fill before `check_draft`, `check_page` and `build_release`, keeping the draft and its ids separate from the filled page. `Page::save_draft` and `publishing::rollback` take the site.
-- [ ] Add saving a part, with its own checks.
-- [ ] Save `source_html` on publish, use live parts, put a new part live with its first page, and check the revision.
-- [ ] Add publishing and rolling back a part in one transaction, with a `go_live` that can keep the served path and touches the site once.
-- [ ] Change page rollback to re-render versions with a source, and to skip releases caused by a part.
-- [ ] Add deleting a part, and count part drafts and versions as using an image (`media::users_of`).
-- [ ] Add the six MCP tools with hints, update `resources/mcp/instructions.md`, and add a part to `scripts/mcp-smoke.ts`.
-- [ ] Add the Loft card and history note, following `docs/design/loft.md`, with copy through `copywriting` and `humanizer`.
-- [ ] Record the ADR; update SPEC §4, §6, §11 and §12.
-- [ ] Run `vp check`, `vp test`, `vp run build`, `vp run --filter server rust:check`, `rust:test` and `mcp:smoke`, and look at the Loft in a browser.
+- [x] Add the migration, `Part`, `PartVersion` and `PartRelease` models with factories, `PageVersion::source_html` and `Release::part_release_id`.
+- [x] Add `src/html/parts.rs`: find tags, check the tag rules, fill, prefix ids, mark the current link, and map lines. Give `Problem` an optional part name.
+- [x] Fill before `check_draft`, `check_page` and `build_release`, keeping the draft and its ids separate from the filled page. `publishing::rollback` takes the site.
+- [x] Add saving a part, with its own checks.
+- [x] Save `source_html` on publish, use live parts, put a new part live with its first page, and check the revision.
+- [x] Add publishing and rolling back a part in one transaction, with a `go_live` that can keep the served path and touches the site once.
+- [x] Change page rollback to re-render versions with a source, and to skip releases caused by a part.
+- [x] Add deleting a part, and count part drafts and versions as using an image (`media::users_of`).
+- [x] Add the six MCP tools with hints, update `resources/mcp/instructions.md`, and add a part to `scripts/mcp-smoke.ts`.
+- [x] Add the Loft card and history note, following `docs/design/loft.md`, with copy through `copywriting` and `humanizer`.
+- [x] Record the ADR; update SPEC §4, §6, §11 and §12.
+- [x] Run `vp check`, `vp test`, `vp run build`, `vp run --filter server rust:check`, `rust:test` and `mcp:smoke`, and look at the Loft in a browser.
 
 ## Testing
 
@@ -149,8 +151,4 @@ A read-only "Shared parts" card on the site page: each part's name, how many liv
 
 ## Decisions
 
-- Needs ADR: fill parts at publish, rebuild live pages from their saved source, and version parts separately from pages.
-
-## Open questions
-
-- Should publishing a part use the site's current theme (assumed), or each page's last published one?
+- [ADR-047](../decisions/ADR-047-fill-shared-parts-in-at-publish.md): fill parts in at publish, rebuild live pages from their saved source, and version parts separately from pages.

@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use crate::html::FormDefinition;
 use crate::models::{Page, Stylesheet, Theme, User};
 
-/// An immutable snapshot of a page as served, named by the hash of its release HTML.
+/// A snapshot of a page as served, named by the hash of its release HTML.
 #[model]
 pub struct PageVersion {
     pub id: u64,
@@ -14,6 +14,9 @@ pub struct PageVersion {
     pub stylesheet_id: u64,
     pub user_id: Option<u64>,
     pub html: String,
+    /// The draft it was rendered from, kept when that uses parts so a changed part can rebuild the
+    /// page (ADR-047).
+    pub source_html: Option<String>,
     pub hash: String,
     pub title: String,
     pub description: Option<String>,
@@ -29,6 +32,13 @@ pub struct PageVersion {
     pub stylesheet: BelongsTo<Stylesheet>,
     #[belongs_to]
     pub user: BelongsTo<Option<User>>,
+}
+
+impl PageVersion {
+    /// What the page itself says, apart from its parts and its theme.
+    pub fn own_html(&self) -> &str {
+        self.source_html.as_deref().unwrap_or(&self.html)
+    }
 }
 
 #[factory(PageVersion)]

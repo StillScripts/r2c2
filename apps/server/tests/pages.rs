@@ -83,10 +83,7 @@ async fn a_draft_with_errors_is_refused(_app: Application) -> laravel::Result<()
 
     assert_eq!(
         error,
-        DraftError::Problems(vec![Problem {
-            line: 8,
-            kind: ProblemKind::ImageAlt
-        }])
+        DraftError::Problems(vec![Problem::new(8, ProblemKind::ImageAlt)])
     );
     assert_eq!(Page::query().count().await?, 0);
 
@@ -105,10 +102,7 @@ async fn warnings_come_back_with_the_saved_draft(_app: Application) -> laravel::
 
     assert_eq!(
         warnings,
-        [Problem {
-            line: 8,
-            kind: ProblemKind::UnknownClass { class: "p-4".into() }
-        }]
+        [Problem::new(8, ProblemKind::UnknownClass { class: "p-4".into() })]
     );
 
     Ok(())

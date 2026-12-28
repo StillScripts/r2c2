@@ -86,6 +86,11 @@ export default function Page({
                     </>
                   )}
                 </span>
+                {release.part && (
+                  <span className="text-xs text-muted-foreground">
+                    Updated with the shared part “{release.part}”
+                  </span>
+                )}
                 <span className="text-xs text-muted-foreground">
                   <Time value={release.at} />
                   {release.by && ` by ${release.by}`}

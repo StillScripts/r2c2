@@ -10,6 +10,7 @@ use super::allowlist::HONEYPOT_FIELD;
 use super::check::{CheckedDraft, check_draft};
 use super::document::Document;
 use super::outline::{PageOutline, SITE_FORM};
+use super::parts::Parts;
 use super::pipeline::Pipeline;
 use super::problem::{Problem, ProblemKind};
 use super::{rewrite, rewrite_failed};
@@ -18,6 +19,10 @@ const HASH_LENGTH: usize = 16;
 
 pub struct ReleaseOptions<'a> {
     pub theme_css: &'a str,
+    /// What the page's `<site-part>` tags are filled in with.
+    pub parts: &'a Parts,
+    /// Where the page is served, for marking the current page's link in its parts.
+    pub path: &'a str,
     /// `https://<primary host><path>`, or `None` when the site has no primary domain.
     pub canonical_url: Option<&'a str>,
     /// The Turnstile site key, required when the page has a `<site-form>`.
@@ -62,8 +67,11 @@ pub async fn build_release(
     options: &ReleaseOptions<'_>,
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Release, Vec<Problem>>> {
-    let checked = check_draft(draft, options.theme_css, pipeline).await?;
-    let mut sitekey = sitekey_problems(draft, options.sitekey);
+    let checked = check_draft(draft, options.parts, options.theme_css, pipeline).await?;
+    let mut sitekey = match options.parts.fill(draft)? {
+        Ok(filled) => filled.locate(sitekey_problems(&filled.html, options.sitekey)),
+        Err(_) => vec![],
+    };
     let CheckedDraft {
         draft_with_ids,
         outline,
@@ -81,7 +89,7 @@ pub async fn build_release(
         html: body,
         classes,
         uses_elements,
-    } = rewrite_body(&draft_with_ids, options.sitekey)?;
+    } = rewrite_body(&options.parts.render(&draft_with_ids, options.path)?, options.sitekey)?;
     let css = pipeline.compile_css(options.theme_css, &classes).await?;
     let css_hash = hash_content(&css);
     let html = format!(
@@ -110,10 +118,7 @@ fn sitekey_problems(html: &str, sitekey: Option<&str>) -> Vec<Problem> {
     document
         .html
         .select(&SITE_FORM)
-        .map(|form| Problem {
-            line: document.line(form),
-            kind: ProblemKind::Sitekey,
-        })
+        .map(|form| Problem::new(document.line(form), ProblemKind::Sitekey))
         .collect()
 }
 

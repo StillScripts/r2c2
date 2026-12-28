@@ -65,10 +65,7 @@ impl PageOutline {
         let title = match titles.as_slice() {
             [title] if !title.is_empty() => title.clone(),
             _ => {
-                problems.push(Problem {
-                    line: 1,
-                    kind: ProblemKind::PageTitle,
-                });
+                problems.push(Problem::new(1, ProblemKind::PageTitle));
                 String::new()
             }
         };
@@ -78,10 +75,7 @@ impl PageOutline {
             [] => None,
             [meta] if !content(meta).is_empty() => Some(content(meta).to_owned()),
             [meta] | [_, meta, ..] => {
-                problems.push(Problem {
-                    line: document.line(*meta),
-                    kind: ProblemKind::PageDescription,
-                });
+                problems.push(Problem::new(document.line(*meta), ProblemKind::PageDescription));
                 None
             }
         };
@@ -96,12 +90,7 @@ impl PageOutline {
 
 fn forms_in(document: &Document, problems: &mut Vec<Problem>) -> Vec<FormDefinition> {
     let mut forms: Vec<FormDefinition> = Vec::new();
-    let mut problem = |element: ElementRef, kind| {
-        problems.push(Problem {
-            line: document.line(element),
-            kind,
-        })
-    };
+    let mut problem = |element: ElementRef, kind| problems.push(Problem::new(document.line(element), kind));
 
     for form in document.html.select(&SITE_FORM) {
         let name = form.attr("name").map(str::trim).unwrap_or_default();

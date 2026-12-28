@@ -21,13 +21,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::domains::{DomainError, DomainSummary, dns_records, is_root_domain, registrable_domain, root_ip};
-use crate::html::{PipelineWorker, Problem, ThemeToken, check_page, components, theme_tokens};
+use crate::html::{PipelineWorker, Problem, ThemeToken, check_draft, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
-    Domain, DraftError, MAX_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError, Membership, Page,
-    PageSummary, ReleaseSummary, Role, Site, SiteAccess, SitePolicy, SiteSummary, User,
+    Domain, DraftError, MAX_NAME_LENGTH, MAX_PART_NAME_LENGTH, MAX_PATH_LENGTH, Media, MediaSummary, MemberError,
+    Membership, Page, PageSummary, Part, PartDraftError, PartReleaseSummary, PartSummary, PartUse, ReleaseSummary,
+    Role, Site, SiteAccess, SitePolicy, SiteSummary, User,
 };
-use crate::publishing::{self, PublishError};
+use crate::publishing::{self, PartError, PublishError, PublishedPart};
 
 /// The user whose access token authenticated the request, the request's context, and its ID, which
 /// the MCP handler adds to it.
@@ -70,20 +71,7 @@ impl ToolError {
 impl From<DraftError> for ToolError {
     fn from(error: DraftError) -> Self {
         Self::invalid(match error {
-            DraftError::Problems(problems) => {
-                let (errors, warnings) = Problem::by_severity(problems);
-                let mut message = format!(
-                    "The page wasn't saved. Fix these errors and try again:\n{}",
-                    lines(&errors).join("\n")
-                );
-                if !warnings.is_empty() {
-                    message += &format!(
-                        "\n\nThese warnings don't block a save:\n{}",
-                        lines(&warnings).join("\n")
-                    );
-                }
-                message
-            }
+            DraftError::Problems(problems) => not_saved("page", problems),
             DraftError::BadPath => bad_path(),
             DraftError::PathTaken => "Another page on this site already has that path.".into(),
             DraftError::PathStillLive => {
@@ -103,6 +91,47 @@ impl From<PublishError> for ToolError {
             PublishError::NoVersion => "There's no such version of this page. get_page_history lists them.".into(),
             PublishError::AlreadyLive => "That version is already live.".into(),
             PublishError::NotLive => "The page isn't published.".into(),
+            PublishError::Busy => BUSY.into(),
+        })
+    }
+}
+
+impl From<PartDraftError> for ToolError {
+    fn from(error: PartDraftError) -> Self {
+        Self::invalid(match error {
+            PartDraftError::BadName => format!(
+                "A part's name is lowercase letters, numbers and hyphens, like header, in at most {MAX_PART_NAME_LENGTH} characters."
+            ),
+            PartDraftError::Problems(problems) => not_saved("part", problems),
+        })
+    }
+}
+
+impl From<PartError> for ToolError {
+    fn from(error: PartError) -> Self {
+        Self::invalid(match error {
+            PartError::Pages(pages) => {
+                let pages: Vec<String> = pages
+                    .into_iter()
+                    .map(|(path, error)| match error {
+                        PublishError::Problems(problems) => {
+                            let (errors, _) = Problem::by_severity(problems);
+                            format!("{path}:\n{}", lines(&errors).join("\n"))
+                        }
+                        error => format!("{path}: {error}"),
+                    })
+                    .collect();
+                format!(
+                    "Nothing changed: these live pages can't be published with that part. Line numbers without a \
+                     part are in the page as it was last published. If the pages and the part have to change \
+                     together, save the new version as a part with another name, move the pages to it one at a time, \
+                     then delete this one.\n\n{}",
+                    pages.join("\n\n")
+                )
+            }
+            PartError::NoVersion => "There's no such version of this part. get_part lists them.".into(),
+            PartError::AlreadyLive => "That's already what's live.".into(),
+            PartError::Busy => BUSY.into(),
         })
     }
 }
@@ -458,6 +487,9 @@ pub struct DraftPreview {
     /// The rendered draft's hash: the same draft gives the same link.
     pub hash: String,
     pub warnings: Vec<String>,
+    /// Shared parts the preview shows with changes that aren't live. publish_page leaves them as
+    /// they are; publish_part puts them live on every page that uses them.
+    pub unpublished_parts: Vec<String>,
 }
 
 /// A page that has gone live, and the version now live.
@@ -468,6 +500,104 @@ pub struct LivePage {
     /// The live version's hash, as get_page_history lists it.
     pub version: String,
     pub warnings: Vec<String>,
+}
+
+/// Which shared part.
+#[derive(Deserialize, JsonSchema)]
+pub struct PartRef {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The part's name, such as header.
+    pub name: String,
+}
+
+/// What `save_part` needs.
+#[derive(Deserialize, JsonSchema)]
+pub struct NewPart {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// Lowercase letters, numbers and hyphens, such as header. Pages place the part with
+    /// <site-part name="header"></site-part>.
+    pub name: String,
+    /// The whole part: HTML for the page's body, such as one <header> element, with every tag
+    /// closed. When changing a part, keep the data-r2c2-id attributes get_part returned on the
+    /// elements you keep.
+    pub html: String,
+}
+
+/// Which version of a part to put back.
+#[derive(Deserialize, JsonSchema)]
+pub struct PartRollback {
+    /// The site's slug, as list_sites gives it.
+    pub site: String,
+    /// The part's name, such as header.
+    pub name: String,
+    /// The version's hash, from get_part. Leave it out for the version live before the current
+    /// one.
+    pub version: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct PartList {
+    pub parts: Vec<PartSummary>,
+}
+
+/// A shared part, its draft and its history.
+#[derive(Serialize, JsonSchema)]
+pub struct PartDetail {
+    #[serde(flatten)]
+    pub summary: PartSummary,
+    /// The paths of pages whose drafts use it.
+    pub in_drafts_of: Vec<String>,
+    /// The draft, with a data-r2c2-id on each element.
+    pub html: String,
+    /// What's live, when that differs from the draft.
+    pub live_html: Option<String>,
+    /// Each time it went live, newest first.
+    pub releases: Vec<PartReleaseSummary>,
+}
+
+/// A saved part, and what the checks would like changed without requiring it.
+#[derive(Serialize, JsonSchema)]
+pub struct SavedPart {
+    #[serde(flatten)]
+    pub summary: PartSummary,
+    pub warnings: Vec<String>,
+}
+
+/// A part that has gone live, on every page in live_on.
+#[derive(Serialize, JsonSchema)]
+pub struct LivePart {
+    #[serde(flatten)]
+    pub summary: PartSummary,
+    /// The live version's hash, as get_part lists it.
+    pub version: String,
+    pub warnings: Vec<String>,
+}
+
+impl LivePart {
+    async fn new(published: PublishedPart) -> laravel::Result<Self> {
+        let PublishedPart { part, version, pages } = published;
+        let mut warnings: Vec<String> = Vec::new();
+        for (path, problems) in pages {
+            for (problem, line) in problems.iter().zip(lines(&problems)) {
+                let warning = if problem.part.is_some() {
+                    line
+                } else {
+                    format!("{path}: {line}")
+                };
+                // Every page repeats the warnings about a part.
+                if !warnings.contains(&warning) {
+                    warnings.push(warning);
+                }
+            }
+        }
+        Ok(Self {
+            summary: PartSummary::new(&part, &PartUse::on(part.site_id).await?),
+            version,
+            warnings,
+        })
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -483,14 +613,34 @@ pub struct CheckedPage {
     pub warnings: Vec<String>,
 }
 
+const BUSY: &str = "Nothing was published: the site kept changing while this was being prepared. Try again.";
+
+/// Why a draft of a `what` wasn't saved.
+fn not_saved(what: &str, problems: Vec<Problem>) -> String {
+    let (errors, warnings) = Problem::by_severity(problems);
+    let mut message = format!(
+        "The {what} wasn't saved. Fix these errors and try again:\n{}",
+        lines(&errors).join("\n")
+    );
+    if !warnings.is_empty() {
+        message += &format!(
+            "\n\nThese warnings don't block a save:\n{}",
+            lines(&warnings).join("\n")
+        );
+    }
+    message
+}
+
 /// Problems as an assistant reads them: `Line 12: Images need alt text describing them. (img-alt)`.
 /// Why a saved draft couldn't be rendered, starting with `outcome`, and how to retry `action`.
 fn draft_errors(outcome: &str, action: &str, problems: Vec<Problem>) -> String {
     let (errors, _) = Problem::by_severity(problems);
-    format!(
-        "{outcome}. Fix these errors in the draft with update_page, then {action} again:\n{}",
-        lines(&errors).join("\n")
-    )
+    let fix = if errors.iter().any(|problem| problem.part.is_some()) {
+        "Fix these errors, in the draft with update_page or in a part with save_part and publish_part,"
+    } else {
+        "Fix these errors in the draft with update_page,"
+    };
+    format!("{outcome}. {fix} then {action} again:\n{}", lines(&errors).join("\n"))
 }
 
 fn lines(problems: &[Problem]) -> Vec<String> {
@@ -607,6 +757,17 @@ async fn page(site: &Site, input: &str) -> Result<Page, ToolError> {
     Page::at(site.id, &path)
         .await?
         .ok_or_else(|| ToolError::invalid(format!("There's no page at {path}. list_pages gives the site's pages.")))
+}
+
+/// `site`'s part called `name`, with its live version loaded.
+async fn part(site: &Site, name: &str) -> Result<Part, ToolError> {
+    let mut part = Part::named(site.id, name).await?.ok_or_else(|| {
+        ToolError::invalid(format!(
+            r#"There's no part named "{name}". list_parts gives the site's parts."#
+        ))
+    })?;
+    part.load(Part::live_version).await?;
+    Ok(part)
 }
 
 #[tool_router]
@@ -1080,12 +1241,14 @@ impl Loft {
             url: preview.url,
             hash: preview.hash,
             warnings: lines(&preview.warnings),
+            unpublished_parts: preview.unpublished_parts,
         }))
     }
 
     #[tool(
         description = "Put an earlier published version of a page live again, at the page's current path. \
-                       The draft is left as it is.",
+                       The draft is left as it is. A page that uses shared parts gets its earlier content \
+                       with the parts and theme as they are now.",
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn rollback_page(
@@ -1097,14 +1260,32 @@ impl Loft {
             version,
         }): Parameters<RollbackTarget>,
     ) -> Result<Json<LivePage>, ToolError> {
-        let mut page = page(&site(&user, &slug, SitePolicy::publish).await?.model, &path).await?;
+        let site = site(&user, &slug, SitePolicy::publish).await?;
+        let mut page = page(&site, &path).await?;
 
-        let version = publishing::rollback(&mut page, version.as_deref(), &user).await??;
+        let published = publishing::rollback(
+            &site,
+            &mut page,
+            version.as_deref(),
+            &user,
+            &PipelineWorker::configured(),
+        )
+        .await?
+        .map_err(|error| match error {
+            PublishError::Problems(problems) => {
+                let (errors, _) = Problem::by_severity(problems);
+                ToolError::invalid(format!(
+                    "That version can't go live with the site's parts, theme and images as they are now:\n{}",
+                    lines(&errors).join("\n")
+                ))
+            }
+            error => error.into(),
+        })?;
 
         Ok(Json(LivePage {
             summary: PageSummary::from(&page),
-            version: version.hash,
-            warnings: Vec::new(),
+            version: published.version.hash,
+            warnings: lines(&published.warnings),
         }))
     }
 
@@ -1139,6 +1320,133 @@ impl Loft {
         Ok(Json(History {
             releases: ReleaseSummary::all_for(&page).await?,
         }))
+    }
+
+    #[tool(
+        description = "List a site's shared parts, such as its header, with the live pages that use each.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
+    async fn list_parts(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(SiteRef { site: slug }): Parameters<SiteRef>,
+    ) -> Result<Json<PartList>, ToolError> {
+        Ok(Json(PartList {
+            parts: PartSummary::all_for(&site(&user, &slug, SitePolicy::view).await?.model).await?,
+        }))
+    }
+
+    #[tool(
+        description = "Get a shared part's draft HTML, what's live when that differs, the pages that use it, and \
+                       each version's hash for rollback_part.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
+    async fn get_part(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PartRef { site: slug, name }): Parameters<PartRef>,
+    ) -> Result<Json<PartDetail>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::view).await?;
+        let part = part(&site, &name).await?;
+        let uses = PartUse::on(site.id).await?;
+
+        Ok(Json(PartDetail {
+            summary: PartSummary::new(&part, &uses),
+            in_drafts_of: uses.draft_pages(&name).map(|page| page.path.clone()).collect(),
+            live_html: part
+                .live_version
+                .as_ref()
+                .map(|live| &live.html)
+                .filter(|html| **html != part.draft_html)
+                .cloned(),
+            releases: PartReleaseSummary::all_for(&part).await?,
+            html: part.draft_html,
+        }))
+    }
+
+    #[tool(
+        description = "Make a shared part, or replace the draft of one, for HTML that several pages repeat, such \
+                       as a header or footer. Nothing live changes until publish_part, or until a page that uses a \
+                       new part is published. The HTML is checked first, as create_page checks a page.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+    )]
+    async fn save_part(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(NewPart { site: slug, name, html }): Parameters<NewPart>,
+    ) -> Result<Json<SavedPart>, ToolError> {
+        let site = site(&user, &slug, SitePolicy::edit_pages).await?;
+
+        let (mut part, warnings) = Part::save_draft(&site, &name, &html, &PipelineWorker::configured()).await??;
+        part.load(Part::live_version).await?;
+
+        Ok(Json(SavedPart {
+            summary: PartSummary::new(&part, &PartUse::on(site.id).await?),
+            warnings: lines(&warnings),
+        }))
+    }
+
+    #[tool(
+        description = "Publish a shared part's draft on every live page that uses it, all together. Every page is \
+                       checked first, and an error on any of them changes nothing. The pages' own unpublished \
+                       edits stay unpublished, but they get the site's current theme. Preview a page that uses \
+                       the part first, and publish only when the user has asked for it or agreed to it.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
+    )]
+    async fn publish_part(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PartRef { site: slug, name }): Parameters<PartRef>,
+    ) -> Result<Json<LivePart>, ToolError> {
+        let part = part(&site(&user, &slug, SitePolicy::publish).await?.model, &name).await?;
+
+        let published = publishing::publish_part(&part, &user, &PipelineWorker::configured()).await??;
+
+        Ok(Json(LivePart::new(published).await?))
+    }
+
+    #[tool(
+        description = "Put an earlier version of a shared part live again on every live page that uses it, as \
+                       publish_part does. The draft is left as it is.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
+    )]
+    async fn rollback_part(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PartRollback {
+            site: slug,
+            name,
+            version,
+        }): Parameters<PartRollback>,
+    ) -> Result<Json<LivePart>, ToolError> {
+        let part = part(&site(&user, &slug, SitePolicy::publish).await?.model, &name).await?;
+
+        let published =
+            publishing::rollback_part(&part, version.as_deref(), &user, &PipelineWorker::configured()).await??;
+
+        Ok(Json(LivePart::new(published).await?))
+    }
+
+    #[tool(
+        description = "Delete a shared part and its history for good. Refused while any page's draft or live \
+                       version uses it.",
+        annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
+    )]
+    async fn delete_part(
+        &self,
+        Extension(user): Extension<User>,
+        Parameters(PartRef { site: slug, name }): Parameters<PartRef>,
+    ) -> Result<Json<Removed>, ToolError> {
+        let part = part(&site(&user, &slug, SitePolicy::edit_pages).await?.model, &name).await?;
+
+        publishing::delete_part(&part).await?.map_err(|paths| {
+            ToolError::invalid(format!(
+                "The part is still used on {}. Take it off those pages, and publish the ones that are live, first.",
+                paths.join(", ")
+            ))
+        })?;
+
+        Ok(Json(Removed { removed: true }))
     }
 
     #[tool(
@@ -1232,7 +1540,7 @@ impl Loft {
 
     #[tool(
         description = "Delete an image from a site's media library. Owners only. An image a page's draft, live \
-                       version or any earlier version uses, or the theme uses, can't be deleted, so no page can \
+                       version or any earlier version uses, or a shared part or the theme uses, can't be deleted, so no page can \
                        lose it.",
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
@@ -1266,7 +1574,8 @@ impl Loft {
     ) -> Result<Json<CheckedPage>, ToolError> {
         let site = site(&user, &slug, SitePolicy::view).await?;
 
-        let problems = match check_page(&html, &site.draft_css, &PipelineWorker::configured()).await? {
+        let parts = Part::drafts(site.id).await?;
+        let problems = match check_draft(&html, &parts, &site.draft_css, &PipelineWorker::configured()).await? {
             Ok(checked) => checked.warnings,
             Err(problems) => problems,
         };

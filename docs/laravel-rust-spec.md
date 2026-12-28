@@ -36,7 +36,7 @@ Every column in the schema is one of these. Keep new work inside them.
 
 1. **HTML is the source.** Title, description and forms are parsed out of the HTML. Wherever they appear in a table they are copies written by the parser, never typed separately.
 2. **Drafts are columns.** The thing being edited is a text column on its owner: `pages.draft_html`, `sites.draft_css`.
-3. **Snapshots are rows.** What was published is an immutable row named by its content hash: `page_versions`, `themes`. Nothing updates them.
+3. **Snapshots are rows.** What was published is an immutable row named by its content hash: `page_versions`, `themes`. Nothing updates them, except that a page version takes the latest source it was rendered from ([ADR-047](decisions/ADR-047-fill-shared-parts-in-at-publish.md)).
 4. **Live is a pointer.** What visitors see is one nullable foreign key: `pages.live_version_id`, `sites.primary_domain_id`. Publish and rollback are the same operation.
 5. **History is rows too.** Each move of a page's live pointer appends a `releases` row.
 6. **The edge is a copy.** Everything at the edge can be rebuilt from the database. `sites.revision` and `sites.synced_revision` say whether it is up to date.
@@ -66,6 +66,9 @@ Every column in the schema is one of these. Keep new work inside them.
 | `pages`         | draft    | Page identity and working copy                     |
 | `page_versions` | snapshot | Immutable HTML snapshots with their outline        |
 | `releases`      | history  | Each move of a page's live pointer                 |
+| `parts`         | draft    | HTML that a site's pages share, such as its header |
+| `part_versions` | snapshot | Immutable HTML of a part                           |
+| `part_releases` | history  | Each time a part went live                         |
 | `forms`         | intake   | Registry of forms that intake accepts              |
 | `form_page`     | intake   | Which live pages declare each form                 |
 | `enquiries`     | intake   | Form submissions                                   |
@@ -455,6 +458,7 @@ tx.schema().create("pages", |table| {
 - `title`, `description` and `forms` are this version's outline, frozen with it. Comparing two neighbouring versions tells you the title changed or a form gained a field, without parsing anything again.
 - Who published and when moves to `Release`, so republishing no longer overwrites history.
 - A version is the page as served: `html` is the release HTML (after the rewrites in section 8.2) and `hash` covers it, stylesheet link included. An unchanged draft and theme reuse the version; a theme change makes a new one.
+- `source_html` (nullable, added later) is the draft the version was rendered from, kept when that uses shared parts so a changed part can rebuild the page ([ADR-047](decisions/ADR-047-fill-shared-parts-in-at-publish.md)).
 
 ```rust
 // src/models/page_version.rs
@@ -508,6 +512,7 @@ tx.schema().create("page_versions", |table| {
 - New. One row each time a page's live pointer moves: publish, republish or rollback. A NULL version records the page being taken offline.
 - This is the page's timeline for the editor, and it replaces both claim tables' bookkeeping and the publish entries in the audit log.
 - Versions are never deleted, so `page_version_id` restricts deletes rather than cascading, which would erase history. Deleting a page still cascades through `page_id`.
+- `part_release_id` (nullable, added later) names the part release that rebuilt the page, if one did.
 
 ```rust
 // src/models/release.rs
@@ -879,7 +884,7 @@ There are no lock or claim tables. The transaction and the unique indexes replac
 
 ### 8.3 Rollback and unpublish
 
-- **Rollback:** steps 6 and 7 with an existing version. No new version row and no compile, because the version holds its HTML and stylesheet.
+- **Rollback:** steps 6 and 7 with an existing version. No new version row and no compile, because the version holds its HTML and stylesheet. A version with a `source_html` is rendered again instead, with the parts and theme as they are now.
 - **Unpublish:** append a release with `page_version_id = NULL`, clear the pointer, detach the page from its forms (retiring forms no other live page declares), increment the revision.
 
 ### 8.4 What the edge holds

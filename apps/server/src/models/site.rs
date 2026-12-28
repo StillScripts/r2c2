@@ -161,6 +161,25 @@ impl Site {
         Ok(())
     }
 
+    /// `touch`, unless something else changed the site since `revision`: then nothing happens and
+    /// it returns false. Call it before other writes, inside a transaction.
+    pub async fn touch_since(site_id: u64, revision: i64) -> laravel::Result<bool> {
+        let bumped = Site::query()
+            .filter(Site::id.eq(site_id) & Site::revision.eq(revision))
+            .increment(Site::revision, 1)
+            .await?;
+        if bumped == 0 {
+            return Ok(false);
+        }
+        SyncEdge {
+            site_id,
+            revision: revision + 1,
+        }
+        .dispatch()
+        .await?;
+        Ok(true)
+    }
+
     /// Marks the site changed and syncs it to the edge now, in this process; returns the revision.
     pub async fn sync_now(site_id: u64) -> laravel::Result<i64> {
         let revision = Site::bump_revision(site_id).await?;

@@ -15,7 +15,7 @@ use laravel::stream::TryStreamExt;
 use crate::config::EDGE_DISK;
 use crate::edge::asset_key;
 use crate::html::hash_bytes;
-use crate::models::{Media, MediaUpload, Page, PageVersion, Site, Theme, User};
+use crate::models::{Media, MediaUpload, Page, PageVersion, Part, PartVersion, Site, Theme, User};
 
 /// The largest image a site can hold.
 pub const MAX_MEDIA_BYTES: usize = 10 * 1024 * 1024;
@@ -202,7 +202,7 @@ pub async fn delete(site: &Site, url: &str) -> laravel::Result<Result<(), MediaE
 }
 
 /// Whatever on `site` mentions `url`: the paths of pages whose draft or any version does, then
-/// the theme. Matching text, not just `src`, errs towards keeping an image.
+/// shared parts, then the theme. Matching text, not just `src`, errs towards keeping an image.
 async fn users_of(site: &Site, url: &str) -> laravel::Result<Vec<String>> {
     let pages = Page::query()
         .filter(
@@ -213,6 +213,16 @@ async fn users_of(site: &Site, url: &str) -> laravel::Result<Vec<String>> {
         .get()
         .await?;
     let mut users: Vec<String> = pages.into_iter().map(|page| page.path).collect();
+
+    let parts = Part::query()
+        .filter(
+            Part::site_id.eq(site.id)
+                & (Part::draft_html.contains(url) | Part::versions.exists_where(PartVersion::html.contains(url))),
+        )
+        .order_by(Part::name.asc())
+        .get()
+        .await?;
+    users.extend(parts.into_iter().map(|part| format!("the part {}", part.name)));
 
     let in_theme = site.draft_css.contains(url)
         || Theme::query()

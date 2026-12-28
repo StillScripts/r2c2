@@ -233,23 +233,27 @@ async fn rolling_back_puts_the_previous_version_live_again(_app: Application) ->
         .expect("saved");
     let second = published(&site, &mut page, &user).await?;
 
-    let back = rollback(&mut page, None, &user).await?.expect("rolled back");
+    let back = rollback(&site, &mut page, None, &user, &node())
+        .await?
+        .expect("rolled back");
 
-    assert_eq!(back.id, first.id);
+    assert_eq!(back.version.id, first.id);
     assert_eq!(page.live_version_id, Some(first.id));
     assert_eq!(page.versions().count().await?, 2);
     assert_eq!(page.releases().count().await?, 3);
     assert_eq!(
-        rollback(&mut page, Some(&first.hash), &user).await?.err(),
+        rollback(&site, &mut page, Some(&first.hash), &user, &node())
+            .await?
+            .err(),
         Some(PublishError::AlreadyLive)
     );
 
-    let forward = rollback(&mut page, Some(&second.hash), &user)
+    let forward = rollback(&site, &mut page, Some(&second.hash), &user, &node())
         .await?
         .expect("rolled forward");
-    assert_eq!(forward.id, second.id);
+    assert_eq!(forward.version.id, second.id);
     assert_eq!(
-        rollback(&mut page, Some("nope"), &user).await?.err(),
+        rollback(&site, &mut page, Some("nope"), &user, &node()).await?.err(),
         Some(PublishError::NoVersion)
     );
 
@@ -262,9 +266,11 @@ async fn rolling_back_an_offline_page_brings_back_its_last_version(_app: Applica
     let version = published(&site, &mut page, &user).await?;
     unpublish(&mut page, &user).await?.expect("unpublished");
 
-    let back = rollback(&mut page, None, &user).await?.expect("rolled back");
+    let back = rollback(&site, &mut page, None, &user, &node())
+        .await?
+        .expect("rolled back");
 
-    assert_eq!(back.id, version.id);
+    assert_eq!(back.version.id, version.id);
     assert_eq!(page.live_path.as_deref(), Some("/"));
 
     Ok(())
@@ -283,7 +289,7 @@ async fn rolling_back_into_a_form_clash_is_refused(_app: Application) -> laravel
     .await?;
     published(&site, &mut contact, &user).await?;
 
-    let refused = rollback(&mut about, None, &user).await?;
+    let refused = rollback(&site, &mut about, None, &user, &node()).await?;
 
     assert!(matches!(refused, Err(PublishError::FormClash { path, .. }) if path == "/contact"));
     assert_eq!(about.live_version_id, None);

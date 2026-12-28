@@ -158,9 +158,11 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             ("create_page", ADDS),
             ("create_site", ADDS_PUBLICLY),
             ("delete_media", CHANGES_PUBLICLY),
+            ("delete_part", CHANGES),
             ("finish_upload", ADDS_PUBLICLY),
             ("get_page", READS),
             ("get_page_history", READS),
+            ("get_part", READS),
             ("get_theme", READS),
             ("import_image", ADDS_PUBLICLY),
             ("launch_site", CHANGES_PUBLICLY),
@@ -168,14 +170,18 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             ("list_media", READS),
             ("list_members", READS),
             ("list_pages", READS),
+            ("list_parts", READS),
             ("list_sites", READS),
             ("preview_page", ADDS_PUBLICLY),
             ("publish_page", CHANGES_PUBLICLY),
+            ("publish_part", CHANGES_PUBLICLY),
             ("remove_domain", CHANGES_PUBLICLY),
             ("remove_member", CHANGES),
             ("rename_site", CHANGES),
             ("request_upload", ADDS),
             ("rollback_page", CHANGES_PUBLICLY),
+            ("rollback_part", CHANGES_PUBLICLY),
+            ("save_part", CHANGES),
             ("set_primary_domain", CHANGES_PUBLICLY),
             ("unpublish_page", CHANGES_PUBLICLY),
             ("update_page", CHANGES),
@@ -1271,6 +1277,109 @@ async fn an_owner_and_an_editor_work_through_the_access_rules(app: Application) 
     }
 
     insta::assert_snapshot!(refused.0.join("\n"));
+
+    Ok(())
+}
+
+const SHARED_HEADER: &str = "<header><a href=\"/\">Harbour Bakery</a></header>";
+
+#[laravel::test]
+async fn an_assistant_shares_a_header_between_pages(app: Application) -> laravel::Result<()> {
+    let _pipeline = fake_pipeline();
+    let (_, site, token) = member(Role::Editor).await?;
+    let slug = site.slug.as_str();
+    let part = json!({ "site": slug, "name": "header" });
+    let page = json!({ "site": slug, "path": "/" });
+    let html = HOME.replace("<body>", "<body>\n<site-part name=\"header\"></site-part>");
+    assert_ne!(html, HOME);
+
+    call(&app, &token, "check_page", json!({ "site": slug, "html": html }))
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.structuredContent.errors.0",
+            "Line 7: The site has no part named \"header\". Make it with save_part first. (site-part)",
+        );
+    call(
+        &app,
+        &token,
+        "save_part",
+        json!({ "site": slug, "name": "header", "html": SHARED_HEADER }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.live", false)
+    .assert_json_path("result.structuredContent.unpublished_changes", true);
+    call(
+        &app,
+        &token,
+        "create_page",
+        json!({ "site": slug, "path": "/", "html": html }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("result.structuredContent.path", "/");
+    call(&app, &token, "publish_page", page.clone()).await.assert_ok();
+
+    call(&app, &token, "delete_part", part.clone())
+        .await
+        .assert_ok()
+        .assert_json_path(
+            "result.content.0.text",
+            "The part is still used on /. Take it off those pages, and publish the ones that are live, first.",
+        );
+    let first = call(&app, &token, "get_part", part.clone()).await;
+    first
+        .assert_ok()
+        .assert_json_path("result.structuredContent.live_on", json!(["/"]))
+        .assert_json_path("result.structuredContent.in_drafts_of", json!(["/"]))
+        .assert_json_path("result.structuredContent.live_html", Value::Null)
+        .assert_json_path("result.structuredContent.unpublished_changes", false);
+
+    let two_headings = "<header><h1>Harbour Bakery</h1><p id=\"x\">Hi</p></header>";
+    call(
+        &app,
+        &token,
+        "save_part",
+        json!({ "site": slug, "name": "header", "html": two_headings }),
+    )
+    .await
+    .assert_ok();
+    call(&app, &token, "preview_page", page)
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent.unpublished_parts", json!(["header"]));
+    call(&app, &token, "publish_part", part.clone())
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent.live_on", json!(["/"]))
+        .assert_json_path("result.structuredContent.unpublished_changes", false);
+    call(&app, &token, "rollback_part", part)
+        .await
+        .assert_ok()
+        .assert_json_path("result.structuredContent.unpublished_changes", true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_strangers_parts_dont_exist(app: Application) -> laravel::Result<()> {
+    let (_, site, _) = member(Role::Owner).await?;
+    let stranger = User::factory().create().await?;
+    let (_, token) = AccessToken::issue(&stranger, "Claude Code").await?;
+
+    for tool in ["get_part", "publish_part", "rollback_part", "delete_part"] {
+        call(&app, &token, tool, json!({ "site": site.slug, "name": "header" }))
+            .await
+            .assert_ok()
+            .assert_json_path(
+                "result.content.0.text",
+                format!(
+                    r#"You have no site "{}". list_sites gives the ones you can work on."#,
+                    site.slug
+                ),
+            );
+    }
 
     Ok(())
 }

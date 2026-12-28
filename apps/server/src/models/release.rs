@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::models::{Page, PageVersion, User};
+use crate::models::{Page, PageVersion, PartRelease, User};
 
 /// One move of a page's live pointer. No version means the page was taken offline from `path`.
 #[model]
@@ -13,6 +13,8 @@ pub struct Release {
     pub page_id: u64,
     pub page_version_id: Option<u64>,
     pub user_id: Option<u64>,
+    /// The release of a shared part that rebuilt the page, if that's what caused this one.
+    pub part_release_id: Option<u64>,
     /// Where the page was served from this release on, or taken offline from.
     #[default]
     pub path: String,
@@ -25,6 +27,8 @@ pub struct Release {
     pub page_version: BelongsTo<Option<PageVersion>>,
     #[belongs_to]
     pub user: BelongsTo<Option<User>>,
+    #[belongs_to]
+    pub part_release: BelongsTo<Option<PartRelease>>,
 }
 
 /// One entry in a page's history, as the Loft and `get_page_history` show it.
@@ -41,6 +45,8 @@ pub struct ReleaseSummary {
     pub version: Option<String>,
     /// That version's title.
     pub title: Option<String>,
+    /// The shared part whose publish or rollback rebuilt the page, if that's what caused this.
+    pub part: Option<String>,
 }
 
 impl ReleaseSummary {
@@ -53,12 +59,22 @@ impl ReleaseSummary {
             path: String,
             hash: Option<String>,
             title: Option<String>,
+            part: Option<String>,
         }
 
         let rows: Vec<Row> = db::table("releases as r")
             .left_join("users as u", col("u.id").eq(col("r.user_id")))
             .left_join("page_versions as v", col("v.id").eq(col("r.page_version_id")))
-            .select(["r.created_at", "u.name", "r.path", "v.hash", "v.title"])
+            .left_join("part_releases as pr", col("pr.id").eq(col("r.part_release_id")))
+            .left_join("parts as p", col("p.id").eq(col("pr.part_id")))
+            .select([
+                "r.created_at",
+                "u.name",
+                "r.path",
+                "v.hash",
+                "v.title",
+                "p.name as part",
+            ])
             .filter(col("r.page_id").eq(page.id))
             .order_by(col("r.id").desc())
             .get()
@@ -72,6 +88,7 @@ impl ReleaseSummary {
                 path: row.path,
                 version: row.hash,
                 title: row.title,
+                part: row.part,
             })
             .collect())
     }

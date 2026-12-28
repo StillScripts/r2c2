@@ -4,7 +4,7 @@
 
 mod common;
 
-use app::html::{PipelineWorker, ReleaseOptions, build_release, check_theme};
+use app::html::{Parts, PipelineWorker, ReleaseOptions, build_release, check_theme};
 use common::html::css_url;
 use common::parity::FIXTURES;
 use laravel::testing::prelude::*;
@@ -27,6 +27,8 @@ async fn builds_the_r2c2_pages_like_packages_html(_app: Application) -> laravel:
     for case in pages {
         let options = ReleaseOptions {
             theme_css: &FIXTURES.themes[&case.theme],
+            parts: &Parts::default(),
+            path: "/",
             canonical_url: case.canonical_url.as_deref(),
             sitekey: case.sitekey.as_deref(),
             elements_url: &case.elements_url,
