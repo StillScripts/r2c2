@@ -1,6 +1,7 @@
 ---
 title: Allow inline styles and page CSS
 created: 2026-12-05
+plan: docs/plans/allow-inline-styles-and-page-css.md
 ---
 
 Support plain CSS alongside Tailwind, which stays the first-party styling: `style` attributes on elements, and CSS a page brings with it (a `<style>` block or a page stylesheet). Today both are refused: the house rules error on `style` (`no-style`), the allowlist has no `<style>`, and the page CSP is `style-src 'self'`, which also blocks `style` attributes.
