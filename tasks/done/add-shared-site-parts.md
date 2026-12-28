@@ -1,6 +1,7 @@
 ---
 title: Add shared parts with `<site-part>`
 created: 2026-10-24
+completed: 2026-12-28
 plan: docs/plans/add-shared-site-parts.md
 ---
 
