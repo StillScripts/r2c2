@@ -12,6 +12,19 @@ use laravel::model::create;
 use laravel::str::Str;
 use laravel::testing::prelude::*;
 
+fn release_options(parts: &Parts) -> ReleaseOptions<'_> {
+    ReleaseOptions {
+        theme_css: "",
+        parts,
+        held_media: None,
+        path: "/",
+        canonical_url: None,
+        sitekey: None,
+        elements_url: "/_elements/abc.js",
+        css_url: &css_url,
+    }
+}
+
 #[test]
 fn ids_only_change_the_tags_that_get_one() {
     let html = "<body>\n<p class='lead'>Hi<br/></p>\n<p data-r2c2-id=\"kept\">&copy;</p></body>";
@@ -87,16 +100,8 @@ async fn refuses_a_page_over_the_size_limit_without_parsing_it() {
 #[tokio::test]
 async fn a_head_without_an_end_tag_ends_where_the_body_starts() {
     let draft = "<html><head><title>Home</title>\n<body><h1 class=\"lead\" data-r2c2-id=\"h\">Hi</h1></body></html>";
-    let options = ReleaseOptions {
-        theme_css: "",
-        parts: &Parts::default(),
-        held_media: None,
-        path: "/",
-        canonical_url: None,
-        sitekey: None,
-        elements_url: "/_elements/abc.js",
-        css_url: &css_url,
-    };
+    let parts = Parts::default();
+    let options = release_options(&parts);
 
     let node = Replay {
         classes: Some(vec!["lead".into()]),
@@ -127,14 +132,8 @@ async fn a_pages_own_css_is_served_from_its_stylesheet() {
         "<style>.foot { background: url(/assets/a.webp)</style><p class=\"foot\" data-r2c2-id=\"f\">Us</p>".to_owned(),
     )]);
     let options = ReleaseOptions {
-        theme_css: "",
-        parts: &parts,
         held_media: Some(&HashSet::from(["/assets/a.webp".to_owned()])),
-        path: "/",
-        canonical_url: None,
-        sitekey: None,
-        elements_url: "/_elements/abc.js",
-        css_url: &css_url,
+        ..release_options(&parts)
     };
     let node = Replay {
         css: "/* theme */\n".into(),
@@ -169,16 +168,8 @@ async fn a_pages_own_css_is_served_from_its_stylesheet() {
 #[tokio::test]
 async fn a_style_block_ends_where_the_browser_ends_it() {
     let page = "<html><head><title>Home</title></head><body><style>.a { color: red } /* </style><p data-r2c2-id=\"a\"> */ .b {}</p></body></html>";
-    let options = ReleaseOptions {
-        theme_css: "",
-        parts: &Parts::default(),
-        held_media: None,
-        path: "/",
-        canonical_url: None,
-        sitekey: None,
-        elements_url: "/_elements/abc.js",
-        css_url: &css_url,
-    };
+    let parts = Parts::default();
+    let options = release_options(&parts);
 
     let release = build_release(page, &options, &Replay::default())
         .await

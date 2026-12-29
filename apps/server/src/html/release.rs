@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -8,8 +8,7 @@ use lol_html::{RewriteStrSettings, doc_comments, doctype, element, end_tag, text
 use scraper::Selector;
 use sha2::{Digest, Sha256};
 
-use super::allowlist::HONEYPOT_FIELD;
-use super::allowlist::STYLE_TAG;
+use super::allowlist::{HONEYPOT_FIELD, STYLE_TAG};
 use super::check::{CheckedDraft, check_filled};
 use super::css::{decode_attribute, inline_rule, read_style_attribute, read_style_block};
 use super::document::Document;
@@ -173,7 +172,7 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
     };
 
     let style_blocks = RefCell::new(Vec::<String>::new());
-    let inline_rules = RefCell::new(Vec::<String>::new());
+    let inline_rules = RefCell::new(BTreeSet::<String>::new());
 
     let honeypot = format!(
         r#"<input name="{HONEYPOT_FIELD}" class="sr-only" tabindex="-1" autocomplete="off" aria-hidden="true">"#
@@ -206,10 +205,7 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
                 let (class, rule) = inline_rule(&declarations);
                 let classes = el.get_attribute("class").unwrap_or_default();
                 el.set_attribute("class", format!("{classes} {class}").trim_start())?;
-                let mut rules = inline_rules.borrow_mut();
-                if !rules.contains(&rule) {
-                    rules.push(rule);
-                }
+                inline_rules.borrow_mut().insert(rule);
                 Ok(())
             }))
             .append_element_content_handler(element!("site-form", |el| {

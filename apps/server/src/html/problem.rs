@@ -230,7 +230,7 @@ impl fmt::Display for ProblemKind {
             }
             Self::CssAtRule { name } => write!(
                 f,
-                "@{name} isn't plain CSS. Tailwind's own rules go in the site's theme, with update_theme."
+                "@{name} isn't a CSS rule a page can use. Tailwind's own rules go in the site's theme, with update_theme."
             ),
             Self::CssUrl { url } => write!(
                 f,

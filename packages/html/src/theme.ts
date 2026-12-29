@@ -6,10 +6,7 @@ import { stylesheets } from "#stylesheets"
 // A theme that wants only its own tokens starts with `--color-*: initial;` and friends.
 async function buildTheme(themeCss: string) {
   const css = `@import "tailwindcss";\n${themeCss}`
-  const [designSystem] = await Promise.all([
-    __unstable__loadDesignSystem(css, stylesheets),
-    compile(css, stylesheets),
-  ])
+  const designSystem = await __unstable__loadDesignSystem(css, stylesheets)
   return {
     components: new Set(
       [...themeCss.matchAll(/@utility\s+([\w-]+)/g)].map((match) => match[1]!)
@@ -58,7 +55,8 @@ export async function themeProblem(themeCss: string) {
     return `The theme is over ${MAX_THEME_BYTES / 1024} KB.`
   }
   try {
-    await loadTheme(themeCss)
+    const theme = await loadTheme(themeCss)
+    await theme.build([])
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return `The theme doesn't compile: ${message}`

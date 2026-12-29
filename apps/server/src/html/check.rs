@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, STYLE_TAG, attribute_problem};
-use super::css::{PageCss, read_style_attribute, read_style_block};
+use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, attribute_problem};
+use super::css::read_element_css;
 use super::document::Document;
 use super::outline::PageOutline;
 use super::parts::{Filled, Parts};
@@ -170,25 +170,11 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
             }
         }
 
-        if tag == STYLE_TAG {
-            let PageCss {
-                problems: found,
-                classes,
-                ..
-            } = read_style_block(&element.text().collect::<String>());
-            problems.extend(found.into_iter().map(|problem| Problem {
-                line: line + problem.line - 1,
-                ..problem
-            }));
-            own_classes.extend(classes);
-            continue;
-        }
-        if let Some(style) = element.attr("style") {
-            for found in read_style_attribute(style).problems {
-                problem(found.kind);
-            }
-        }
+        let css = read_element_css(element, line);
+        problems.extend(css.problems);
+        own_classes.extend(css.classes);
 
+        let mut problem = |kind| problems.push(Problem::new(line, kind));
         if tag == "img" && element.attr("alt").is_none_or(|alt| alt.trim().is_empty()) {
             problem(ProblemKind::ImageAlt);
         }

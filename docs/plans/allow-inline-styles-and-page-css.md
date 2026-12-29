@@ -65,7 +65,7 @@ Generated classes aren't sent as Tailwind candidates, so they get no `unknown-cl
 
 ### The compiler bug
 
-`Theme.build` in `packages/html/src/theme.ts` starts a fresh compiler for each call, with the page's CSS if there is any, so it becomes async. The cached design system, which answers the class check, stays, and loading a theme still compiles it once, which is how `themeProblem` finds errors. So a page's CSS depends only on its theme, its classes and its own CSS. Some pages get a new stylesheet hash the next time they're published. Nothing changes on live pages until then.
+`Theme.build` in `packages/html/src/theme.ts` starts a fresh compiler for each call, with the page's CSS if there is any, so it becomes async. The cached design system, which answers the class check, stays. `themeProblem` compiles the theme with no classes to find errors. So a page's CSS depends only on its theme, its classes and its own CSS. Some pages get a new stylesheet hash the next time they're published. Nothing changes on live pages until then.
 
 ### Deleting images
 

@@ -1,18 +1,17 @@
 use std::convert::Infallible;
-use std::fmt;
 use std::sync::{Arc, RwLock};
 
-use lightningcss::error::{Error, ParserError};
+use lightningcss::error::{Error, ParserError, PrinterError};
 use lightningcss::rules::{CssRule, Location};
 use lightningcss::selector::{Component, Selector};
-use lightningcss::stylesheet::{ParserOptions, PrinterOptions, StyleAttribute, StyleSheet};
+use lightningcss::stylesheet::{ParserOptions, PrinterOptions, StyleAttribute, StyleSheet, ToCssResult};
 use lightningcss::values::image::Image;
 use lightningcss::values::url::Url;
 use lightningcss::visit_types;
 use lightningcss::visitor::{Visit, VisitTypes, Visitor};
-use scraper::Html;
+use scraper::{ElementRef, Html};
 
-use super::allowlist::ASSETS_PREFIX;
+use super::allowlist::{ASSETS_PREFIX, STYLE_TAG};
 use super::hash_content;
 use super::problem::{Problem, ProblemKind};
 
@@ -32,12 +31,27 @@ pub struct PageCss {
     pub classes: Vec<String>,
 }
 
+/// Reads the CSS an element on `line` brings, with lines counted in its page.
+pub fn read_element_css(element: ElementRef<'_>, line: u64) -> PageCss {
+    let is_block = element.value().name() == STYLE_TAG;
+    let mut read = if is_block {
+        read_style_block(&element.text().collect::<String>())
+    } else {
+        element.attr("style").map(read_style_attribute).unwrap_or_default()
+    };
+    let problem_lines = read.problems.iter_mut().map(|problem| &mut problem.line);
+    for found in problem_lines.chain(read.images.iter_mut().map(|(line, _)| line)) {
+        *found = if is_block { line + *found - 1 } else { line };
+    }
+    read
+}
+
 /// Reads what's in a `<style>` block.
 pub fn read_style_block(css: &str) -> PageCss {
     let warnings = Warnings::default();
     match StyleSheet::parse(css, warnings.options()) {
         Ok(mut sheet) => {
-            let mut found = Found::default();
+            let mut found = PageCss::default();
             let Ok(()) = sheet.visit(&mut found);
             found.finish(css, &warnings, sheet.to_css(PrinterOptions::default()))
         }
@@ -50,7 +64,7 @@ pub fn read_style_attribute(css: &str) -> PageCss {
     let warnings = Warnings::default();
     match StyleAttribute::parse(css, warnings.options()) {
         Ok(mut attribute) => {
-            let mut found = Found::default();
+            let mut found = PageCss::default();
             let Ok(()) = attribute.visit(&mut found);
             found.finish(css, &warnings, attribute.to_css(PrinterOptions::default()))
         }
@@ -91,16 +105,31 @@ impl PageCss {
 
 /// Collects the errors `lightningcss` recovers from.
 #[derive(Clone, Default)]
-struct Warnings<'i>(Arc<RwLock<Vec<Error<ParserError<'i>>>>>);
+pub(super) struct Warnings<'i>(Arc<RwLock<Vec<Error<ParserError<'i>>>>>);
 
 impl<'i> Warnings<'i> {
-    fn options(&self) -> ParserOptions<'i> {
+    pub(super) fn options(&self) -> ParserOptions<'i> {
         ParserOptions {
             error_recovery: true,
             warnings: Some(Arc::clone(&self.0)),
             ..ParserOptions::default()
         }
     }
+
+    /// Without the at-rules `lightningcss` doesn't know, which each caller judges for itself.
+    pub(super) fn errors(&self) -> Vec<Error<ParserError<'i>>> {
+        let warnings = self.0.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+        warnings
+            .iter()
+            .filter(|warning| !matches!(warning.kind, ParserError::AtRuleInvalid(_)))
+            .cloned()
+            .collect()
+    }
+}
+
+/// The line an error is on, from 1.
+pub(super) fn error_line(error: &Error<ParserError>) -> Option<u64> {
+    error.loc.as_ref().map(|loc| u64::from(loc.line) + 1)
 }
 
 fn syntax_problem(error: &Error<ParserError>) -> Problem {
@@ -114,53 +143,24 @@ fn syntax_problem(error: &Error<ParserError>) -> Problem {
             message: error.kind.to_string(),
         },
     };
-    Problem::new(error.loc.as_ref().map_or(1, |loc| u64::from(loc.line) + 1), kind)
+    Problem::new(error_line(error).unwrap_or(1), kind)
 }
 
-/// What the page's rules care about in some parsed CSS.
-#[derive(Default)]
-struct Found {
-    problems: Vec<Problem>,
-    images: Vec<(u64, String)>,
-    classes: Vec<String>,
-}
-
-impl Found {
-    fn finish<E: fmt::Debug>(
-        mut self,
-        source: &str,
-        warnings: &Warnings,
-        printed: Result<lightningcss::stylesheet::ToCssResult, E>,
-    ) -> PageCss {
-        let warnings = warnings.0.read().unwrap_or_else(|poisoned| poisoned.into_inner());
-        // The visitor reports at-rules it doesn't know by name.
-        self.problems.extend(
-            warnings
-                .iter()
-                .filter(|warning| !matches!(warning.kind, ParserError::AtRuleInvalid(_)))
-                .map(syntax_problem),
-        );
+impl PageCss {
+    fn finish(mut self, source: &str, warnings: &Warnings, printed: Result<ToCssResult, PrinterError>) -> Self {
+        self.problems.extend(warnings.errors().iter().map(syntax_problem));
         self.problems.extend(tailwind_functions(source));
-        Problem::sort(&mut self.problems);
-
-        let css = match printed {
-            Ok(printed) => printed.code,
-            Err(error) => {
-                self.problems.push(Problem::new(
-                    1,
-                    ProblemKind::CssSyntax {
-                        message: format!("{error:?}"),
-                    },
-                ));
-                String::new()
-            }
-        };
-        PageCss {
-            css,
-            problems: self.problems,
-            images: self.images,
-            classes: self.classes,
+        match printed {
+            Ok(printed) => self.css = printed.code,
+            Err(error) => self.problems.push(Problem::new(
+                1,
+                ProblemKind::CssSyntax {
+                    message: error.kind.to_string(),
+                },
+            )),
         }
+        Problem::sort(&mut self.problems);
+        self
     }
 
     fn at_rule(&mut self, loc: Location, name: &str) {
@@ -171,7 +171,7 @@ impl Found {
     }
 }
 
-impl<'i> Visitor<'i> for Found {
+impl<'i> Visitor<'i> for PageCss {
     type Error = Infallible;
 
     fn visit_types(&self) -> VisitTypes {
