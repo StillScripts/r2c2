@@ -4,6 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test"
 import fixtures from "../../server/tests/fixtures/html-parity.json"
 import instructions from "../../server/resources/mcp/instructions.md?raw"
 
+const guides = import.meta.glob<string>(
+  "../../server/resources/mcp/skills/*/SKILL.md",
+  { query: "?raw", import: "default", eager: true }
+)
+
 const post = (body: unknown, secret = "test-secret") =>
   exports.default.fetch(
     new Request("https://pipeline.test/", {
@@ -21,9 +26,20 @@ async function ask(request: PipelineRequest) {
 
 const themes: Record<string, string> = fixtures.themes
 
-/** The fenced ```{lang} block in the MCP instructions. */
-const example = (lang: string) =>
-  instructions.split(`\`\`\`${lang}\n`)[1]!.split("```")[0]!
+/** The fenced ```{lang} blocks in some Markdown. */
+const blocks = (markdown: string, lang: string) =>
+  markdown
+    .split(`\`\`\`${lang}\n`)
+    .slice(1)
+    .map((block) => block.split("```")[0]!)
+
+const classesIn = (html: string) => [
+  ...new Set(
+    [...html.matchAll(/class="([^"]*)"/g)].flatMap((match) =>
+      match[1]!.split(/\s+/).filter(Boolean)
+    )
+  ),
+]
 
 // A deployed Worker can't generate code during a request, but the test runner can, so the
 // tests forbid it too. The Worker warms html-validate up at load for this reason.
@@ -128,18 +144,28 @@ describe("the pipeline Worker", () => {
   })
 
   it("passes the example in the MCP instructions", async () => {
-    const theme = example("css")
-    const html = example("html")
-    const classes = [
-      ...new Set(
-        [...html.matchAll(/class="([^"]*)"/g)].flatMap((match) =>
-          match[1]!.split(/\s+/).filter(Boolean)
-        )
-      ),
-    ]
+    const [theme] = blocks(instructions, "css") as [string]
+    const [html] = blocks(instructions, "html") as [string]
+    const classes = classesIn(html)
 
     expect(await ask({ request: "themeProblem", theme })).toBe(null)
     expect(await ask({ request: "invalidClasses", theme, classes })).toEqual([])
     expect(await ask({ request: "validateStructure", html })).toEqual([])
+  })
+
+  it("passes the samples in the section guides", async () => {
+    const [theme] = blocks(instructions, "css") as [string]
+    const samples = Object.values(guides).flatMap((guide) =>
+      blocks(guide, "html")
+    )
+    expect(samples).toHaveLength(6)
+    for (const sample of samples) {
+      const html = sample.includes("<h1") ? sample : `<h1>Title</h1>${sample}`
+      const classes = classesIn(sample)
+      expect(await ask({ request: "invalidClasses", theme, classes })).toEqual(
+        []
+      )
+      expect(await ask({ request: "validateStructure", html })).toEqual([])
+    }
   })
 })

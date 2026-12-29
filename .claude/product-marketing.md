@@ -8,7 +8,7 @@ Lofty (`lofty.page`) hosts websites that the customer's own AI writes. They conn
 
 ## Facts we can claim
 
-- The MCP server has 20 tools: create a site, write and replace pages as whole HTML documents, change the theme (Tailwind CSS), preview a draft, publish, roll back to an earlier version, take a page offline, add people as editors or owners, and launch a site. Count them in `apps/server/src/mcp.rs` before quoting the number.
+- The MCP server has 37 tools, and guides that teach an assistant to build FAQ, hero and services sections: create a site, write and replace pages as whole HTML documents, change the theme (Tailwind CSS), preview a draft, publish, roll back to an earlier version, take a page offline, add people as editors or owners, and launch a site. Count them in `apps/server/src/mcp.rs` before quoting the number.
 - Every page is checked against the house rules (SPEC §12) before it's saved: no scripts, inline event handlers or `style` attributes, headings in order, alt text. An error refuses the save, with the line to fix. A class the theme can't compile is only a warning.
 - Each publish keeps the version it replaced, and rollback puts an older one back.
 - Publishing freezes a page to plain HTML in Cloudflare R2, served from Cloudflare's edge. Page visits don't reach the Loft's server, so sites stay up while it's down.

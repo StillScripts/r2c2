@@ -2,6 +2,8 @@
 title: Add section guides for assistants
 depth: detailed
 created: 2026-12-29
+decisions:
+  - docs/decisions/ADR-049-guide-assistants-with-mcp-skills.md
 ---
 
 # Add section guides for assistants
@@ -78,17 +80,17 @@ If the answers are weak, the guides change and the comparison runs once more. Th
 
 ## Action items
 
-- [ ] Allow `<details>` and `<summary>` in `src/html/allowlist.rs` and `packages/html`, with tests in both, and add them to the parity fixture.
-- [ ] Add `src/guides.rs` with a first draft of the FAQ guide, and its tests.
-- [ ] Declare skills in `get_info`, and serve them in `src/mcp.rs`.
-- [ ] Add `list_guides` and `get_guide`, with their hints in `tests/mcp.rs`.
-- [ ] Finish the FAQ guide and try it on both businesses. Then write hero and services.
-- [ ] Run the guides through `copywriting`, `humanizer` and `no-ai-design-slop`.
-- [ ] Test every sample against the house rules with the example theme, in Rust and in `apps/pipeline`'s tests.
-- [ ] Update `resources/mcp/instructions.md`, `scripts/mcp-smoke.ts` (its client needs `versionNegotiation` to use the new protocol version), `apps/server/docs/mcp-checklist.md` and the facts in `.claude/product-marketing.md` (it says 20 tools; there will be 37).
-- [ ] Run the comparison, and change the guides if it calls for it.
-- [ ] Record the ADR. Update SPEC §11 (sections, starters and the kits lines), and point `add-site-kits-dental-clinic` at guides instead of sections and starters.
-- [ ] Run `vp check`, `vp test`, and `rust:check`, `rust:test` and `mcp:smoke` through `vp run --filter server`.
+- [x] Allow `<details>` and `<summary>` in `src/html/allowlist.rs` and `packages/html`, with tests in both, and add them to the parity fixture.
+- [x] Add `src/guides.rs` with a first draft of the FAQ guide, and its tests.
+- [x] Declare skills in `get_info`, and serve them in `src/mcp.rs`.
+- [x] Add `list_guides` and `get_guide`, with their hints in `tests/mcp.rs`.
+- [x] Finish the FAQ guide and try it on both businesses. Then write hero and services.
+- [x] Run the guides through `copywriting`, `humanizer` and `no-ai-design-slop`.
+- [x] Test every sample against the house rules with the example theme, in Rust and in `apps/pipeline`'s tests.
+- [x] Update `resources/mcp/instructions.md`, `scripts/mcp-smoke.ts` (its client needs `versionNegotiation` to use the new protocol version), `apps/server/docs/mcp-checklist.md` and the facts in `.claude/product-marketing.md` (it says 20 tools; there will be 37).
+- [x] Run the comparison, and change the guides if it calls for it.
+- [x] Record the ADR. Update SPEC §11 (sections, starters and the kits lines), and point `add-site-kits-dental-clinic` at guides instead of sections and starters.
+- [x] Run `vp check`, `vp test`, and `rust:check`, `rust:test` and `mcp:smoke` through `vp run --filter server`.
 
 ## Testing
 
@@ -97,6 +99,22 @@ If the answers are weak, the guides change and the comparison runs once more. Th
 - **Tools:** the text matches the skill's body. An unknown name lists the real ones.
 - **Content:** every guide has a name that matches its folder and a description, and each `html` block passes the checks with no warnings, inside a page that supplies an `<h1>` when the sample has none.
 - **In production, by a person:** Claude shows the guides and loads one when asked for an FAQ. ChatGPT calls `get_guide`.
+
+### What the comparison found
+
+Two rounds, each judged by a fresh agent that didn't know which pages had guides. The guides were revised between rounds. The pages without guides were the same in both.
+
+| Round | Dentist               | Plumber                  |
+| ----- | --------------------- | ------------------------ |
+| 1     | With guides, slightly | Without guides, slightly |
+| 2     | With guides, slightly | Without guides, slightly |
+
+- **More specific to the business:** in both rounds, the two pages without guides were more alike than the two with them. The judges called them template-like, with most answers hidden and the FAQ repeating the prices.
+- **Fewer invented facts by round 2:** the plumber page without guides won by adding its own advice about gas and renting. The one with guides left both for the owner, who couldn't be asked in this test.
+- **Changed after round 1:** keep a question people often ask even when its answer is missing, get safety advice from the owner, and don't repeat the page in the FAQ.
+- **Changed after round 2, and not compared again:** don't publish a page that names something dangerous until it says what to do.
+
+This is four guided pages, so it shows a direction and not a measured gain. It doesn't show that the guides make every page better.
 
 ## Risks
 
@@ -107,4 +125,4 @@ If the answers are weak, the guides change and the comparison runs once more. Th
 
 ## Decisions
 
-- Needs ADR: serve section guides as MCP skills, with tools for assistants that can't load them, in place of copyable sections.
+- [ADR-049](../decisions/ADR-049-guide-assistants-with-mcp-skills.md): guide assistants with MCP skills.

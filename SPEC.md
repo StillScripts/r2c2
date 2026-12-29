@@ -269,10 +269,10 @@ If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and
 **Templates.** Copy what's content, reference what's design.
 
 - Referenced, so one change updates every page: the theme, component classes, shared parts placed with `<site-part name="header"></site-part>` and filled in at publish (built, [ADR-047](docs/decisions/ADR-047-fill-shared-parts-in-at-publish.md)), and collection templates (one item template filled from data, such as listings or staff).
-- Copied, so the page owns its HTML afterwards: sections (hero, services, team, testimonials, FAQ, contact) and page starters.
-- Site kits bundle a theme, parts, sections and starter pages, such as a dental clinic kit. They live in the repo as plain folders: `kits/<name>/` with `theme.css`, `parts/`, `sections/`, `pages/` and `kit.json`, so the community can contribute them.
-- The AI gets the site's kit and the house rules as context on every edit. The MCP server exposes the same kit as resources.
-- In the Loft this stays nearly invisible: "Start from a kit" for a new site, a few starters for a new page, and one small theme panel with a live preview.
+- Written fresh each time, from a guide: sections (hero, services and FAQ now; team, testimonials and contact later). The MCP server gives each guide as a skill and through `get_guide` ([ADR-049](docs/decisions/ADR-049-guide-assistants-with-mcp-skills.md)).
+- Site kits bundle a theme, parts and guides for a kind of business, such as a dental clinic kit. They live in the repo as plain folders: `kits/<name>/` with `theme.css`, `parts/`, `guides/` and `kit.json`, so the community can contribute them.
+- The AI gets the site's kit and the house rules as context on every edit. The MCP server gives a kit's guides the same way as its own.
+- In the Loft this stays nearly invisible: "Start from a kit" for a new site and one small theme panel with a live preview.
 
 **App sites.** Built on Convex, and not yet ported to the server (`add-app-deploy-command`); below is the design to port. A site kind, `app`, whose content is one prebuilt static build (an `index.html` plus JS, CSS and media) deployed as-is instead of pages written in the Loft. The first is the surf game at `surf.lofty.page`, deployed from its own repo. A site is either pages or one app build, never both. App sites reuse hostname routing, R2, immutable versions, Workers Cache and the page security policy unchanged; staff only until `lofty.page` is on the Public Suffix List ([ADR-015](docs/decisions/ADR-015-give-each-site-a-lofty-page-address.md)). No server code, `/_api` routes or loosened policy for apps.
 

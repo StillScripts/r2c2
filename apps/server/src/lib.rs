@@ -4,6 +4,7 @@ mod console;
 pub mod domains;
 pub mod edge;
 pub mod events;
+pub mod guides;
 pub mod html;
 pub mod http;
 pub mod importing;

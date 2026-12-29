@@ -3,6 +3,7 @@ use laravel::http::client::{self, HttpFake, Request};
 use laravel::model::{create, joined};
 use laravel::testing::TestRequest;
 use laravel::testing::prelude::*;
+use rmcp::model::SkillResource;
 use serde_json::{Value, json};
 
 const HOME: &str = r#"<!doctype html>
@@ -104,6 +105,91 @@ async fn the_endpoint_needs_an_access_token(app: Application) {
         .assert_unauthorized();
 }
 
+/// A request in the MCP version that skills need, which has no `initialize` and names what it's for
+/// in headers.
+fn modern(app: &Application, token: &str, method: &str, mut params: Value) -> TestRequest {
+    const VERSION: &str = "2026-07-28";
+    params["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": VERSION,
+        "io.modelcontextprotocol/clientCapabilities": {},
+    });
+    let name = params["uri"].as_str().unwrap_or_default().to_owned();
+    let request = mcp(
+        app,
+        token,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }),
+    )
+    .header("mcp-protocol-version", VERSION)
+    .header("mcp-method", method);
+    match method {
+        "resources/read" => request.header("mcp-name", &name),
+        _ => request,
+    }
+}
+
+#[laravel::test]
+async fn an_assistant_can_load_the_guides_as_skills(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (_, token) = AccessToken::issue(&user, "Claude Code").await?;
+    let ask = async |method: &str, params: Value| {
+        modern(&app, &token, method, params).await.assert_ok().json()["result"].clone()
+    };
+
+    let server = ask("server/discover", json!({})).await;
+    assert!(server["capabilities"]["resources"].is_object(), "{server}");
+    assert!(server["capabilities"]["extensions"]["io.modelcontextprotocol/skills"].is_object());
+
+    let list = ask("skills/list", json!({})).await;
+    assert_eq!(list["ttlMs"], 3_600_000);
+    assert_eq!(list["cacheScope"], "public");
+    let skills = list["skills"].as_array().expect("skills");
+    let names: Vec<_> = skills.iter().map(|skill| &skill["frontmatter"]["name"]).collect();
+    assert_eq!(names, ["faq-section", "hero-section", "services-section"]);
+
+    let resources = ask("resources/list", json!({})).await;
+    assert_eq!(resources["resources"].as_array().map(Vec::len), Some(skills.len()));
+
+    for skill in skills {
+        let uri = json!({ "uri": skill["uri"] });
+        assert_eq!(&ask("skills/get", uri.clone()).await["skill"], skill);
+
+        let read = ask("resources/read", uri).await;
+        let text = read["contents"][0]["text"].as_str().expect("text");
+        let file: SkillResource = serde_json::from_value(skill["resources"][0].clone())?;
+        file.verify(text.as_bytes()).expect("the listed file");
+
+        let name = &skill["frontmatter"]["name"];
+        let tool = call(&app, &token, "get_guide", json!({ "name": name })).await.json();
+        let guide = tool["result"]["content"][0]["text"].as_str().expect("a guide");
+        assert!(guide.starts_with("# ") && text.ends_with(guide), "{guide}");
+    }
+
+    for method in ["skills/get", "resources/read"] {
+        let unknown = modern(&app, &token, method, json!({ "uri": "skill://nope/SKILL.md" }))
+            .await
+            .json();
+        assert!(unknown["error"]["message"].is_string(), "{method}: {unknown}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_assistant_without_skills_reads_the_guides_with_tools(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (_, token) = AccessToken::issue(&user, "ChatGPT").await?;
+
+    let list = answer(call(&app, &token, "list_guides", json!({}))).await;
+    assert_eq!(list["guides"][0]["name"], "faq-section");
+    assert!(list["guides"][0]["description"].is_string());
+    assert_eq!(
+        refusal(call(&app, &token, "get_guide", json!({ "name": "footer" }))).await,
+        "There's no guide named \"footer\". There are: faq-section, hero-section, services-section."
+    );
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
@@ -160,6 +246,7 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             ("delete_media", CHANGES_PUBLICLY),
             ("delete_part", CHANGES),
             ("finish_upload", ADDS_PUBLICLY),
+            ("get_guide", READS),
             ("get_page", READS),
             ("get_page_history", READS),
             ("get_part", READS),
@@ -167,6 +254,7 @@ async fn an_assistant_can_connect_and_find_the_tools(app: Application) -> larave
             ("import_image", ADDS_PUBLICLY),
             ("launch_site", CHANGES_PUBLICLY),
             ("list_domains", READS),
+            ("list_guides", READS),
             ("list_media", READS),
             ("list_members", READS),
             ("list_pages", READS),
