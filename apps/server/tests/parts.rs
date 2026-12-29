@@ -301,7 +301,7 @@ impl Pipeline for Interrupted<'_> {
         Ok(vec![])
     }
 
-    async fn compile_css(&self, _theme: &str, _classes: &[String]) -> laravel::Result<String> {
+    async fn compile_css(&self, _theme: &str, _classes: &[String], _css: &str) -> laravel::Result<String> {
         Ok(String::new())
     }
 

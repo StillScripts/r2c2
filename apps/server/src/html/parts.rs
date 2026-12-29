@@ -553,15 +553,15 @@ mod tests {
             ("<p>a</p>\n</main>", "Line 2: </main> closes nothing"),
             (
                 "<p>a</p><!-- oops",
-                "Line 1: A comment, a tag or a <textarea> is left open",
+                "Line 1: A comment, a tag, a <style> or a <textarea> is left open",
             ),
             (
                 "<p class=\"a>b</p>",
-                "Line 1: A comment, a tag or a <textarea> is left open",
+                "Line 1: A comment, a tag, a <style> or a <textarea> is left open",
             ),
             (
                 "<textarea>a</div>",
-                "Line 1: A comment, a tag or a <textarea> is left open",
+                "Line 1: A comment, a tag, a <style> or a <textarea> is left open",
             ),
             ("<title>a</title>", "Line 1: <title> doesn't belong in a part"),
             ("<body>a</body>", "Line 1: <body> doesn't belong in a part"),

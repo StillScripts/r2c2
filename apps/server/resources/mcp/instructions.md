@@ -16,11 +16,19 @@ Work on the user's R2C2 websites: their sites, each site's theme, its pages and 
 
 - One whole HTML document per page: `<!doctype html>`, `<html lang="…">`, a `<head>` with `<meta charset="utf-8">`, the viewport meta, one non-empty `<title>` and one `<meta name="description" content="…">`, then the `<body>`.
 - One `h1`, then headings in order without skipping a level. Every form field has a `<label for="…">`, every image has alt text, and link text says where the link goes (not "click here").
-- No `<script>`, `<style>`, `style` attributes, inline event handlers (`onclick`) or `<iframe>`. Only `description` and `viewport` meta tags; the canonical URL is added on publish.
+- No `<script>`, inline event handlers (`onclick`) or `<iframe>`. Only `description` and `viewport` meta tags; the canonical URL is added on publish.
 - No third-party requests: no web fonts, images or CSS from other hosts. Use system fonts in the theme. Images must come from the site's media library (see below). Links to other sites are fine.
 - Forms are wrapped in `<site-form name="…">` (lowercase words and hyphens, unique on the page), holding a `<form method="post" action="/_api/forms/<name>">`. Every field needs a unique `name`; `website` is reserved. Submissions land in the site's inbox.
 - At most 500 KB of HTML.
 - `get_page` returns the draft with a `data-r2c2-id` on each element of its body. When you change a page with `update_page`, send the whole document and keep those attributes on the elements you keep; new elements get their own.
+
+## Plain CSS
+
+Style pages with the theme first, so a rebrand reaches them. For something only one page needs, or HTML brought from elsewhere, a page or a part can hold plain CSS in `<style>` blocks and `style` attributes. Publishing moves it to the page's stylesheet, after the theme, so it wins over the theme's classes.
+
+- `<style>` takes no attributes. The CSS in it applies to the whole page, a part's too, so start a part's class names with the part's name.
+- Use the theme's variables, such as `var(--color-brand)`. Tailwind's own syntax (`@theme`, `@utility`, `@apply`, `theme()`) only works in the theme.
+- No `@import` and no web fonts. `url()` can only load the site's images, by their `/assets/` path; `data:` images are refused.
 
 ## Shared parts
 
@@ -36,7 +44,7 @@ When more than one page has the same header, footer or call to action, keep it i
 
 ## Images
 
-Each site has a media library of WebP, AVIF, PNG, JPEG and GIF images, up to 10 MB each; SVG isn't allowed. `list_media` gives each image's `url` (`/assets/<hash>.<ext>`), `width` and `height`. Use the URL as an `<img>` `src` (or in a `srcset`), with its `width` and `height` and alt text describing it. A page can't be published or previewed with an `/assets/` image the library doesn't hold.
+Each site has a media library of WebP, AVIF, PNG, JPEG and GIF images, up to 10 MB each; SVG isn't allowed. `list_media` gives each image's `url` (`/assets/<hash>.<ext>`), `width` and `height`. Use the URL as an `<img>` `src` (or in a `srcset`, or a CSS `url()`), with its `width` and `height` and alt text describing it. A page can't be published or previewed with an `/assets/` image the library doesn't hold.
 
 To add an image:
 

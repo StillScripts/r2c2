@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, attribute_problem};
+use super::allowlist::{ALLOWED_TAGS, MAX_PAGE_BYTES, STYLE_TAG, attribute_problem};
+use super::css::{PageCss, read_style_attribute, read_style_block};
 use super::document::Document;
 use super::outline::PageOutline;
 use super::parts::{Filled, Parts};
@@ -153,6 +154,7 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
     let document = Document::parse(html);
     let mut problems = Vec::new();
     let mut classes = Vec::new();
+    let mut own_classes = HashSet::new();
 
     for element in document.html.root_element().descendent_elements() {
         let line = document.line(element);
@@ -165,6 +167,25 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
         for (name, value) in element.value().attrs() {
             if let Some(kind) = attribute_problem(tag, name, value) {
                 problem(kind);
+            }
+        }
+
+        if tag == STYLE_TAG {
+            let PageCss {
+                problems: found,
+                classes,
+                ..
+            } = read_style_block(&element.text().collect::<String>());
+            problems.extend(found.into_iter().map(|problem| Problem {
+                line: line + problem.line - 1,
+                ..problem
+            }));
+            own_classes.extend(classes);
+            continue;
+        }
+        if let Some(style) = element.attr("style") {
+            for found in read_style_attribute(style).problems {
+                problem(found.kind);
             }
         }
 
@@ -194,6 +215,9 @@ fn house_rules(html: &str, components: &[String]) -> laravel::Result<HouseRules>
             });
         }
     }
+
+    // Tailwind can't know a class the page's own CSS defines.
+    classes.retain(|(_, class)| !own_classes.contains(class));
 
     // Publish adds the canonical URL, CSS and script to the head, so it must be written.
     match has_tag(html, "head") {

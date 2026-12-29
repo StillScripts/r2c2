@@ -59,7 +59,7 @@ describe("compileCss", () => {
 describe("loadTheme imports and failures", () => {
   it("resolves tailwindcss subpath imports", async () => {
     const theme = await loadTheme(`@import "tailwindcss/theme.css";\n${THEME}`)
-    expect(theme.build(["text-ink"])).toContain(".text-ink")
+    expect(await theme.build(["text-ink"])).toContain(".text-ink")
   })
 
   it("doesn't cache a theme that failed to build", async () => {

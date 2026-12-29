@@ -21,12 +21,17 @@ pub const PART_TAG_START: &str = "<site-part";
 /// The field name the honeypot input takes, so a page can't use it (`packages/core`).
 pub const HONEYPOT_FIELD: &str = "website";
 
+/// Holds a page's own CSS. It takes no attributes, and publishing moves what's in it to the page's
+/// stylesheet.
+pub const STYLE_TAG: &str = "style";
+
 pub const ALLOWED_TAGS: &[&str] = &[
     "html",
     "head",
     "body",
     "title",
-    "meta", //
+    "meta",
+    STYLE_TAG, //
     "header",
     "footer",
     "main",
@@ -87,7 +92,7 @@ pub const ALLOWED_TAGS: &[&str] = &[
     "site-form",
 ];
 
-pub const GLOBAL_ATTRIBUTES: &[&str] = &["class", "id", ID_ATTRIBUTE, "role", "lang", "dir", "title"];
+pub const GLOBAL_ATTRIBUTES: &[&str] = &["class", "style", "id", ID_ATTRIBUTE, "role", "lang", "dir", "title"];
 
 pub const GLOBAL_ATTRIBUTE_PREFIX: &str = "aria-";
 
@@ -188,10 +193,7 @@ pub fn attribute_problem(tag: &str, name: &str, value: &str) -> Option<ProblemKi
             attribute: name.to_owned(),
         });
     }
-    if name == "style" {
-        return Some(ProblemKind::StyleAttribute);
-    }
-    if !is_allowed_attribute(tag, name) {
+    if tag == STYLE_TAG || !is_allowed_attribute(tag, name) {
         return Some(ProblemKind::Attribute {
             attribute: name.to_owned(),
             tag: tag.to_owned(),

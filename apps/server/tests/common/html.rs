@@ -8,6 +8,7 @@ pub struct Replay {
     pub structure: Vec<StructureIssue>,
     /// When set, the classes the CSS compile must be sent, in order.
     pub classes: Option<Vec<String>>,
+    /// What Tailwind compiles, before the page's own CSS.
     pub css: String,
     /// What Tailwind says about the theme.
     pub theme_problem: Option<String>,
@@ -22,11 +23,11 @@ impl Pipeline for Replay {
             .collect())
     }
 
-    async fn compile_css(&self, _theme_css: &str, classes: &[String]) -> laravel::Result<String> {
+    async fn compile_css(&self, _theme_css: &str, classes: &[String], page_css: &str) -> laravel::Result<String> {
         if let Some(expected) = &self.classes {
             assert_eq!(classes, expected, "the classes sent to Tailwind");
         }
-        Ok(self.css.clone())
+        Ok(self.css.clone() + page_css)
     }
 
     async fn validate_structure(&self, _html: &str) -> laravel::Result<Vec<StructureIssue>> {

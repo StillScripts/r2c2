@@ -2,6 +2,8 @@
 title: Allow inline styles and page CSS
 depth: detailed
 created: 2026-12-28
+decisions:
+  - docs/decisions/ADR-048-serve-a-pages-own-css-from-its-stylesheet.md
 ---
 
 # Allow inline styles and page CSS
@@ -89,18 +91,18 @@ Generated classes aren't sent as Tailwind candidates, so they get no `unknown-cl
 
 ## Action items
 
-- [ ] Add failing tests in `packages/html` and `apps/pipeline`: one page's classes don't appear in the next page's CSS, and `compileCss` with `css` keeps the theme variables it uses.
-- [ ] Fix `Theme.build`, and add the optional `css` field to `PipelineRequest`, `parseRequest` and `respond`.
-- [ ] Add `css` to `Pipeline::compile_css` in `src/html/pipeline.rs`, its Worker client and the test doubles.
-- [ ] Turn on `lightningcss`'s `visitor` feature and write `src/html/css.rs`: check a block or an attribute, list its image URLs and class names, and print it.
-- [ ] Allow `<style>` and `style` in `src/html/allowlist.rs` and `sanitise.rs` (`ammonia` panics unless `style` also leaves its `clean_content_tags`), replace `StyleAttribute` with the new problem kinds, and run the CSS checks in `house_rules`.
-- [ ] Skip `<style>` in `assign_element_ids`, name it in the `OpenPart` message for a part that leaves one open, and add CSS to `media_urls`.
-- [ ] Move the CSS in `build_release`.
-- [ ] Search stylesheets in `users_of`.
-- [ ] Drop the two inline-style cases from `packages/html/src/parity.test.ts` and update its fixture, with a Rust test for each instead.
-- [ ] Update `resources/mcp/instructions.md`, `scripts/mcp-smoke.ts` and `tests/mcp.rs` with its snapshot (both expect `no-style`) and `docs/mcp-checklist.md`.
-- [ ] Record the ADR, and update SPEC §12 and `docs/laravel-rust-spec.md` §7.
-- [ ] Run `vp check`, `vp test`, `vp run --filter server rust:check`, `rust:test` and `mcp:smoke`.
+- [x] Add failing tests in `packages/html` and `apps/pipeline`: one page's classes don't appear in the next page's CSS, and `compileCss` with `css` keeps the theme variables it uses.
+- [x] Fix `Theme.build`, and add the optional `css` field to `PipelineRequest`, `parseRequest` and `respond`.
+- [x] Add `css` to `Pipeline::compile_css` in `src/html/pipeline.rs`, its Worker client and the test doubles.
+- [x] Turn on `lightningcss`'s `visitor` feature and write `src/html/css.rs`: check a block or an attribute, list its image URLs and class names, and print it.
+- [x] Allow `<style>` and `style` in `src/html/allowlist.rs` and `sanitise.rs` (`ammonia` panics unless `style` also leaves its `clean_content_tags`), replace `StyleAttribute` with the new problem kinds, and run the CSS checks in `house_rules`.
+- [x] Skip `<style>` in `assign_element_ids`, name it in the `OpenPart` message for a part that leaves one open, and add CSS to `media_urls`.
+- [x] Move the CSS in `build_release`.
+- [x] Search stylesheets in `users_of`.
+- [x] Drop the two inline-style cases from `packages/html/src/parity.test.ts` and update its fixture, with a Rust test for each instead.
+- [x] Update `resources/mcp/instructions.md`, `scripts/mcp-smoke.ts` and `tests/mcp.rs` with its snapshot (both expect `no-style`) and `docs/mcp-checklist.md`.
+- [x] Record the ADR, and update SPEC §12 and `docs/laravel-rust-spec.md` §7.
+- [x] Run `vp check`, `vp test`, `vp run --filter server rust:check`, `rust:test` and `mcp:smoke`.
 
 ## Testing
 
@@ -120,4 +122,4 @@ Generated classes aren't sent as Tailwind candidates, so they get no `unknown-cl
 
 ## Decisions
 
-- Needs ADR: allow plain CSS in pages, and serve it from the page's stylesheet instead of loosening the page policy. It amends ADR-018.
+- [ADR-048](../decisions/ADR-048-serve-a-pages-own-css-from-its-stylesheet.md): allow plain CSS in pages, and serve it from the page's stylesheet instead of loosening the page policy. It amends ADR-018.

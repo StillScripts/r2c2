@@ -1,5 +1,7 @@
 mod common;
 
+use std::collections::HashSet;
+
 use app::html::{
     MAX_PAGE_BYTES, Parts, ProblemKind, ReleaseOptions, ThemeToken, assign_element_ids, assign_element_ids_with,
     build_release, check_draft, check_page, check_theme, components, hash_content, theme_tokens,
@@ -114,6 +116,116 @@ async fn a_head_without_an_end_tag_ends_where_the_body_starts() {
             release.css_hash
         )
     );
+}
+
+#[tokio::test]
+async fn a_pages_own_css_is_served_from_its_stylesheet() {
+    let page = r#"<html><head><title>Home</title><style>
+.hero { color: red }</style></head><body><h1 class="hero lead" style="font-family: &quot;Inter&quot;" data-r2c2-id="h">Hi</h1><p style="margin: 0" data-r2c2-id="a">1</p><p style="margin:0" data-r2c2-id="b">2</p><p style="" class="[&amp;_a]:flex" data-r2c2-id="c">3</p><site-part name="footer"></site-part></body></html>"#;
+    let parts = Parts::from_iter([(
+        "footer".to_owned(),
+        "<style>.foot { background: url(/assets/a.webp)</style><p class=\"foot\" data-r2c2-id=\"f\">Us</p>".to_owned(),
+    )]);
+    let options = ReleaseOptions {
+        theme_css: "",
+        parts: &parts,
+        held_media: Some(&HashSet::from(["/assets/a.webp".to_owned()])),
+        path: "/",
+        canonical_url: None,
+        sitekey: None,
+        elements_url: "/_elements/abc.js",
+        css_url: &css_url,
+    };
+    let node = Replay {
+        css: "/* theme */\n".into(),
+        ..Replay::default()
+    };
+
+    let release = build_release(page, &options, &node)
+        .await
+        .expect("release")
+        .expect("no problems");
+
+    assert!(
+        !release.html.contains("style>") && !release.html.contains("style="),
+        "{}",
+        release.html
+    );
+    insta::assert_snapshot!(format!("{}\n\n{}", release.html, release.css));
+
+    let unheld = ReleaseOptions {
+        held_media: Some(&HashSet::new()),
+        ..options
+    };
+    let problems = build_release(page, &unheld, &node)
+        .await
+        .expect("release")
+        .expect_err("refused");
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].kind.rule(), "site-media");
+    assert_eq!(problems[0].part.as_deref(), Some("footer"));
+}
+
+#[tokio::test]
+async fn a_style_block_ends_where_the_browser_ends_it() {
+    let page = "<html><head><title>Home</title></head><body><style>.a { color: red } /* </style><p data-r2c2-id=\"a\"> */ .b {}</p></body></html>";
+    let options = ReleaseOptions {
+        theme_css: "",
+        parts: &Parts::default(),
+        held_media: None,
+        path: "/",
+        canonical_url: None,
+        sitekey: None,
+        elements_url: "/_elements/abc.js",
+        css_url: &css_url,
+    };
+
+    let release = build_release(page, &options, &Replay::default())
+        .await
+        .expect("release")
+        .expect("no problems");
+
+    assert!(
+        release.css.contains("color: red") && !release.css.contains(".b"),
+        "{}",
+        release.css
+    );
+    assert!(
+        release.html.contains("<body><p data-r2c2-id=\"a\"> */ .b {}</p>"),
+        "{}",
+        release.html
+    );
+}
+
+#[tokio::test]
+async fn css_problems_are_on_the_line_they_were_written() {
+    let html = "<html><head><title>Home</title>\n<style>\n.hero { color: red }\n@import \"a.css\";\n.hero { background: url(//evil.example/a.png) }\n</style></head>\n<body><h1 class=\"hero nope\" style=\"color: theme(x)\">Hi</h1><style media=\"print\"></style></body></html>";
+    let node = Replay {
+        invalid_classes: vec!["hero".into(), "nope".into()],
+        ..Replay::default()
+    };
+
+    let problems = check_page(html, "", &node).await.expect("check").expect_err("refused");
+
+    let messages: Vec<String> = problems
+        .iter()
+        .map(|p| format!("{} {}", p.line, p.kind.rule()))
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "4 css-at-rule",
+            "5 css-url",
+            "7 css-function",
+            "7 allowed-attributes",
+            "7 unknown-class"
+        ]
+    );
+
+    let fixed = "<html><head><title>Home</title><style>.hero { color: red }</style></head><body><h1 class=\"hero nope\">Hi</h1></body></html>";
+    let checked = check_page(fixed, "", &node).await.expect("check").expect("fine");
+    let warned: Vec<&ProblemKind> = checked.warnings.iter().map(|warning| &warning.kind).collect();
+    assert_eq!(warned, [&ProblemKind::UnknownClass { class: "nope".into() }]);
 }
 
 #[tokio::test]

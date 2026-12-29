@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 import { compileCss } from "./css"
 import { THEME } from "./fixtures"
-import { respond } from "./pipeline"
+import { type PipelineRequest, respond } from "./pipeline"
 import { loadTheme } from "./theme"
 
 describe("respond", () => {
@@ -13,6 +13,32 @@ describe("respond", () => {
       classes: ["bg-brand", "btn"],
     })
     expect(css).toBe((await compileCss(html, await loadTheme(THEME))).css)
+  })
+
+  it("compiles each page alone, whatever was compiled before it", async () => {
+    const compile = (classes: string[]) =>
+      respond({ request: "compileCss", theme: THEME, classes })
+    const alone = await compile(["p-4"])
+    await compile(["bg-brand"])
+    expect(await compile(["p-4"])).toBe(alone)
+    expect(alone).not.toContain(".bg-brand")
+  })
+
+  it("puts a page's own CSS last, with the theme variables it uses", async () => {
+    const request: PipelineRequest = {
+      request: "compileCss",
+      theme: "@theme { --color-brand: #123456; }",
+      classes: ["flex"],
+    }
+    expect(await respond(request)).not.toContain("--color-brand")
+
+    const css = await respond({
+      ...request,
+      css: ".flex { color: var(--color-brand) }",
+    })
+    expect(css).toMatch(
+      /--color-brand: #123456[^]*display: flex[^]*\.flex {\s+color: var\(--color-brand\)/
+    )
   })
 
   it("lists invalid classes", async () => {

@@ -17,8 +17,13 @@ pub trait Pipeline: Sync {
         classes: &[String],
     ) -> impl Future<Output = laravel::Result<Vec<String>>> + Send;
 
-    /// The page's CSS: the theme plus `classes`.
-    fn compile_css(&self, theme_css: &str, classes: &[String]) -> impl Future<Output = laravel::Result<String>> + Send;
+    /// The page's CSS: the theme plus `classes`, then `page_css`, the page's own.
+    fn compile_css(
+        &self,
+        theme_css: &str,
+        classes: &[String],
+        page_css: &str,
+    ) -> impl Future<Output = laravel::Result<String>> + Send;
 
     /// html-validate's report on the page (`validateStructure` in `packages/html`).
     fn validate_structure(&self, html: &str) -> impl Future<Output = laravel::Result<Vec<StructureIssue>>> + Send;
@@ -45,10 +50,21 @@ pub struct PipelineWorker {
 #[derive(Serialize)]
 #[serde(tag = "request", rename_all = "camelCase")]
 enum Request<'a> {
-    InvalidClasses { theme: &'a str, classes: &'a [String] },
-    CompileCss { theme: &'a str, classes: &'a [String] },
-    ValidateStructure { html: &'a str },
-    ThemeProblem { theme: &'a str },
+    InvalidClasses {
+        theme: &'a str,
+        classes: &'a [String],
+    },
+    CompileCss {
+        theme: &'a str,
+        classes: &'a [String],
+        css: &'a str,
+    },
+    ValidateStructure {
+        html: &'a str,
+    },
+    ThemeProblem {
+        theme: &'a str,
+    },
 }
 
 impl PipelineWorker {
@@ -81,10 +97,11 @@ impl Pipeline for PipelineWorker {
         .await
     }
 
-    async fn compile_css(&self, theme_css: &str, classes: &[String]) -> laravel::Result<String> {
+    async fn compile_css(&self, theme_css: &str, classes: &[String], page_css: &str) -> laravel::Result<String> {
         self.send(Request::CompileCss {
             theme: theme_css,
             classes,
+            css: page_css,
         })
         .await
     }

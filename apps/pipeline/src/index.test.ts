@@ -54,6 +54,7 @@ describe("the pipeline Worker", () => {
       "not json",
       { request: "deleteEverything" },
       { request: "compileCss", theme: "", classes: [1] },
+      { request: "compileCss", theme: "", classes: [], css: 1 },
       { request: "validateStructure" },
     ]) {
       expect((await post(body)).status).toBe(400)
@@ -70,6 +71,21 @@ describe("the pipeline Worker", () => {
       })
       expect(css).toBe(release.css)
     }
+  })
+
+  it("compiles a page's own CSS after the theme", async () => {
+    const css = await ask({
+      request: "compileCss",
+      theme: "@theme { --color-brand: #123456; }",
+      classes: ["flex"],
+      css: `@media (min-width: 40rem) { .hero { color: var(--color-brand); animation: spin 1s } }
+@keyframes spin { to { rotate: 1turn } }
+.s-1:not(#\\#) { color: red }`,
+    })
+    expect(css).toContain("--color-brand: #123456")
+    expect(css).toMatch(
+      /display: flex[^]*@media \(min-width: 40rem\)[^]*@keyframes spin[^]*\.s-1:not\(#\\#\)/
+    )
   })
 
   it("reports the same structure issues Node did", async () => {

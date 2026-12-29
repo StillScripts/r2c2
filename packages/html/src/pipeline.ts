@@ -7,7 +7,13 @@ export { warmUpValidator } from "./validator"
 
 export type PipelineRequest =
   | { request: "invalidClasses"; theme: string; classes: string[] }
-  | { request: "compileCss"; theme: string; classes: string[] }
+  | {
+      request: "compileCss"
+      theme: string
+      classes: string[]
+      /** The page's own CSS, from its `<style>` blocks and `style` attributes */
+      css?: string
+    }
   | { request: "validateStructure"; html: string }
   | { request: "themeProblem"; theme: string }
 
@@ -16,7 +22,10 @@ export async function respond(request: PipelineRequest): Promise<unknown> {
     case "invalidClasses":
       return (await loadTheme(request.theme)).invalidClasses(request.classes)
     case "compileCss":
-      return (await loadTheme(request.theme)).build(request.classes)
+      return (await loadTheme(request.theme)).build(
+        request.classes,
+        request.css
+      )
     case "validateStructure":
       return validateStructure(request.html)
     case "themeProblem":
@@ -37,7 +46,8 @@ export function parseRequest(body: unknown): PipelineRequest | null {
     case "compileCss":
       return isString(fields.theme) &&
         Array.isArray(fields.classes) &&
-        fields.classes.every(isString)
+        fields.classes.every(isString) &&
+        (fields.css === undefined || isString(fields.css))
         ? (body as PipelineRequest)
         : null
     case "validateStructure":

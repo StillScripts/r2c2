@@ -1,0 +1,20 @@
+---
+source: tests/html_pipeline.rs
+expression: "format!(\"{}\\n\\n{}\", release.html, release.css)"
+---
+<!doctype html>
+<html><head><title>Home</title><link rel="stylesheet" href="/assets/f4db93cd1a16beea.css"></head><body><h1 class="hero lead s-f4d8442b27efaba4" data-r2c2-id="h">Hi</h1><p data-r2c2-id="a" class="s-de52e3be99f485f9">1</p><p data-r2c2-id="b" class="s-de52e3be99f485f9">2</p><p class="[&amp;_a]:flex" data-r2c2-id="c">3</p>
+<p class="foot" data-r2c2-id="footer-f">Us</p>
+</body></html>
+
+/* theme */
+.hero {
+  color: red;
+}
+
+.foot {
+  background: url("/assets/a.webp");
+}
+
+.s-f4d8442b27efaba4:not(#\#):not(#\#):not(#\#) { font-family: Inter }
+.s-de52e3be99f485f9:not(#\#):not(#\#):not(#\#) { margin: 0 }

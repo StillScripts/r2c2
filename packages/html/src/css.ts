@@ -4,6 +4,6 @@ import type { Theme } from "./theme"
 
 export async function compileCss(html: string, theme: Theme) {
   const classes = new Set(elements(parse(html)).flatMap(classTokens))
-  const css = theme.build([...classes])
+  const css = await theme.build([...classes])
   return { css, hash: await hashContent(css) }
 }

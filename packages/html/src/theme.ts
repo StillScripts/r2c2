@@ -6,7 +6,7 @@ import { stylesheets } from "#stylesheets"
 // A theme that wants only its own tokens starts with `--color-*: initial;` and friends.
 async function buildTheme(themeCss: string) {
   const css = `@import "tailwindcss";\n${themeCss}`
-  const [designSystem, compiler] = await Promise.all([
+  const [designSystem] = await Promise.all([
     __unstable__loadDesignSystem(css, stylesheets),
     compile(css, stylesheets),
   ])
@@ -18,7 +18,12 @@ async function buildTheme(themeCss: string) {
       const results = designSystem.candidatesToCss(classes)
       return classes.filter((_, i) => results[i] === null)
     },
-    build: (classes: string[]) => compiler.build(classes),
+    // A compiler remembers every class it has built, so each page gets its own. Compiling the
+    // page's CSS with the theme keeps the theme variables only that CSS uses.
+    build: async (classes: string[], pageCss = "") => {
+      const compiler = await compile(`${css}\n${pageCss}`, stylesheets)
+      return compiler.build(classes)
+    },
   }
 }
 

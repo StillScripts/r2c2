@@ -70,14 +70,14 @@ async function accessRules(owner: Account, editor: Account, stranger: Account) {
 
   await step("a page that breaks the rules is refused", async () => {
     const html = page("Menu")
-      .replace("<h1>", '<h1 style="color: red">')
+      .replace("<h1>", '<h1 onclick="go()">')
       .replace("</main>", "<h1>Again</h1></main><script>alert(1)</script>")
     const refusal = await owner.refusal("create_page", {
       site: SITE,
       path: "/menu",
       html,
     })
-    match(refusal, /no-style/)
+    match(refusal, /no-inline-handlers/)
     match(refusal, /allowed-tags/)
     match(refusal, /heading-level/)
   })

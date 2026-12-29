@@ -15,7 +15,7 @@ use laravel::stream::TryStreamExt;
 use crate::config::EDGE_DISK;
 use crate::edge::asset_key;
 use crate::html::hash_bytes;
-use crate::models::{Media, MediaUpload, Page, PageVersion, Part, PartVersion, Site, Theme, User};
+use crate::models::{Media, MediaUpload, Page, PageVersion, Part, PartVersion, Site, Stylesheet, Theme, User};
 
 /// The largest image a site can hold.
 pub const MAX_MEDIA_BYTES: usize = 10 * 1024 * 1024;
@@ -207,7 +207,11 @@ async fn users_of(site: &Site, url: &str) -> laravel::Result<Vec<String>> {
     let pages = Page::query()
         .filter(
             Page::site_id.eq(site.id)
-                & (Page::draft_html.contains(url) | Page::versions.exists_where(PageVersion::html.contains(url))),
+                & (Page::draft_html.contains(url)
+                    | Page::versions.exists_where(
+                        PageVersion::html.contains(url)
+                            | PageVersion::stylesheet.exists_where(Stylesheet::css.contains(url)),
+                    )),
         )
         .order_by(Page::path.asc())
         .get()

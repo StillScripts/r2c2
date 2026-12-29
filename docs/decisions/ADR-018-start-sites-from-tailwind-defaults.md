@@ -68,3 +68,4 @@ This amends ADR-004's class rules. Everything else in ADR-004 stands: the librar
 
 - Plan: docs/plans/make-pasted-tailwind-just-work.md
 - Amends: [ADR-004](ADR-004-html-pipeline-libraries.md)
+- Amended by: [ADR-048](ADR-048-serve-a-pages-own-css-from-its-stylesheet.md), which lets pages hold plain CSS

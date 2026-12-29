@@ -12,6 +12,8 @@ use super::allowlist::{
 static SANITISER: LazyLock<Builder<'static>> = LazyLock::new(|| {
     let mut builder = Builder::empty();
     builder
+        // ammonia drops what's in these; `<style>` stays, checked by `css`.
+        .clean_content_tags(HashSet::from(["script"]))
         .tags(ALLOWED_TAGS.iter().copied().collect())
         .generic_attributes(GLOBAL_ATTRIBUTES.iter().copied().collect())
         .generic_attribute_prefixes(HashSet::from([GLOBAL_ATTRIBUTE_PREFIX]))

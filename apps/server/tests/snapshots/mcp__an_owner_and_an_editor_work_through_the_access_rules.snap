@@ -2,9 +2,9 @@
 source: tests/mcp.rs
 expression: "refused.0.join(\"\\n\")"
 ---
-2. A create_page with an inline style and a script:
+2. A create_page with an inline handler and a script:
 The page wasn't saved. Fix these errors and try again:
-Line 10: style attributes aren't allowed. Use theme classes. (no-style)
+Line 10: Inline handlers like onclick aren't allowed. (no-inline-handlers)
 Line 10: <script> isn't allowed. (allowed-tags)
 
 3. A rename_site to an empty name:
