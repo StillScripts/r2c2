@@ -121,9 +121,10 @@ fn modern(app: &Application, token: &str, method: &str, mut params: Value) -> Te
     )
     .header("mcp-protocol-version", VERSION)
     .header("mcp-method", method);
-    match method {
-        "resources/read" => request.header("mcp-name", &name),
-        _ => request,
+    if method == "resources/read" {
+        request.header("mcp-name", &name)
+    } else {
+        request
     }
 }
 

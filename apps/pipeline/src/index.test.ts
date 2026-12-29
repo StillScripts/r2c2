@@ -143,29 +143,31 @@ describe("the pipeline Worker", () => {
     ).toMatch(/a theme can only import Tailwind/)
   })
 
-  it("passes the example in the MCP instructions", async () => {
-    const [theme] = blocks(instructions, "css") as [string]
-    const [html] = blocks(instructions, "html") as [string]
-    const classes = classesIn(html)
+  const [theme] = blocks(instructions, "css") as [string]
 
-    expect(await ask({ request: "themeProblem", theme })).toBe(null)
+  async function expectNoProblems(html: string) {
+    const classes = classesIn(html)
     expect(await ask({ request: "invalidClasses", theme, classes })).toEqual([])
     expect(await ask({ request: "validateStructure", html })).toEqual([])
+  }
+
+  it("passes the example in the MCP instructions", async () => {
+    const [html] = blocks(instructions, "html") as [string]
+
+    expect(await ask({ request: "themeProblem", theme })).toBe(null)
+    await expectNoProblems(html)
   })
 
-  it("passes the samples in the section guides", async () => {
-    const [theme] = blocks(instructions, "css") as [string]
-    const samples = Object.values(guides).flatMap((guide) =>
-      blocks(guide, "html")
-    )
-    expect(samples).toHaveLength(6)
-    for (const sample of samples) {
-      const html = sample.includes("<h1") ? sample : `<h1>Title</h1>${sample}`
-      const classes = classesIn(sample)
-      expect(await ask({ request: "invalidClasses", theme, classes })).toEqual(
-        []
-      )
-      expect(await ask({ request: "validateStructure", html })).toEqual([])
+  it.each(Object.entries(guides))(
+    "passes the samples in %s",
+    async (_path, guide) => {
+      const samples = blocks(guide, "html")
+      expect(samples).toHaveLength(2)
+      for (const sample of samples) {
+        await expectNoProblems(
+          sample.includes("<h1") ? sample : `<h1>Title</h1>${sample}`
+        )
+      }
     }
-  })
+  )
 })

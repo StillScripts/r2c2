@@ -22,7 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::domains::{DomainError, DomainSummary, dns_records, is_root_domain, registrable_domain, root_ip};
-use crate::guides::{self, Guide, GuideSummary};
+use crate::guides::{self, Guide};
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_draft, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
@@ -461,7 +461,7 @@ pub struct ImageImport {
 
 #[derive(Serialize, JsonSchema)]
 pub struct GuideList {
-    pub guides: Vec<GuideSummary>,
+    pub guides: &'static [Guide],
 }
 
 /// A guide.
@@ -806,9 +806,7 @@ impl Loft {
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn list_guides(&self) -> Json<GuideList> {
-        Json(GuideList {
-            guides: guides::all().iter().map(Guide::summary).collect(),
-        })
+        Json(GuideList { guides: guides::all() })
     }
 
     #[tool(

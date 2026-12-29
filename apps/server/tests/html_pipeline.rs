@@ -337,9 +337,10 @@ async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application
 /// apps/pipeline's tests check the same samples against the real Tailwind and html-validate.
 #[tokio::test]
 async fn the_samples_in_the_guides_pass_the_checks() {
-    let mut samples = 0;
     for guide in app::guides::all() {
-        for block in guide.body.split("```html\n").skip(1) {
+        let samples: Vec<&str> = guide.body.split("```html\n").skip(1).collect();
+        assert_eq!(samples.len(), 2, "{}", guide.name);
+        for block in samples {
             let sample = block.before("```");
             let heading = if sample.contains("<h1") { "" } else { "<h1>Title</h1>" };
             let page = format!("<html><head><title>T</title></head><body>{heading}{sample}</body></html>");
@@ -349,8 +350,6 @@ async fn the_samples_in_the_guides_pass_the_checks() {
                 .expect("check");
 
             assert_eq!(checked.expect("no errors").warnings, [], "{}: {sample}", guide.name);
-            samples += 1;
         }
     }
-    assert_eq!(samples, 6);
 }

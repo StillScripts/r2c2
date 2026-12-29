@@ -33,22 +33,17 @@ pub fn all() -> &'static [Guide] {
     &GUIDES
 }
 
-/// One `SKILL.md`.
-#[derive(Debug)]
+/// A guide, which serialises without its text.
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct Guide {
     pub name: &'static str,
     /// What it's for and when to load it.
     pub description: &'static str,
     /// The text after the frontmatter.
+    #[serde(skip)]
     pub body: &'static str,
+    #[serde(skip)]
     source: &'static str,
-}
-
-/// A guide, without its text.
-#[derive(Serialize, JsonSchema)]
-pub struct GuideSummary {
-    pub name: &'static str,
-    pub description: &'static str,
 }
 
 impl Guide {
@@ -63,13 +58,6 @@ impl Guide {
             body: body.trim_start(),
             source,
         })
-    }
-
-    pub fn summary(&self) -> GuideSummary {
-        GuideSummary {
-            name: self.name,
-            description: self.description,
-        }
     }
 
     fn uri(&self) -> String {
@@ -131,6 +119,22 @@ pub fn read_resource(uri: &str) -> Result<ReadResourceResult, ErrorData> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mcp::INSTRUCTIONS;
+
+    #[test]
+    fn every_guide_is_served_and_in_the_instructions() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/mcp/skills");
+        let mut names: Vec<_> = std::fs::read_dir(folder)
+            .expect("the guides")
+            .map(|entry| entry.expect("a guide").file_name().into_string().expect("a name"))
+            .collect();
+        names.sort();
+
+        assert_eq!(names, all().iter().map(|guide| guide.name).collect::<Vec<_>>());
+        for name in names {
+            assert!(INSTRUCTIONS.contains(&format!("`{name}`")), "{name}");
+        }
+    }
 
     #[test]
     fn every_guide_is_a_valid_skill() {
