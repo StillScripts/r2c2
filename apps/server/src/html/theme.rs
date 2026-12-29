@@ -1,13 +1,13 @@
 use std::fmt;
-use std::sync::{Arc, RwLock};
 
 use laravel::str::Str;
 use lightningcss::error::{Error, ParserError};
-use lightningcss::stylesheet::{ParserOptions, StyleSheet};
+use lightningcss::stylesheet::StyleSheet;
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use super::allowlist::MAX_THEME_BYTES;
+use super::css::{Warnings, error_line};
 use super::pipeline::Pipeline;
 
 /// Something stopping a site's theme from being saved.
@@ -111,18 +111,12 @@ pub async fn check_theme(theme_css: &str, pipeline: &impl Pipeline) -> laravel::
 
 /// At-rules `lightningcss` doesn't know, such as `@theme` and `@utility`, are left to Tailwind.
 fn syntax_problems(theme_css: &str) -> Vec<ThemeProblem> {
-    let warnings = Arc::new(RwLock::new(Vec::new()));
-    let options = ParserOptions {
-        error_recovery: true,
-        warnings: Some(Arc::clone(&warnings)),
-        ..ParserOptions::default()
-    };
-    let fatal = StyleSheet::parse(theme_css, options).err();
+    let warnings = Warnings::default();
+    let fatal = StyleSheet::parse(theme_css, warnings.options()).err();
 
-    let warnings = warnings.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut problems: Vec<ThemeProblem> = warnings
+        .errors()
         .iter()
-        .filter(|warning| !matches!(warning.kind, ParserError::AtRuleInvalid(_)))
         .chain(fatal.as_ref())
         .map(syntax_problem)
         .collect();
@@ -132,7 +126,7 @@ fn syntax_problems(theme_css: &str) -> Vec<ThemeProblem> {
 
 fn syntax_problem(error: &Error<ParserError>) -> ThemeProblem {
     ThemeProblem {
-        line: error.loc.as_ref().map(|loc| u64::from(loc.line) + 1),
+        line: error_line(error),
         message: format!("The theme isn't valid CSS: {}.", error.kind),
     }
 }

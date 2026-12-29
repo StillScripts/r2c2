@@ -1,13 +1,16 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use lol_html::html_content::ContentType;
-use lol_html::{RewriteStrSettings, doc_comments, doctype, element, end_tag};
+use lol_html::{RewriteStrSettings, doc_comments, doctype, element, end_tag, text};
+use scraper::Selector;
 use sha2::{Digest, Sha256};
 
-use super::allowlist::HONEYPOT_FIELD;
+use super::allowlist::{HONEYPOT_FIELD, STYLE_TAG};
 use super::check::{CheckedDraft, check_filled};
+use super::css::{decode_attribute, inline_rule, read_style_attribute, read_style_block};
 use super::document::Document;
 use super::media::media_urls;
 use super::outline::{PageOutline, SITE_FORM};
@@ -17,6 +20,8 @@ use super::problem::{Problem, ProblemKind};
 use super::{rewrite, rewrite_failed};
 
 const HASH_LENGTH: usize = 16;
+
+static OWN_CSS: LazyLock<Selector> = LazyLock::new(|| Selector::parse("style, [style]").expect("a valid selector"));
 
 pub struct ReleaseOptions<'a> {
     pub theme_css: &'a str,
@@ -97,9 +102,10 @@ pub async fn build_release(
     let Body {
         html: body,
         classes,
+        css: page_css,
         uses_elements,
     } = rewrite_body(&options.parts.render(&draft_with_ids, options.path)?, options.sitekey)?;
-    let css = pipeline.compile_css(options.theme_css, &classes).await?;
+    let css = pipeline.compile_css(options.theme_css, &classes, &page_css).await?;
     let css_hash = hash_content(&css);
     let html = format!(
         "<!doctype html>\n{}",
@@ -146,10 +152,13 @@ struct Body {
     html: String,
     /// The page's class tokens in order, the honeypot's included, for the CSS compile.
     classes: Vec<String>,
+    /// The page's own CSS: its `<style>` blocks in order, then a rule for each `style` attribute.
+    css: String,
     uses_elements: bool,
 }
 
-/// Drops the doctype and comments, and gives each form its site key and honeypot.
+/// Drops the doctype and comments, gives each form its site key and honeypot, and takes out the
+/// page's own CSS, which the page policy would block (ADR-048).
 fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
     let classes = RefCell::new((Vec::<String>::new(), HashSet::<String>::new()));
     let uses_elements = Cell::new(false);
@@ -162,6 +171,9 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
         }
     };
 
+    let style_blocks = RefCell::new(Vec::<String>::new());
+    let inline_rules = RefCell::new(BTreeSet::<String>::new());
+
     let honeypot = format!(
         r#"<input name="{HONEYPOT_FIELD}" class="sr-only" tabindex="-1" autocomplete="off" aria-hidden="true">"#
     );
@@ -169,7 +181,31 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
         html,
         RewriteStrSettings::new()
             .append_element_content_handler(element!("*", |el| {
-                add_classes(&el.get_attribute("class").unwrap_or_default());
+                add_classes(&decode_attribute(&el.get_attribute("class").unwrap_or_default()));
+                Ok(())
+            }))
+            .append_element_content_handler(element!(STYLE_TAG, |el| {
+                style_blocks.borrow_mut().push(String::new());
+                el.remove();
+                Ok(())
+            }))
+            .append_element_content_handler(text!(STYLE_TAG, |text| {
+                if let Some(block) = style_blocks.borrow_mut().last_mut() {
+                    *block += text.as_str();
+                }
+                Ok(())
+            }))
+            .append_element_content_handler(element!("[style]", |el| {
+                let style = decode_attribute(&el.get_attribute("style").unwrap_or_default());
+                el.remove_attribute("style");
+                let declarations = read_style_attribute(&style).css;
+                if declarations.is_empty() {
+                    return Ok(());
+                }
+                let (class, rule) = inline_rule(&declarations);
+                let classes = el.get_attribute("class").unwrap_or_default();
+                el.set_attribute("class", format!("{classes} {class}").trim_start())?;
+                inline_rules.borrow_mut().insert(rule);
                 Ok(())
             }))
             .append_element_content_handler(element!("site-form", |el| {
@@ -196,10 +232,21 @@ fn rewrite_body(html: &str, sitekey: Option<&str>) -> laravel::Result<Body> {
             })),
     )
     .map_err(rewrite_failed)?;
+    if Document::parse(&html).html.select(&OWN_CSS).next().is_some() {
+        return Err(laravel::Error::msg("a page's own CSS was left in its HTML"));
+    }
+
+    let mut css: Vec<String> = style_blocks
+        .into_inner()
+        .iter()
+        .map(|block| read_style_block(block).css)
+        .collect();
+    css.extend(inline_rules.into_inner());
 
     Ok(Body {
         html,
         classes: classes.into_inner().0,
+        css: css.join("\n"),
         uses_elements: uses_elements.get(),
     })
 }

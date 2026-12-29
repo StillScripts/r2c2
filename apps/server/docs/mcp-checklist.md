@@ -27,7 +27,7 @@ Name the server in each request, such as "using loft-editor, rename the site mcp
 
 - [ ] `list_sites` shows `mcp-test` with the role `owner`.
 - [ ] `create_page` saves a page at `/about`, and `publish_page` publishes it.
-- [ ] `create_page` with an inline `style` and a `<script>` is refused, and names both.
+- [ ] `create_page` with an inline `onclick` and a `<script>` is refused, and names both.
 - [ ] `rename_site` changes the name and keeps the slug. An empty name is refused.
 - [ ] `add_member` with an email that has no account says to ask them to sign up first.
 - [ ] `add_member` with `mcp-editor@example.com` says they're already a member.

@@ -40,7 +40,7 @@ async fn a_refused_or_failed_request_is_an_error(_app: Application) -> laravel::
             .prevent_stray_requests();
 
         let error = PipelineWorker::configured()
-            .compile_css("", &["p-4".into()])
+            .compile_css("", &["p-4".into()], "p { color: red }")
             .await
             .expect_err("an error");
 

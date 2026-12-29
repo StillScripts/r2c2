@@ -67,7 +67,20 @@ pub enum ProblemKind {
     InlineHandler {
         attribute: String,
     },
-    StyleAttribute,
+    CssSyntax {
+        message: String,
+    },
+    /// An at-rule that loads other CSS, or that only Tailwind understands.
+    CssAtRule {
+        name: String,
+    },
+    CssUrl {
+        url: String,
+    },
+    /// A function only Tailwind understands.
+    CssFunction {
+        name: String,
+    },
     Attribute {
         attribute: String,
         tag: String,
@@ -153,7 +166,10 @@ impl ProblemKind {
             | Self::DuplicateField { .. } => "site-form",
             Self::Tag { .. } => "allowed-tags",
             Self::InlineHandler { .. } => "no-inline-handlers",
-            Self::StyleAttribute => "no-style",
+            Self::CssSyntax { .. } => "css-syntax",
+            Self::CssAtRule { .. } => "css-at-rule",
+            Self::CssUrl { .. } => "css-url",
+            Self::CssFunction { .. } => "css-function",
             Self::Attribute { .. } => "allowed-attributes",
             Self::MetaName => "allowed-meta",
             Self::Scheme { .. } | Self::FormAction => "allowed-urls",
@@ -208,7 +224,22 @@ impl fmt::Display for ProblemKind {
             Self::DuplicateField { field } => write!(f, r#"The form already has a field named "{field}"."#),
             Self::Tag { tag } => write!(f, "<{tag}> isn't allowed."),
             Self::InlineHandler { attribute } => write!(f, "Inline handlers like {attribute} aren't allowed."),
-            Self::StyleAttribute => f.write_str("style attributes aren't allowed. Use theme classes."),
+            Self::CssSyntax { message } => write!(f, "This isn't valid CSS: {message}."),
+            Self::CssAtRule { name } if ["import", "namespace"].contains(&name.as_str()) => {
+                write!(f, "@{name} isn't allowed. Put the CSS itself in the page.")
+            }
+            Self::CssAtRule { name } => write!(
+                f,
+                "@{name} isn't a CSS rule a page can use. Tailwind's own rules go in the site's theme, with update_theme."
+            ),
+            Self::CssUrl { url } => write!(
+                f,
+                "{url} isn't site media. CSS can only load the site's images, by their {ASSETS_PREFIX} path."
+            ),
+            Self::CssFunction { name } => write!(
+                f,
+                "{name}() only works in Tailwind. Use the theme's variables, like var(--color-brand)."
+            ),
             Self::Attribute { attribute, tag } => write!(f, "{attribute} isn't allowed on <{tag}>."),
             Self::MetaName => f.write_str("Only description and viewport meta tags are allowed."),
             Self::Scheme { scheme } => write!(f, "{scheme}: URLs aren't allowed."),
@@ -277,7 +308,7 @@ impl fmt::Display for ProblemKind {
             ),
             Self::UnclosedTag { tag } => write!(f, "<{tag}> is never closed. In a part, every tag needs its closing tag."),
             Self::StrayTag { tag } => write!(f, "</{tag}> closes nothing in this part."),
-            Self::OpenPart => f.write_str("A comment, a tag or a <textarea> is left open."),
+            Self::OpenPart => f.write_str("A comment, a tag, a <style> or a <textarea> is left open."),
         }
     }
 }

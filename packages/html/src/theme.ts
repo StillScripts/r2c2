@@ -6,10 +6,7 @@ import { stylesheets } from "#stylesheets"
 // A theme that wants only its own tokens starts with `--color-*: initial;` and friends.
 async function buildTheme(themeCss: string) {
   const css = `@import "tailwindcss";\n${themeCss}`
-  const [designSystem, compiler] = await Promise.all([
-    __unstable__loadDesignSystem(css, stylesheets),
-    compile(css, stylesheets),
-  ])
+  const designSystem = await __unstable__loadDesignSystem(css, stylesheets)
   return {
     components: new Set(
       [...themeCss.matchAll(/@utility\s+([\w-]+)/g)].map((match) => match[1]!)
@@ -18,7 +15,12 @@ async function buildTheme(themeCss: string) {
       const results = designSystem.candidatesToCss(classes)
       return classes.filter((_, i) => results[i] === null)
     },
-    build: (classes: string[]) => compiler.build(classes),
+    // A compiler remembers every class it has built, so each page gets its own. Compiling the
+    // page's CSS with the theme keeps the theme variables only that CSS uses.
+    build: async (classes: string[], pageCss = "") => {
+      const compiler = await compile(`${css}\n${pageCss}`, stylesheets)
+      return compiler.build(classes)
+    },
   }
 }
 
@@ -53,7 +55,8 @@ export async function themeProblem(themeCss: string) {
     return `The theme is over ${MAX_THEME_BYTES / 1024} KB.`
   }
   try {
-    await loadTheme(themeCss)
+    const theme = await loadTheme(themeCss)
+    await theme.build([])
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return `The theme doesn't compile: ${message}`

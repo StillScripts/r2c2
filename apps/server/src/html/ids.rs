@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use lol_html::{RewriteStrSettings, element, end_tag};
 
+use super::allowlist::STYLE_TAG;
 use super::{has_tag, rewrite, rewrite_failed};
 
 pub const ID_ATTRIBUTE: &str = "data-r2c2-id";
@@ -44,7 +45,7 @@ pub fn assign_element_ids_with(html: &str, mut new_id: impl FnMut() -> String) -
         })
     };
     let ids = element!("*", move |el| {
-        if !in_body.get() || el.tag_name() == "body" {
+        if !in_body.get() || ["body", STYLE_TAG].contains(&el.tag_name().as_str()) {
             return Ok(());
         }
         let current = el.get_attribute(ID_ATTRIBUTE);

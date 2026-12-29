@@ -37,7 +37,9 @@ laravel-rust = { version = "0.3", features = [
   "s3",
   "sqs",
 ] }
-lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false, features = [
+  "visitor",
+] }
 lol_html = "3.0.3"
 mimalloc = "0.1"
 # The Public Suffix List: refuses bare suffixes like `co.uk` as client domains, and finds the

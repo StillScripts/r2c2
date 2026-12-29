@@ -381,16 +381,27 @@ async fn an_image_anything_could_still_show_isnt_deleted(app: Application) -> la
     let stylesheet = Stylesheet::factory().for_theme(&theme).create().await?;
     create!(PageVersion::factory().for_page(&page, &stylesheet) { html: page_using(&in_history.url()) }).await?;
 
+    let in_css = create!(Media::factory() { site: &site }).await?;
+    let styled = create!(Page::factory() { site: &site, path: "/styled" }).await?;
+    let css = format!(".hero {{ background: url(\"{}\"); }}", in_css.url());
+    let stylesheet = create!(Stylesheet::factory().for_theme(&theme) { css: css }).await?;
+    PageVersion::factory().for_page(&styled, &stylesheet).create().await?;
+
     let in_theme = create!(Media::factory() { site: &site }).await?;
     create!(Theme::factory() { site: &site, css: format!("body {{ background: url({}); }}", in_theme.url()) }).await?;
 
-    for (image, user) in [(&in_draft, "/about"), (&in_history, "/"), (&in_theme, "the theme")] {
+    for (image, user) in [
+        (&in_draft, "/about"),
+        (&in_history, "/"),
+        (&in_css, "/styled"),
+        (&in_theme, "the theme"),
+    ] {
         storage::disk(EDGE_DISK)?.put(&image.key(), png(10, 10)).await?;
         let refused = refusal(delete(image.url())).await;
         assert!(refused.ends_with(&format!("Used by: {user}.")), "{refused}");
         disk.assert_exists(&image.key()).await;
     }
-    assert_eq!(Media::query().count().await?, 3);
+    assert_eq!(Media::query().count().await?, 4);
 
     let unused = create!(Media::factory() { site: &site }).await?;
     assert_eq!(answer(delete(unused.url())).await["removed"], true);

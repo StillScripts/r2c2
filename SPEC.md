@@ -89,7 +89,7 @@ Internal packages ship as source (`exports` point at `src`) and are consumed wit
 **Publishing a page** (on the server; detail in [the server spec §8.2](docs/laravel-rust-spec.md#82-publishing-a-page))
 
 1. Check the house rules (section 12) and stop with readable errors if any fail. Sanitise the HTML, add stable `data-r2c2-id` attributes to elements, and parse the page's outline: title, description and each `<site-form>` with its fields.
-2. Compile the page's Tailwind with the site's theme in the pipeline Worker, and hash it.
+2. Compile the page's Tailwind with the site's theme in the pipeline Worker, and hash it. CSS the page brings in `<style>` blocks and `style` attributes moves into the same file ([ADR-048](docs/decisions/ADR-048-serve-a-pages-own-css-from-its-stylesheet.md)).
 3. Upload `versions/<hash>.html` and `assets/<cssHash>.css` to R2.
 4. In one transaction, point the page at its version, append a release, refresh the form registry and bump the site's revision. A queued job then copies the version to `live/<path>/index.html` and writes the site's KV entries. The KV entry carries the new revision, so the edge serves the new page as soon as a location reads the entry, within about a minute. There's no purge ([ADR-043](docs/decisions/ADR-043-key-the-edge-cache-on-the-site-revision.md)).
 
@@ -286,7 +286,8 @@ If any fails, fall back to the Cache API (`caches.default` with `Cache-Tag`) and
 
 Every page is checked at publish in `packages/html`, whether it came from a person, the Loft's AI or an MCP client. A failure stops the publish and returns specific, fixable messages with line numbers, such as: `Line 12: bg-[#1f5b8a] isn't a theme colour. Use bg-brand.`
 
-- Only allowed tags, attributes and platform custom tags. No scripts, inline event handlers or `style` attributes.
+- Only allowed tags, attributes and platform custom tags. No scripts or inline event handlers.
+- A page or part can hold plain CSS in `<style>` blocks and `style` attributes, after the theme. It can't import other CSS or use Tailwind's own syntax, and `url()` only loads the site's images. Publishing moves it to the page's stylesheet, so the page policy stays strict ([ADR-048](docs/decisions/ADR-048-serve-a-pages-own-css-from-its-stylesheet.md)).
 - A page's shared parts are filled in first, so these rules apply to the page visitors get.
 - Classes must compile against the site's theme, which sits on top of Tailwind's defaults; a theme that wants only its own colours, fonts, radii and shadows resets them with `--color-*: initial;` and friends. Arbitrary values such as `max-w-[1200px]` are allowed, except `url(`. A class the theme can't compile is a warning, not an error, since it has no effect ([ADR-018](docs/decisions/ADR-018-start-sites-from-tailwind-defaults.md)).
 - Prefer the site's component classes (`btn`, `card`, `section`, `prose`) over long utility strings, so a rebrand is a theme change.

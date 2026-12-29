@@ -44,9 +44,9 @@ async function recording(themeCss: string) {
       calls.invalid.push(...invalid)
       return invalid
     },
-    build: (classes) => {
+    build: async (classes) => {
       calls.classes = classes
-      calls.css = theme.build(classes)
+      calls.css = await theme.build(classes)
       return calls.css
     },
   }
@@ -58,7 +58,6 @@ const SANITISE = [
   r2c2.page,
   "<script>alert(1)</script>",
   '<p onclick="alert(1)">x</p>',
-  '<p style="color:red">x</p>',
   '<a href="javascript:alert(1)">x</a>',
   '<a href="JaVaScRiPt:alert(1)">x</a>',
   '<a href="&#106;avascript:alert(1)">x</a>',
@@ -97,7 +96,6 @@ const CHECKS: { html: string; theme: string }[] = [
     "<iframe></iframe>",
     "<svg></svg>",
     '<p onclick="go()">x</p>',
-    '<p style="color:red">x</p>',
     "<p hidden>x</p>",
     '<a href="javascript:go()">Our services</a>',
     '<a href=" JAVA\tSCRIPT:go()">Our services</a>',

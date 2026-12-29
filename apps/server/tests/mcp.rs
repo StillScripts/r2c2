@@ -1146,11 +1146,11 @@ async fn an_owner_and_an_editor_work_through_the_access_rules(app: Application) 
     // 2. A page that breaks two rules at once is refused with both, then saved once fixed. (Two
     // h1s is a structure rule the pipeline Worker checks, and the fake here passes it.)
     let broken = about
-        .replace("<h1>About us</h1>", r#"<h1 style="color: red">Menu</h1>"#)
+        .replace("<h1>About us</h1>", r#"<h1 onclick="go()">Menu</h1>"#)
         .replace("</main>", "</main><script>alert(1)</script>");
     refused
         .expect(
-            "2. A create_page with an inline style and a script",
+            "2. A create_page with an inline handler and a script",
             as_a("create_page", json!({ "path": "/menu", "html": broken })),
         )
         .await;
