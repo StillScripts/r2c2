@@ -77,6 +77,8 @@ pub const ALLOWED_TAGS: &[&str] = &[
     "th",
     "td",
     "caption", //
+    "details",
+    "summary", //
     "figure",
     "figcaption",
     "img",
@@ -103,6 +105,7 @@ pub const TAG_ATTRIBUTES: &[(&str, &[&str])] = &[
     ("img", &["src", "srcset", "sizes", "alt", "width", "height", "loading"]),
     ("source", &["srcset", "sizes", "type", "media"]),
     ("time", &["datetime"]),
+    ("details", &["open", "name"]),
     ("th", &["scope", "colspan", "rowspan"]),
     ("td", &["colspan", "rowspan"]),
     ("form", &["method", "action"]),

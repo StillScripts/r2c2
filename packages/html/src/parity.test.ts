@@ -55,6 +55,7 @@ async function recording(themeCss: string) {
 
 const SANITISE = [
   page(CLEAN_BODY),
+  '<details name="faq" open><summary>Q</summary>A</details>',
   r2c2.page,
   "<script>alert(1)</script>",
   '<p onclick="alert(1)">x</p>',
@@ -93,6 +94,8 @@ const CHECKS: { html: string; theme: string }[] = [
   ...[
     CLEAN_BODY,
     `<h1>R<sub>2</sub>C<sup>2</sup></h1>\n<p>Add <code>&lt;site-form&gt;</code> to a page.</p><pre>HTTP/2 200</pre>`,
+    '<details name="faq" open><summary>Do you take new patients?</summary><p>Yes.</p></details>',
+    '<details open><summary name="faq">Do you take new patients?</summary></details>',
     "<iframe></iframe>",
     "<svg></svg>",
     '<p onclick="go()">x</p>',

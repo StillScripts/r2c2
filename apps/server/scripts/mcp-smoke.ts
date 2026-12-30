@@ -17,6 +17,7 @@ import {
   extractWWWAuthenticateParams,
   startAuthorization,
 } from "@modelcontextprotocol/client"
+import { SkillsClient } from "@modelcontextprotocol/client/ext/skills"
 import { parseRequest, respond } from "@workspace/html/pipeline"
 
 // Runs the MCP access rules over HTTP as the three accounts `mcp:test-accounts` makes.
@@ -55,6 +56,21 @@ type Arguments = Record<string, unknown>
 type Account = Awaited<ReturnType<typeof connect>>
 
 async function accessRules(owner: Account, editor: Account, stranger: Account) {
+  await step("the guides load as skills and through the tools", async () => {
+    const { skills } = await owner.skills.list()
+    const { guides } = await owner.answer<{ guides: unknown[] }>("list_guides")
+    deepEqual(
+      skills.map((skill) => skill.frontmatter),
+      guides
+    )
+    for (const skill of skills) {
+      const { body, verified } = await owner.skills.read(skill)
+      ok(verified && body)
+      const name = skill.frontmatter.name
+      equal((await owner.text("get_guide", { name })).trim(), body.trim())
+    }
+  })
+
   await step("the owner sets a theme and publishes a page", async () => {
     deepEqual(await owner.answer("list_sites"), {
       sites: [{ name: "MCP Test", slug: SITE, role: "owner" }],
@@ -351,7 +367,10 @@ async function step(name: string, check: () => Promise<void>) {
 }
 
 async function connect(url: URL, token: string) {
-  const client = new Client({ name: "mcp-smoke", version: "0.0.0" })
+  const client = new Client(
+    { name: "mcp-smoke", version: "0.0.0" },
+    { versionNegotiation: { mode: "auto" } }
+  )
   await client.connect(
     new StreamableHTTPClientTransport(url, {
       authProvider: { token: async () => token },
@@ -367,8 +386,11 @@ async function connect(url: URL, token: string) {
     return { text, content: result.structuredContent }
   }
   return {
+    skills: new SkillsClient(client),
     answer: async <T = unknown>(tool: string, args: Arguments = {}) =>
       (await call(tool, args, false)).content as T,
+    text: async (tool: string, args: Arguments) =>
+      (await call(tool, args, false)).text,
     refusal: async (tool: string, args: Arguments) =>
       (await call(tool, args, true)).text,
     close: () => client.close(),

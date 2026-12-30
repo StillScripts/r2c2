@@ -10,8 +10,9 @@ use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::{Extension, IntoCallToolResult, ToolCallContext};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorCode, Implementation,
-    ServerCapabilities, ServerConfig,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorCode, GetSkillRequestParams,
+    GetSkillResult, Implementation, ListResourcesResult, ListSkillsResult, PaginatedRequestParams,
+    ReadResourceRequestParams, ReadResourceResponse, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -21,6 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::domains::{DomainError, DomainSummary, dns_records, is_root_domain, registrable_domain, root_ip};
+use crate::guides::{self, Guide};
 use crate::html::{PipelineWorker, Problem, ThemeToken, check_draft, components, theme_tokens};
 use crate::media::{self, MediaError};
 use crate::models::{
@@ -458,6 +460,18 @@ pub struct ImageImport {
 }
 
 #[derive(Serialize, JsonSchema)]
+pub struct GuideList {
+    pub guides: &'static [Guide],
+}
+
+/// A guide.
+#[derive(Deserialize, JsonSchema)]
+pub struct GuideRef {
+    /// The guide's name, as list_guides gives it.
+    pub name: String,
+}
+
+#[derive(Serialize, JsonSchema)]
 pub struct MediaList {
     pub media: Vec<MediaSummary>,
 }
@@ -784,6 +798,32 @@ impl Loft {
         Self {
             tool_router: Self::tool_router(),
         }
+    }
+
+    #[tool(
+        description = "List the guides to building sections of a page, such as an FAQ, and when to use each. If your \
+                       client offers these guides as skills, use those instead.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
+    async fn list_guides(&self) -> Json<GuideList> {
+        Json(GuideList { guides: guides::all() })
+    }
+
+    #[tool(
+        description = "Read a guide before writing or reworking the section it covers: what to ask the owner, what \
+                       makes the section work, how it changes with the business, and samples.",
+        annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
+    )]
+    async fn get_guide(&self, Parameters(GuideRef { name }): Parameters<GuideRef>) -> Result<String, ToolError> {
+        let guide = guides::all().iter().find(|guide| guide.name == name).ok_or_else(|| {
+            let names: Vec<&str> = guides::all().iter().map(|guide| guide.name).collect();
+            ToolError::invalid(format!(
+                r#"There's no guide named "{name}". There are: {}."#,
+                names.join(", ")
+            ))
+        })?;
+
+        Ok(guide.body.to_owned())
     }
 
     #[tool(
@@ -1592,9 +1632,47 @@ impl Loft {
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for Loft {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("loft", env!("CARGO_PKG_VERSION")))
-            .with_instructions(INSTRUCTIONS.to_string())
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_resources()
+                .enable_skills()
+                .build(),
+        )
+        .with_server_info(Implementation::new("loft", env!("CARGO_PKG_VERSION")))
+        .with_instructions(INSTRUCTIONS.to_string())
+    }
+
+    async fn list_skills(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListSkillsResult, ErrorData> {
+        Ok(guides::list_skills())
+    }
+
+    async fn get_skill(
+        &self,
+        request: GetSkillRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<GetSkillResult, ErrorData> {
+        guides::get_skill(&request.uri)
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(guides::list_resources())
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        guides::read_resource(&request.uri).map(Into::into)
     }
 
     /// rmcp runs tools on tasks of its own, which start without Laravel's context, so every tool

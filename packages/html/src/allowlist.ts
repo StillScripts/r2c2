@@ -12,6 +12,7 @@ export const ALLOWED_TAGS = [
     a strong em b i small br hr time address code pre sub sup
     ul ol li dl dt dd
     table thead tbody tfoot tr th td caption
+    details summary
     figure figcaption img picture source
     form label input textarea select option button
   `),
@@ -29,6 +30,7 @@ export const TAG_ATTRIBUTES: Record<string, string[]> = {
   img: ["src", "srcset", "sizes", "alt", "width", "height", "loading"],
   source: ["srcset", "sizes", "type", "media"],
   time: ["datetime"],
+  details: ["open", "name"],
   th: ["scope", "colspan", "rowspan"],
   td: ["colspan", "rowspan"],
   form: ["method", "action"],
