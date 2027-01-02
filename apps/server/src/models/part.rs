@@ -206,7 +206,7 @@ impl PartUse {
         let rows: Vec<PartUseRow> = db::table("pages as p")
             .join("page_versions as v", col("v.id").eq(col("p.live_version_id")))
             .select(["p.id", "p.path", "p.live_path", "v.source_html as source"])
-            .filter(col("p.site_id").eq(site_id) & col("v.source_html").is_not_null())
+            .filter(col("p.site_id").eq(site_id) & col("v.source_html").contains(PART_TAG_START))
             .order_by("p.path")
             .get()
             .await?;

@@ -13,6 +13,8 @@ export type PageSummary = {
   live: boolean
   /** Where the live version is served; differs from `path` after a move, until the next publish. */
   live_path: string | null
+  /** Null when it isn't known, until the next publish. */
+  unpublished_changes: boolean | null
   updated_at: string
 }
 

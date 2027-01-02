@@ -1173,8 +1173,9 @@ impl Loft {
     }
 
     #[tool(
-        description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps. A \
-                       shared part shows as its <site-part> tag: get_part has its HTML.",
+        description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps. \
+                       When unpublished_changes is true, visitors don't see this draft but the version last \
+                       published. A shared part shows as its <site-part> tag: get_part has its HTML.",
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn get_page(
@@ -1185,7 +1186,7 @@ impl Loft {
         let page = page(&site(&user, &slug, SitePolicy::view).await?.model, &path).await?;
 
         Ok(Json(PageDetail {
-            summary: PageSummary::from(&page),
+            summary: PageSummary::of(&page).await?,
             description: page.description,
             html: page.draft_html,
         }))
@@ -1206,7 +1207,7 @@ impl Loft {
         let (page, warnings) = Page::create_draft(&site, &path, &html, &PipelineWorker::configured()).await??;
 
         Ok(Json(SavedPage {
-            summary: PageSummary::from(&page),
+            summary: PageSummary::of(&page).await?,
             warnings: lines(&warnings),
         }))
     }
@@ -1244,7 +1245,7 @@ impl Loft {
             .await??;
 
         Ok(Json(SavedPage {
-            summary: PageSummary::from(&page),
+            summary: PageSummary::of(&page).await?,
             warnings: lines(&warnings),
         }))
     }
@@ -1267,7 +1268,7 @@ impl Loft {
         let published = publishing::publish(&site, &mut page, &user, &PipelineWorker::configured()).await??;
 
         Ok(Json(LivePage {
-            summary: PageSummary::from(&page),
+            summary: PageSummary::of(&page).await?,
             version: published.version.hash,
             warnings: lines(&published.warnings),
         }))
@@ -1336,7 +1337,7 @@ impl Loft {
         })?;
 
         Ok(Json(LivePage {
-            summary: PageSummary::from(&page),
+            summary: PageSummary::of(&page).await?,
             version: published.version.hash,
             warnings: lines(&published.warnings),
         }))
@@ -1355,7 +1356,7 @@ impl Loft {
 
         publishing::unpublish(&mut page, &user).await??;
 
-        Ok(Json(PageSummary::from(&page)))
+        Ok(Json(PageSummary::of(&page).await?))
     }
 
     #[tool(

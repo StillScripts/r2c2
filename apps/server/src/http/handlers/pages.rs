@@ -24,7 +24,7 @@ pub async fn show(
         props! {
             view => user.view,
             site => SiteSummary::from(&*site),
-            page => PageSummary::from(&page),
+            page => PageSummary::of(&page).await?,
             releases => ReleaseSummary::all_for(&page).await?,
         },
     ))

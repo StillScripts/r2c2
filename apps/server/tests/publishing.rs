@@ -3,9 +3,10 @@ mod common;
 use app::edge::ELEMENTS_HASH;
 use app::html::StructureIssue;
 use app::jobs::SyncEdge;
-use app::models::{DraftError, Form, Page, PageVersion, Release, Site, Stylesheet, Theme, User};
+use app::models::{DraftError, Form, Page, PageSummary, PageVersion, Release, Site, Stylesheet, Theme, User};
 use app::publishing::{PublishError, publish, rollback, unpublish};
 use common::html::Replay;
+use laravel::model::update;
 use laravel::queue;
 use laravel::testing::prelude::*;
 
@@ -318,6 +319,62 @@ async fn a_move_goes_live_at_the_next_publish(_app: Application) -> laravel::Res
     let last = last_release(&page).await?;
     assert_eq!(last.path, "/about-us");
     draft(&site, "/about", &document("Other", "")).await?;
+
+    Ok(())
+}
+
+/// What `list_pages` and `get_page` say about `page`'s unpublished changes, which has to match.
+async fn unpublished_changes(site: &Site, page: &Page) -> laravel::Result<Option<bool>> {
+    let listed = PageSummary::all_for(site).await?;
+    let listed = listed.iter().find(|listed| listed.slug == page.slug).expect("listed");
+    let changes = PageSummary::of(page).await?.unpublished_changes;
+    assert_eq!(listed.unpublished_changes, changes);
+    Ok(changes)
+}
+
+#[laravel::test]
+async fn a_page_says_whether_its_draft_differs_from_whats_live(_app: Application) -> laravel::Result<()> {
+    let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(true));
+    published(&site, &mut page, &user).await?;
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(false));
+    let first = page.draft_html.clone();
+
+    let second = first.replace("</h1>", "</h1><p>More</p>");
+    page.save_draft("", Some(&second), None, &node()).await?.expect("saved");
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(true));
+    page.save_draft("", Some(&first), None, &node()).await?.expect("saved");
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(false));
+
+    page.save_draft("", None, Some("/home"), &node()).await?.expect("moved");
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(true));
+    page.save_draft("", Some(&second), None, &node()).await?.expect("saved");
+    published(&site, &mut page, &user).await?;
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(false));
+
+    rollback(&site, &mut page, None, &user, &node())
+        .await?
+        .expect("rolled back");
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(true));
+    unpublish(&mut page, &user).await?.expect("unpublished");
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(true));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_version_published_before_sources_were_kept_doesnt_say(_app: Application) -> laravel::Result<()> {
+    let (site, user, mut page) = site_with_page("/", &document("Home", "")).await?;
+    let mut version = published(&site, &mut page, &user).await?;
+    update!(version {
+        source_html: None::<String>
+    })
+    .await?;
+    assert_eq!(unpublished_changes(&site, &page).await?, None);
+
+    let again = published(&site, &mut page, &user).await?;
+    assert_eq!(again.id, version.id);
+    assert_eq!(unpublished_changes(&site, &page).await?, Some(false));
 
     Ok(())
 }

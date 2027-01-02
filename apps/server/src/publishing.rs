@@ -92,7 +92,6 @@ async fn publish_html(
     pipeline: &impl Pipeline,
 ) -> laravel::Result<Result<Published, PublishError>> {
     let names = part_names(html)?;
-    let source_html = (!names.is_empty()).then_some(html);
     for _ in 0..ATTEMPTS {
         let site = &Site::find_or_fail(site.id).await?;
         let all_parts = Part::all_with_live(site.id).await?;
@@ -119,7 +118,7 @@ async fn publish_html(
                 part.clone().go_live(&part.draft_html, user).await?;
             }
             let theme = Theme::snapshot(site.id, &site.draft_css).await?;
-            let version = save_version(page.id, &theme, source_html, &release, user).await?;
+            let version = save_version(page.id, &theme, html, &release, user).await?;
             let live = go_live(page, Some(&version), &page.path, None, user).await?;
             Ok(Some((version, live)))
         })
@@ -148,14 +147,14 @@ fn live_html(parts: &[Part]) -> Parts {
         .collect()
 }
 
-/// Saves `release` as a version of the page, with the `source_html` it was rendered from if that
-/// uses parts. Identical HTML reuses its
-/// version, which may have been rendered from a different source: a header moved into a part word
-/// for word gives the same page, but has to follow the part from then on.
+/// Saves `release` as a version of the page, with the `source_html` it was rendered from.
+/// Identical HTML reuses its version, which may have been rendered from a different source: a
+/// header moved into a part word for word gives the same page, but has to follow the part from
+/// then on.
 async fn save_version(
     page_id: u64,
     theme: &Theme,
-    source_html: Option<&str>,
+    source_html: &str,
     release: &Rendered,
     user: &User,
 ) -> laravel::Result<PageVersion> {
@@ -167,7 +166,7 @@ async fn save_version(
             stylesheet_id: stylesheet.id,
             user_id: Some(user.id),
             html: &release.html,
-            source_html: source_html.map(str::to_owned),
+            source_html: Some(source_html.to_owned()),
             title: &release.outline.title,
             description: release.outline.description.clone(),
             forms: Json(release.outline.forms.clone()),
@@ -175,9 +174,9 @@ async fn save_version(
         }),
     )
     .await?;
-    if version.source_html.as_deref() != source_html {
+    if version.source_html.as_deref() != Some(source_html) {
         update!(version {
-            source_html: source_html.map(str::to_owned)
+            source_html: Some(source_html.to_owned())
         })
         .await?;
     }
@@ -288,7 +287,7 @@ async fn put_part_live(
             let part_release = part.go_live(html, user).await?;
             let theme = Theme::snapshot(site.id, &site.draft_css).await?;
             for (used, release) in &rebuilt {
-                let version = save_version(used.page_id, &theme, Some(&used.source), release, user).await?;
+                let version = save_version(used.page_id, &theme, &used.source, release, user).await?;
                 let page = Page::find_or_fail(used.page_id).await?;
                 go_live(&page, Some(&version), &used.path, Some(&part_release), user).await?;
             }
@@ -488,10 +487,12 @@ pub async fn rollback(
     let Some(version) = target else {
         return Ok(Err(PublishError::NoVersion));
     };
-    if live.is_some_and(|live| live.own_html() == version.own_html()) {
+    if let Some(live) = &live
+        && live.own_html()? == version.own_html()?
+    {
         return Ok(Err(PublishError::AlreadyLive));
     }
-    if let Some(source) = &version.source_html {
+    if let Some(source) = version.source_with_parts()? {
         return publish_html(site, page, source, user, pipeline).await;
     }
     if let Some(clash) = form_clash(site.id, &[page.id], &version.forms).await? {
@@ -542,9 +543,12 @@ async fn previous_version(page: &Page, live: Option<&PageVersion>) -> laravel::R
             continue;
         }
         let version = PageVersion::find_or_fail(id).await?;
-        if live.is_none_or(|live| live.own_html() != version.own_html()) {
-            return Ok(Some(version));
+        if let Some(live) = live
+            && live.own_html()? == version.own_html()?
+        {
+            continue;
         }
+        return Ok(Some(version));
     }
     Ok(None)
 }

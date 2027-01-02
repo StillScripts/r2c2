@@ -226,7 +226,7 @@ async fn a_header_moved_into_a_part_word_for_word_still_follows_it(_app: Applica
     };
     bakery.edit(&mut page, &inline).await?;
     let written = bakery.publish(&mut page).await?;
-    assert_eq!(written.source_html, None);
+    assert_eq!(written.source_with_parts()?, None);
     assert_eq!(page.versions().count().await?, 1);
     assert!(
         bakery
