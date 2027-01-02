@@ -19,3 +19,6 @@
 # SQLite database
 /database/*.sqlite
 /database/*.sqlite-*
+
+# Agent eval transcripts
+/evals/mcp/transcripts

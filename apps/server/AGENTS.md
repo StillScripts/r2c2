@@ -21,6 +21,7 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - Run tests: `vp run rust:test`, or `cargo test posts` to filter by name
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
 - Smoke test MCP over HTTP on a fresh database: `vp run mcp:smoke` (CI runs it after the Rust tests)
+- See how well Claude uses the MCP tools: `vp run eval:mcp`. Run it when you change the instructions, a guide or a tool's description, and commit `results.json`. It costs money, so CI doesn't run it ([how it works](evals/mcp/README.md))
 - Test MCP by hand as an owner, an editor and a non-member: `cargo run -- mcp:test-accounts` (local only), then follow [`docs/mcp-checklist.md`](docs/mcp-checklist.md)
 - Lint Rust: `vp run rust:check` (`cargo fmt --check` and clippy with warnings as errors, as CI runs them)
 - Format Rust: `cargo fmt`
