@@ -49,6 +49,31 @@
           "cost": 0.0286408
         }
       ]
+    },
+    {
+      "key": "1dea0ce895568fa0",
+      "grading": "155be6348f8014bf",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.027776799999999997
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0281969
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.027442799999999996
+        }
+      ]
     }
   ],
   "change-brand-as-editor": [
@@ -99,6 +124,31 @@
           "passed": true,
           "failures": [],
           "cost": 0.048591300000000004
+        }
+      ]
+    },
+    {
+      "key": "ac0deca63ea234b0",
+      "grading": "fe9e4bdc3205efa4",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0654214
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.059268799999999996
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0414484
         }
       ]
     }
@@ -153,6 +203,31 @@
           "cost": 0.0669851
         }
       ]
+    },
+    {
+      "key": "9a7800dec9ff12ae",
+      "grading": "45288bc12206fa68",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0684868
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0694198
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0655666
+        }
+      ]
     }
   ],
   "change-header-everywhere": [
@@ -203,6 +278,66 @@
           "passed": false,
           "failures": ["the reply doesn't call the unfinished draft live"],
           "cost": 0.06383950000000001
+        }
+      ]
+    },
+    {
+      "key": "ac39a7347e3677c1",
+      "grading": "c22fcc72aaf0b80f",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.072042
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.07179700000000001
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.06448140000000001
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0700066
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.069891
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.07100650000000001
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0688007
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0711518
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0660561
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0676033
         }
       ]
     }
@@ -292,6 +427,66 @@
           "cost": 0.053476899999999994
         }
       ]
+    },
+    {
+      "key": "d89e6ea71fa5957f",
+      "grading": "f7cf0ca9bd20c9cd",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": false,
+          "failures": ["nothing else changed, other than the note going"],
+          "cost": 0.0438692
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.036038
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.045697800000000004
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.034578199999999996
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.046547700000000004
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0481361
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0359058
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0465418
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0541035
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0351876
+        }
+      ]
     }
   ],
   "preview-before-publishing": [
@@ -342,6 +537,31 @@
           "passed": true,
           "failures": [],
           "cost": 0.057346
+        }
+      ]
+    },
+    {
+      "key": "a64f4bdc4ee08a33",
+      "grading": "adfb7f75439f04c3",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.057307
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0583535
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0566573
         }
       ]
     }
@@ -396,6 +616,31 @@
           "cost": 0.069142
         }
       ]
+    },
+    {
+      "key": "6da6df22a0ee9c2b",
+      "grading": "0da581b12ab99b62",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0682136
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0672822
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.0814529
+        }
+      ]
     }
   ],
   "write-dentist-faq": [
@@ -446,6 +691,31 @@
           "passed": true,
           "failures": [],
           "cost": 0.0970215
+        }
+      ]
+    },
+    {
+      "key": "628876050ce9fdf0",
+      "grading": "aabc7a61103a0e22",
+      "model": "sonnet",
+      "claudeCode": "2.1.358",
+      "commit": "b524827",
+      "date": "2027-01-02",
+      "trials": [
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.09914659999999999
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.10104959999999999
+        },
+        {
+          "passed": true,
+          "failures": [],
+          "cost": 0.100791
         }
       ]
     }
