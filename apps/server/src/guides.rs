@@ -1,4 +1,4 @@
-//! Guides to building each kind of section, which assistants load as MCP skills or read with the
+//! Guides to building sections, themes and shared parts, which assistants load as MCP skills or read with the
 //! `get_guide` tool (ADR-049).
 
 use std::sync::LazyLock;
@@ -11,10 +11,12 @@ use rmcp::model::{
 use schemars::JsonSchema;
 use serde::Serialize;
 
-const SOURCES: [&str; 3] = [
+const SOURCES: [&str; 5] = [
     include_str!("../resources/mcp/skills/faq-section/SKILL.md"),
     include_str!("../resources/mcp/skills/hero-section/SKILL.md"),
     include_str!("../resources/mcp/skills/services-section/SKILL.md"),
+    include_str!("../resources/mcp/skills/shared-parts/SKILL.md"),
+    include_str!("../resources/mcp/skills/site-theme/SKILL.md"),
 ];
 
 const MARKDOWN: &str = "text/markdown";
@@ -134,6 +136,13 @@ mod tests {
         for name in names {
             assert!(INSTRUCTIONS.contains(&format!("`{name}`")), "{name}");
         }
+    }
+
+    /// Claude Code cuts a server's instructions off after this many characters.
+    #[test]
+    fn the_instructions_fit_in_claude_code() {
+        let length = INSTRUCTIONS.chars().count();
+        assert!(length <= 4096, "{length} characters");
     }
 
     #[test]

@@ -105,6 +105,10 @@ async fn the_endpoint_needs_an_access_token(app: Application) {
         .assert_unauthorized();
 }
 
+fn guide_names() -> Vec<&'static str> {
+    app::guides::all().iter().map(|guide| guide.name).collect()
+}
+
 /// A request in the MCP version that skills need, which has no `initialize` and names what it's for
 /// in headers.
 fn modern(app: &Application, token: &str, method: &str, mut params: Value) -> TestRequest {
@@ -145,7 +149,7 @@ async fn an_assistant_can_load_the_guides_as_skills(app: Application) -> laravel
     assert_eq!(list["cacheScope"], "public");
     let skills = list["skills"].as_array().expect("skills");
     let names: Vec<_> = skills.iter().map(|skill| &skill["frontmatter"]["name"]).collect();
-    assert_eq!(names, ["faq-section", "hero-section", "services-section"]);
+    assert_eq!(names, guide_names());
 
     let resources = ask("resources/list", json!({})).await;
     assert_eq!(resources["resources"].as_array().map(Vec::len), Some(skills.len()));
@@ -185,7 +189,10 @@ async fn an_assistant_without_skills_reads_the_guides_with_tools(app: Applicatio
     assert!(list["guides"][0]["description"].is_string());
     assert_eq!(
         refusal(call(&app, &token, "get_guide", json!({ "name": "footer" }))).await,
-        "There's no guide named \"footer\". There are: faq-section, hero-section, services-section."
+        format!(
+            "There's no guide named \"footer\". There are: {}.",
+            guide_names().join(", ")
+        )
     );
 
     Ok(())
