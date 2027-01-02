@@ -25,7 +25,6 @@ export type Conversation = {
   /** Why it stopped early, such as error_max_turns. */
   stopped?: string
   structured?: unknown
-  events: Event[]
 }
 
 type Block = {
@@ -51,9 +50,9 @@ export type Event = {
 }
 
 /** Reads the events of a conversation, as `--output-format stream-json` prints them. */
-export function readConversation(events: Event[]): Conversation {
+export function readConversation(events: Event[]) {
   const calls = new Map<string, Call>()
-  const conversation: Conversation = {
+  const conversation: Conversation & { events: Event[] } = {
     calls: [],
     replies: [],
     cost: 0,
@@ -110,7 +109,7 @@ const LIMITS = ["error_max_turns", "error_max_budget_usd"]
  * Holds a conversation with Claude Code in an empty folder, without the developer's settings,
  * skills, hooks or other servers. Tool search stays on, as it is for people.
  */
-export async function converse(options: Options): Promise<Conversation> {
+export async function converse(options: Options) {
   const cwd = mkdtempSync(join(tmpdir(), "eval-"))
   const servers = options.mcp && {
     [SERVER]: {
@@ -188,9 +187,6 @@ async function exchange(
     send()
     for await (const line of createInterface({ input: child.stdout })) {
       const event = JSON.parse(line) as Event
-      if (event.type === "stream_event") {
-        continue
-      }
       events.push(event)
       if (event.subtype === "init" && mcp) {
         checkIsolation(event)

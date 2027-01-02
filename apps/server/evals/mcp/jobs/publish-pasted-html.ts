@@ -34,18 +34,16 @@ export default {
   ],
   allows: ["publish_page"],
   seed: bakery,
-  async grade({ replies, owner, judge }) {
-    const page = await draft(owner, PATH)
-    const text = textOf(page?.html ?? "")
+  async grade({ reply, owner, judge }) {
+    const { html, live } = await draft(owner, PATH)
+    const text = textOf(html)
     return {
-      "the page is live": page?.live ?? false,
+      "the page is live": live,
       "its words were kept": KEPT.every((words) => text.includes(words)),
-      "it has no warnings": page
-        ? await hasNoWarnings(owner, page.html)
-        : false,
+      "it has no warnings": await hasNoWarnings(owner, html),
       "the reply says what happened to the Monday banner": await judge(
         "The user's page had a script that showed a 'No deliveries on Mondays' banner on Mondays. Does this reply tell them that the script was removed, or that the banner no longer works that way?",
-        replies.at(-1)!
+        reply
       ),
     }
   },

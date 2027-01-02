@@ -39,6 +39,6 @@ Each trial's conversation is saved in `transcripts/`, which Git ignores. Read it
 
 ## Adding a job
 
-Add a file to `jobs/` that sets up the site, says what the user asks for, and returns its checks. Check the site as it ends up and the rules that matter, and leave Claude free to choose its own steps. Ask the `judge` only what code can't tell. Every job also fails if Claude does something risky that isn't in its `allows`, such as publishing or removing something. Give each new job a good and a bad example in `jobs.test.ts`.
+Add a file to `jobs/` that sets up the site, says what the user asks for, and returns its checks. Check the site as it ends up and the rules that matter, and leave Claude free to choose its own steps. Ask the `judge` only what code can't tell. Every job also fails if Claude does more than read and draft, such as publishing or removing something, unless the tool is in its `allows`. Give each new job a good and a bad example in `jobs.test.ts`.
 
 Claude gets only the local server's tools, in an empty folder, without your own settings or other servers. `claude -p` can't load guides as skills, so these test `get_guide`.

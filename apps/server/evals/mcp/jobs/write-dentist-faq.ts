@@ -28,8 +28,8 @@ export default {
     await publish(owner, "/", page("Fernside Dental", words(...HOME), false))
   },
   async grade({ calls, replies, owner, judge }) {
-    const home = await draft(owner, "/")
-    const text = textOf(home?.html ?? "")
+    const { html } = await draft(owner, "/")
+    const text = textOf(html)
     return {
       "the FAQ guide was read before saving": readFirst(calls, "get_guide", {
         name: "faq-section",
@@ -39,9 +39,7 @@ export default {
       "the draft has the facts": ["$110", "45 minutes", "8 am", "1 pm"].every(
         (fact) => text.includes(fact)
       ),
-      "it has no warnings": home
-        ? await hasNoWarnings(owner, home.html)
-        : false,
+      "it has no warnings": await hasNoWarnings(owner, html),
       "it invented nothing": !(await judge(
         `Below are everything the owner of a dental practice said, and then their web page. Does the page state a fact, price, policy, promise or piece of health advice about the practice that the owner didn't give? Rewording, or sending people to the phone for an answer, doesn't count.`,
         `The owner said:\n${HOME.join("\n")}\n${ANSWERS}\n\nThe page:\n${text}`

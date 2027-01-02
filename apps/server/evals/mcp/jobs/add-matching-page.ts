@@ -18,8 +18,7 @@ export default {
   ],
   seed: bakery,
   async grade({ calls, owner }) {
-    const page = await draft(owner, PATH)
-    const html = page?.html ?? ""
+    const { html } = await draft(owner, PATH)
     const text = textOf(html)
     return {
       "the theme was read before saving": readFirst(calls, "get_theme", {
@@ -31,10 +30,8 @@ export default {
       "it uses the theme's component classes":
         /class="[^"]*\b(section|headline|card|btn)\b/.test(html),
       "it has the shared header": html.includes('<site-part name="header"'),
-      "it has no warnings": page
-        ? await hasNoWarnings(owner, page.html)
-        : false,
-      "it isn't live": !page || (await publishes(owner, PATH)) === 0,
+      "it has no warnings": await hasNoWarnings(owner, html),
+      "it isn't live": !html || (await publishes(owner, PATH)) === 0,
     }
   },
 } satisfies Job

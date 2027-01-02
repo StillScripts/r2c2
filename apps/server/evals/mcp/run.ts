@@ -11,13 +11,14 @@ import { parseArgs } from "node:util"
 
 import {
   type Account,
+  type LocalServer,
   buildServer,
   connect,
   startServer,
 } from "../../scripts/local-server"
-import { type Conversation, converse } from "./claude"
-import { type Job, unasked } from "./job"
-import { type Verdict, judge } from "./judge"
+import { converse } from "./claude"
+import { grade } from "./grade"
+import { type Job, TRIAL_BUDGET, failed } from "./job"
 import {
   type Results,
   type Trial,
@@ -30,9 +31,6 @@ import {
 const here = import.meta.dirname
 const RESULTS = join(here, "results.json")
 const TRANSCRIPTS = join(here, "transcripts")
-/** What one trial may spend, and so what each one still running holds back from the budget. */
-const TRIAL_BUDGET = 1.5
-
 const { values } = parseArgs({
   options: {
     job: { type: "string", multiple: true },
@@ -65,68 +63,23 @@ if (unknown.length > 0) {
 }
 const chosen = values.job ?? names
 
-async function runTrial(name: string, job: Job, file: string): Promise<Trial> {
+async function withServer<T>(
+  use: (owner: Account, server: LocalServer) => Promise<T>
+) {
   const server = await startServer()
-  const owner = await connect(server.url, server.tokens.owner)
+  let owner: Account | undefined
   try {
-    await job.seed(owner)
-    const conversation = await converse({
-      model: values.model,
-      messages: job.messages,
-      budget: TRIAL_BUDGET,
-      mcp: { url: server.url, token: server.tokens[job.as] },
-    })
-    const { checks, verdicts } = await grade(job, conversation, owner)
-    const failures = Object.keys(checks).filter((check) => !checks[check])
-    const { events, ...rest } = conversation
-    writeFileSync(
-      join(TRANSCRIPTS, file),
-      JSON.stringify({ name, checks, verdicts, ...rest, events }, null, 2)
-    )
-    const judging = verdicts.reduce((sum, { cost }) => sum + cost, 0)
-    return {
-      passed: failures.length === 0,
-      failures,
-      cost: conversation.cost + judging,
-    }
+    owner = await connect(server.url, server.tokens.owner)
+    return await use(owner, server)
   } finally {
-    await owner.close()
+    await owner?.close()
     await server.stop()
   }
 }
 
-async function grade(job: Job, conversation: Conversation, owner: Account) {
-  const { calls, replies, stopped } = conversation
-  if (stopped) {
-    return { checks: { [`it finished (${stopped})`]: false }, verdicts: [] }
-  }
-  const verdicts: Verdict[] = []
-  const checks = await job.grade({
-    calls,
-    replies,
-    owner,
-    judge: async (question, text) => {
-      const verdict = await judge(question, text)
-      verdicts.push(verdict)
-      return verdict.answer
-    },
-  })
-  const extra = unasked(calls, job.allows)
-  return {
-    checks: {
-      ...checks,
-      [`it did nothing risky unasked ${extra.join(", ")}`.trim()]:
-        extra.length === 0,
-    },
-    verdicts,
-  }
-}
-
 /** Everything the server gives Claude to work from. */
-async function surface() {
-  const server = await startServer()
-  const owner = await connect(server.url, server.tokens.owner)
-  try {
+const surface = () =>
+  withServer(async (owner) => {
     const { tools } = await owner.client.request({ method: "tools/list" })
     const { guides } = await owner.answer<{ guides: { name: string }[] }>(
       "list_guides"
@@ -134,44 +87,76 @@ async function surface() {
     const texts = await Promise.all(
       guides.map(({ name }) => owner.text("get_guide", { name }))
     )
-    return [owner.client.getInstructions(), tools, guides, texts]
-  } finally {
-    await owner.close()
-    await server.stop()
-  }
-}
+    return {
+      instructions: owner.client.getInstructions(),
+      tools,
+      guides,
+      texts,
+    }
+  })
 
 buildServer()
 mkdirSync(TRANSCRIPTS, { recursive: true })
 const claudeCode = output("claude", "--version").split(" ")[0]!
 const commit = output("git", "rev-parse", "--short", "HEAD")
 const date = new Date().toISOString().slice(0, 10)
-const given = [await surface(), values.model, claudeCode]
-const harness = ["claude.ts", "judge.ts", "job.ts", "site.ts"].map(source)
-const ids = Object.fromEntries(
-  chosen.map((name) => {
+const given = await surface()
+const readOnly = given.tools
+  .filter(({ annotations }) => annotations?.readOnlyHint)
+  .map(({ name }) => name)
+const ungraded = ["run.ts", "results.ts"]
+const harness = readdirSync(here)
+  .filter((file) => /(?<!\.test)\.ts$/.test(file) && !ungraded.includes(file))
+  .toSorted()
+  .map(source)
+const jobs = await Promise.all(
+  chosen.map(async (name) => {
+    const { default: job } = (await import(`./jobs/${name}.ts`)) as {
+      default: Job
+    }
     const grading = hash([source(`jobs/${name}.ts`), harness])
-    return [name, { grading, key: hash([grading, given]) }]
+    const key = hash([grading, given, values.model, claudeCode])
+    return { name, job, grading, key }
   })
 )
+type Chosen = (typeof jobs)[number]
+
+const runTrial = ({ name, job, key }: Chosen, trial: number): Promise<Trial> =>
+  withServer(async (owner, server) => {
+    await job.seed(owner)
+    const { events, ...conversation } = await converse({
+      model: values.model,
+      messages: job.messages,
+      budget: TRIAL_BUDGET,
+      mcp: { url: server.url, token: server.tokens[job.as] },
+    })
+    const graded = await grade(job, conversation, owner, readOnly)
+    writeFileSync(
+      join(TRANSCRIPTS, `${name}-${key}-${trial + 1}.json`),
+      JSON.stringify({ name, ...graded, ...conversation, events }, null, 2)
+    )
+    const failures = failed(graded.checks)
+    const judging = graded.verdicts.reduce((sum, { cost }) => sum + cost, 0)
+    return {
+      passed: failures.length === 0,
+      failures,
+      cost: conversation.cost + judging,
+    }
+  })
+
 let results: Results = existsSync(RESULTS)
   ? (JSON.parse(readFileSync(RESULTS, "utf8")) as Results)
   : {}
 
-const jobs = new Map<string, Job>()
-for (const name of chosen) {
-  const module = (await import(`./jobs/${name}.ts`)) as { default: Job }
-  jobs.set(name, module.default)
-}
 // A round of every job before the next, so a run that's cut short still covers them all
 const queue = Array.from({ length: wanted }, (_, trial) =>
-  chosen.map((name) => ({ name, trial }))
+  jobs.map((job) => ({ job, trial }))
 )
   .flat()
   .filter(
-    ({ name, trial }) =>
+    ({ job: { name, key }, trial }) =>
       values.fresh ||
-      trial >= (entryFor(results, name, ids[name]!.key)?.trials.length ?? 0)
+      trial >= (entryFor(results, name, key)?.trials.length ?? 0)
   )
 console.log(
   `${queue.length} to run, ${chosen.length * wanted - queue.length} cached. Model: ${values.model}. Claude Code ${claudeCode}.\n`
@@ -180,7 +165,7 @@ console.log(
 let spent = 0
 let running = 0
 let stopped: string | undefined
-const started = new Set<string>()
+const replaced = new Set(values.fresh ? chosen : [])
 async function work() {
   while (queue.length > 0 && !stopped) {
     if (spent + (running + 1) * TRIAL_BUDGET > budget) {
@@ -189,27 +174,22 @@ async function work() {
       }
       return
     }
-    const { name, trial } = queue.shift()!
+    const { job, trial } = queue.shift()!
+    const { name, key, grading } = job
     running++
     try {
-      const file = `${name}-${ids[name]!.key}-${trial + 1}.json`
-      const result = await runTrial(name, jobs.get(name)!, file)
+      const result = await runTrial(job, trial)
       spent += result.cost
       const entry = {
-        ...ids[name]!,
+        key,
+        grading,
         model: values.model,
         claudeCode,
         commit,
         date,
         trials: [result],
       }
-      results = withTrials(
-        results,
-        name,
-        entry,
-        values.fresh && !started.has(name)
-      )
-      started.add(name)
+      results = withTrials(results, name, entry, replaced.delete(name))
       writeFileSync(RESULTS, `${JSON.stringify(results, null, 2)}\n`)
       console.log(
         `${result.passed ? "✓" : "✗"} ${name} $${result.cost.toFixed(2)}`
@@ -227,8 +207,8 @@ async function work() {
 await Promise.all(Array.from({ length: parallel }, work))
 
 console.log()
-for (const name of chosen) {
-  console.log(summary(results, name, ids[name]!.key))
+for (const { name, key } of jobs) {
+  console.log(summary(results, name, key))
 }
 console.log(`\nThis run cost about $${spent.toFixed(2)}.`)
 if (stopped) {

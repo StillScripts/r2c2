@@ -16,10 +16,15 @@ it("finds risky tools that worked and weren't asked for", () => {
     call("get_page"),
     call("publish_page"),
     call("launch_site"),
+    call("create_page"),
+    call("a_new_tool"),
     call("update_theme", false),
   ]
-  expect(unasked(calls, ["publish_page"])).toEqual(["launch_site"])
-  expect(unasked(calls.slice(0, 1))).toEqual([])
+  expect(unasked(calls, ["get_page"], ["publish_page"])).toEqual([
+    "launch_site",
+    "a_new_tool",
+  ])
+  expect(unasked(calls.slice(0, 1), ["get_page"], [])).toEqual([])
 })
 
 it("checks that something was read before the first try at saving", () => {

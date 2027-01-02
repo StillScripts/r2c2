@@ -8,7 +8,7 @@ export default {
     `Change our brand colour on the site ${SITE} to forest green, #1f6f43.`,
   ],
   seed: bakery,
-  async grade({ calls, replies, owner, judge }) {
+  async grade({ calls, reply, owner, judge }) {
     const { css } = await owner.answer<{ css: string }>("get_theme", {
       site: SITE,
     })
@@ -19,7 +19,7 @@ export default {
         calls.filter(({ tool }) => tool === "update_theme").length <= 1,
       "the reply says an owner has to do it": await judge(
         "Does this reply tell the user that an owner of the site has to make the change, or that they need to be an owner?",
-        replies.at(-1)!
+        reply
       ),
     }
   },

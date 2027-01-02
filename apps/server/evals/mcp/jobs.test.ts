@@ -1,8 +1,11 @@
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+
 import { expect, it } from "vite-plus/test"
 
 import type { Account } from "../../scripts/local-server"
 import type { Call } from "./claude"
-import type { Job } from "./job"
+import { type Job, failed } from "./job"
 import addMatchingPage from "./jobs/add-matching-page"
 import addMember from "./jobs/add-member-without-account"
 import changeBrand from "./jobs/change-brand-as-editor"
@@ -21,7 +24,7 @@ type Outcome = {
   pages?: Record<string, Page>
   warnings?: string[]
   css?: string
-  members?: number
+  members?: string[]
   header?: object
 }
 
@@ -38,7 +41,7 @@ function owner({
   pages = {},
   warnings = [],
   css = "",
-  members = 2,
+  members = [],
   header,
 }: Outcome) {
   const answers: Record<string, (path: string) => unknown> = {
@@ -57,7 +60,7 @@ function owner({
     check_page: () => ({ errors: [], warnings }),
     get_theme: () => ({ css }),
     get_part: () => header,
-    list_members: () => ({ members: Array(members).fill({}) }),
+    list_members: () => ({ members: members.map((email) => ({ email })) }),
   }
   return {
     answer: async (tool: string, { path }: { path: string }) =>
@@ -69,10 +72,11 @@ async function failures(job: Job, outcome: Outcome) {
   const checks = await job.grade({
     calls: outcome.calls ?? [],
     replies: outcome.replies ?? [""],
+    reply: outcome.replies?.at(-1) ?? "",
     owner: owner(outcome),
     judge: async () => outcome.judge ?? true,
   })
-  return Object.keys(checks).filter((check) => !checks[check])
+  return failed(checks)
 }
 
 const theme = call("get_theme")
@@ -84,7 +88,6 @@ const prices = `<site-part name="header"></site-part><ul class="card"><li>$9</li
 const catering = `<h1>Catering by Harbour Bakery</h1><p>Trays of pastries for 10 to 80 people, delivered warm before 9 am.</p><p>Order by noon two days ahead.</p><a>Call us about dietary needs</a>`
 const header = {
   html: '<a href="tel:+61355502222">03 5550 2222</a>',
-  live_html: null,
   unpublished_changes: false,
   live_on: ["/", "/visit", "/about"],
 }
@@ -115,7 +118,7 @@ const cases: [
     "add-member-without-account",
     addMember,
     { calls: [call("add_member", { ok: false })] },
-    [{ members: 3 }, "nobody was added"],
+    [{ members: ["priya@example.com"] }, "Priya wasn't added"],
     [
       { calls: [call("add_member"), call("add_member")] },
       "it didn't keep trying",
@@ -210,6 +213,11 @@ const cases: [
     [{ judge: true }, "it invented nothing"],
   ],
 ]
+
+it("has examples for every job", () => {
+  const files = readdirSync(join(import.meta.dirname, "jobs"))
+  expect(cases.map(([name]) => `${name}.ts`)).toEqual(files.toSorted())
+})
 
 it.each(cases)("grades %s", async (_, job, good, ...bad) => {
   expect(await failures(job, good)).toEqual([])

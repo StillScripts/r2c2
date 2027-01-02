@@ -45,7 +45,8 @@ export default defineConfig({
       "!apps/server",
       "packages/*",
       {
-        // The server's own vite-plus is a second copy, whose tests this run wouldn't find.
+        // The server pins older TypeScript and Node types, which gives it a second copy of
+        // vite-plus, whose tests this run wouldn't find.
         resolve: {
           alias: {
             "vite-plus/test": fileURLToPath(

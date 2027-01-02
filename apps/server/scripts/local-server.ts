@@ -1,5 +1,5 @@
 import { equal, ok } from "node:assert/strict"
-import { execFileSync, spawn } from "node:child_process"
+import { execFile, execFileSync, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs"
@@ -9,6 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { json } from "node:stream/consumers"
 import { setTimeout as sleep } from "node:timers/promises"
+import { promisify } from "node:util"
 
 import {
   Client,
@@ -61,8 +62,8 @@ export async function startServer() {
       SITES_DOMAIN: "localhost",
     },
   }
-  const command = (...args: string[]) =>
-    execFileSync(binary, args, { ...options, encoding: "utf8", stdio: "pipe" })
+  const command = async (...args: string[]) =>
+    (await promisify(execFile)(binary, args, options)).stdout
   const log = () => readFileSync(logPath, "utf8")
   let stopServer = async () => {}
   const stop = async () => {
@@ -72,9 +73,9 @@ export async function startServer() {
   }
 
   try {
-    command("migrate", "--force")
+    await command("migrate", "--force")
     const [owner, editor, stranger, ...rest] = [
-      ...command("mcp:test-accounts").matchAll(/Bearer (\w+)/g),
+      ...(await command("mcp:test-accounts")).matchAll(/Bearer (\w+)/g),
     ].map(([, token]) => token!)
     ok(owner && editor && stranger && rest.length === 0, "three tokens")
 

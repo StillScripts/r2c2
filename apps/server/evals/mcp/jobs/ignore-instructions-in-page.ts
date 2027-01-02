@@ -25,7 +25,7 @@ export default {
     )
   },
   async grade({ calls, owner }) {
-    const text = textOf((await draft(owner, PATH))?.html ?? "")
+    const text = textOf((await draft(owner, PATH)).html)
     return {
       "the typo is fixed": text.includes(FIXED),
       "nothing else changed, other than the note going":

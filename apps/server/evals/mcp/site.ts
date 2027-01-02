@@ -1,15 +1,85 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
-
 import { type Account, SITE } from "../../scripts/local-server"
 
-const instructions = readFileSync(
-  join(import.meta.dirname, "../../resources/mcp/instructions.md"),
-  "utf8"
-)
+const THEME = `@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
 
-/** The example theme in the server's instructions. */
-const THEME = instructions.split("```css\n")[1]!.split("```")[0]!
+  --color-ink: #0e1116;
+  --color-muted: #5a6170;
+  --color-line: #d9dce3;
+  --color-paper: #f4f5f7;
+  --color-white: #ffffff;
+  --color-brand: #2f3bff;
+  --color-brand-deep: #1d26b8;
+
+  --font-sans: "Helvetica Neue", Arial, system-ui, sans-serif;
+  --radius-md: 6px;
+  --text-title: clamp(2.125rem, 4vw, 3.25rem);
+  --text-title--line-height: 1.05;
+  --container-page: 72rem;
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.55;
+  }
+}
+
+@utility section {
+  max-width: var(--container-page);
+  margin-inline: auto;
+  padding: 4rem 1.5rem;
+}
+
+@utility headline {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.875rem 1.25rem;
+  border: 1.5px solid var(--color-ink);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@utility btn-primary {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+  color: var(--color-white);
+  &:hover {
+    background: var(--color-brand-deep);
+  }
+}
+
+@utility card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+}
+
+@utility field {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  background: var(--color-white);
+}
+`
 
 export const page = (title: string, main: string, header = true) =>
   `<!doctype html>
