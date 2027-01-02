@@ -1174,7 +1174,7 @@ impl Loft {
 
     #[tool(
         description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps. \
-                       When unpublished_changes is true, visitors don't see this draft but the version last \
+                       If live and unpublished_changes are both true, visitors still see the version last \
                        published. A shared part shows as its <site-part> tag: get_part has its HTML.",
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]

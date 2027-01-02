@@ -487,9 +487,7 @@ pub async fn rollback(
     let Some(version) = target else {
         return Ok(Err(PublishError::NoVersion));
     };
-    if let Some(live) = &live
-        && live.own_html()? == version.own_html()?
-    {
+    if live.as_ref().map(PageVersion::own_html).transpose()? == Some(version.own_html()?) {
         return Ok(Err(PublishError::AlreadyLive));
     }
     if let Some(source) = version.source_with_parts()? {
@@ -536,6 +534,7 @@ async fn previous_version(page: &Page, live: Option<&PageVersion>) -> laravel::R
         .order_by(Release::id.desc())
         .get()
         .await?;
+    let live_html = live.map(PageVersion::own_html).transpose()?;
     let mut seen: HashSet<u64> = live.map(|live| live.id).into_iter().collect();
 
     for id in releases.into_iter().filter_map(|release| release.page_version_id) {
@@ -543,12 +542,9 @@ async fn previous_version(page: &Page, live: Option<&PageVersion>) -> laravel::R
             continue;
         }
         let version = PageVersion::find_or_fail(id).await?;
-        if let Some(live) = live
-            && live.own_html()? == version.own_html()?
-        {
-            continue;
+        if live_html != Some(version.own_html()?) {
+            return Ok(Some(version));
         }
-        return Ok(Some(version));
     }
     Ok(None)
 }

@@ -15,7 +15,7 @@ pub struct PageVersion {
     pub user_id: Option<u64>,
     pub html: String,
     /// The draft it was rendered from, to compare with the draft now and for a changed part to
-    /// rebuild the page from (ADR-047). Unset on a page without parts published before it was kept.
+    /// rebuild the page from (ADR-047). Null on versions without parts from before January 2027.
     pub source_html: Option<String>,
     pub hash: String,
     pub title: String,
@@ -43,7 +43,7 @@ impl PageVersion {
         })
     }
 
-    /// What the page itself says, apart from its parts and, if it has any, its theme.
+    /// What to compare versions by: the draft if it uses parts, otherwise the HTML as served.
     pub fn own_html(&self) -> laravel::Result<&str> {
         Ok(self.source_with_parts()?.unwrap_or(&self.html))
     }
