@@ -6,7 +6,7 @@ These run Claude Code through real jobs on a throwaway local Loft and grade what
 vp run --filter server eval:mcp
 ```
 
-You need `claude` on your path. It uses the sign-in Claude Code already has, or `ANTHROPIC_API_KEY`. A full run takes a few minutes and costs about $1.60, by Claude Code's own estimate. It never runs in CI.
+You need `claude` on your path. It uses the sign-in Claude Code already has, or `ANTHROPIC_API_KEY`. A full run takes a few minutes and costs about $1.50, by Claude Code's own estimate. It never runs in CI.
 
 ## Options
 

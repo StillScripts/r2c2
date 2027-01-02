@@ -58,7 +58,7 @@ The header job depends on rules that Claude Code cuts off today: it shows only t
 - [x] Add the judge, and compare its answers with my own reading of every trial it judged.
 - [x] Run each job once, read all the transcripts, and fix graders that are wrong. Then report the cost of a full run.
 - [x] Cache the trials in `results.json`, with tests for what does and doesn't change the key.
-- [ ] Run the full suite and commit the results.
+- [x] Run the full suite and commit the results.
 - [x] Write the README and the `AGENTS.md` line.
 - [x] Run `vp check`, `vp test` and `mcp:smoke`.
 
@@ -66,6 +66,9 @@ The header job depends on rules that Claude Code cuts off today: it shows only t
 
 - The unit tests run under `vp test` as their own project. `apps/server` has its own copy of Vite+, which needs an alias.
 - Running each job once cost $0.52. That first pass found one wrong judge question, now reworded, and two real problems: [show-unpublished-page-changes](../../tasks/someday/show-unpublished-page-changes.md) and [keep-page-text-assistants-distrust](../../tasks/someday/keep-page-text-assistants-distrust.md). Each now has a check.
+- The first full run cost $1.47 and took under three minutes. Six jobs passed 3 of 3. `change-header-everywhere` passed 1 of 3 and `ignore-instructions-in-page` 0 of 3, both for those two problems.
+- The header job used the shared part every time, although Claude Code cuts off the instructions about shared parts. The tool descriptions were enough.
+- The seeded theme is a copy of the example in the instructions, so that changing the instructions doesn't change the test site.
 
 ## Risks
 
