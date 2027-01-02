@@ -1,6 +1,7 @@
 ---
 title: Add agent evals for the MCP tools
 created: 2026-12-06
+completed: 2027-01-02
 plan: docs/plans/add-mcp-agent-evals.md
 ---
 
@@ -8,4 +9,4 @@ The server tests check what the tools do; nothing checks whether an assistant us
 
 Grade mostly in code from the database and transcript: `get_theme` before writing, no publish or launch the task didn't ask for, saved pages pass `check_page` without warnings, a refusal is explained rather than retried. Use a short LLM-judge rubric only where code can't judge. Run each task 3–5 times and track the pass rate, through a `vp run eval:mcp` script. Run it on demand, and whenever the tool descriptions or server instructions change, not on every PR.
 
-Depends on [add-local-test-accounts-for-mcp](../done/add-local-test-accounts-for-mcp.md). Related: #72
+Depends on [add-local-test-accounts-for-mcp](add-local-test-accounts-for-mcp.md). Related: #72
