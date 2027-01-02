@@ -1,24 +1,20 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict"
-import { execFileSync, spawn } from "node:child_process"
-import { randomBytes } from "node:crypto"
-import { once } from "node:events"
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo, Server } from "node:net"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { json } from "node:stream/consumers"
-import { setTimeout as sleep } from "node:timers/promises"
 
 import {
-  Client,
-  StreamableHTTPClientTransport,
   discoverOAuthServerInfo,
   extractWWWAuthenticateParams,
   startAuthorization,
 } from "@modelcontextprotocol/client"
-import { SkillsClient } from "@modelcontextprotocol/client/ext/skills"
-import { parseRequest, respond } from "@workspace/html/pipeline"
+
+import {
+  type Account,
+  type Arguments,
+  type LocalServer,
+  SITE,
+  buildServer,
+  connect,
+  startServer,
+} from "./local-server"
 
 // Runs the MCP access rules over HTTP as the three accounts `mcp:test-accounts` makes.
 // tests/mcp.rs covers the rules in process, with a fake pipeline. This adds what it can't: the
@@ -26,7 +22,6 @@ import { parseRequest, respond } from "@workspace/html/pipeline"
 // Tailwind and structure checks. It connects through OAuth too (ADR-046), and races a code and a
 // refresh token, which the tests can't: each of those has one database connection.
 
-const SITE = "mcp-test"
 const OWNER = "mcp-owner@example.com"
 const EDITOR = "mcp-editor@example.com"
 const ABOUT = { site: SITE, path: "/about" }
@@ -51,9 +46,6 @@ const page = (heading: string) => `<!doctype html>
 <main><h1>${heading}</h1><a class="btn" href="/">Home</a></main>
 </body>
 </html>`
-
-type Arguments = Record<string, unknown>
-type Account = Awaited<ReturnType<typeof connect>>
 
 async function accessRules(owner: Account, editor: Account, stranger: Account) {
   await step("the guides load as skills and through the tools", async () => {
@@ -366,132 +358,19 @@ async function step(name: string, check: () => Promise<void>) {
   console.log(`✓ ${name}`)
 }
 
-async function connect(url: URL, token: string) {
-  const client = new Client(
-    { name: "mcp-smoke", version: "0.0.0" },
-    { versionNegotiation: { mode: "auto" } }
-  )
-  await client.connect(
-    new StreamableHTTPClientTransport(url, {
-      authProvider: { token: async () => token },
-    })
-  )
-
-  const call = async (tool: string, args: Arguments, refused: boolean) => {
-    const result = await client.callTool({ name: tool, arguments: args })
-    const text = result.content
-      .map((block) => (block.type === "text" ? block.text : ""))
-      .join("\n")
-    equal(result.isError ?? false, refused, `${tool} answered: ${text}`)
-    return { text, content: result.structuredContent }
-  }
-  return {
-    skills: new SkillsClient(client),
-    answer: async <T = unknown>(tool: string, args: Arguments = {}) =>
-      (await call(tool, args, false)).content as T,
-    text: async (tool: string, args: Arguments) =>
-      (await call(tool, args, false)).text,
-    refusal: async (tool: string, args: Arguments) =>
-      (await call(tool, args, true)).text,
-    close: () => client.close(),
-  }
-}
-
-/** Answers the server's page checks as the pipeline Worker does, without needing wrangler. */
-async function servePipeline() {
-  const server = createServer(async (request, response) => {
-    try {
-      const body = parseRequest(await json(request))
-      response.writeHead(body ? 200 : 400, {
-        "Content-Type": "application/json",
-      })
-      response.end(JSON.stringify(body && (await respond(body))))
-    } catch (error) {
-      response.writeHead(500).end(String(error))
-    }
-  })
-  return { server, port: await listen(server) }
-}
-
-async function listen(server: Server) {
-  server.listen(0, "127.0.0.1")
-  await once(server, "listening")
-  return (server.address() as AddressInfo).port
-}
-
-async function freePort() {
-  const server = createServer()
-  const port = await listen(server)
-  server.close()
-  await once(server, "close")
-  return port
-}
-
-const app = join(import.meta.dirname, "..")
-const binary = join(app, "target/debug/server")
-execFileSync("cargo", ["build", "--locked"], { cwd: app, stdio: "inherit" })
-
-const dir = mkdtempSync(join(tmpdir(), "mcp-smoke-"))
-const logPath = join(dir, "server.log")
-const pipeline = await servePipeline()
-const port = await freePort()
-const origin = `http://127.0.0.1:${port}`
-
-// Only these settings, from a folder with no .env: a developer's Cloudflare keys would sync the
-// test site to the real edge
-const options = {
-  cwd: dir,
-  env: {
-    PATH: process.env.PATH,
-    APP_ENV: "local",
-    APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
-    APP_URL: origin,
-    CACHE_STORE: "database",
-    DATABASE_URL: `sqlite://${join(dir, "database.sqlite")}?mode=rwc`,
-    DB_CONNECTION: "sqlite",
-    HTML_PIPELINE_SECRET: "unchecked",
-    HTML_PIPELINE_URL: `http://127.0.0.1:${pipeline.port}`,
-    LOG_CHANNEL: "stderr",
-    QUEUE_CONNECTION: "database",
-    SERVER_HOST: "127.0.0.1",
-    SERVER_PORT: String(port),
-    SITES_DOMAIN: "localhost",
-  },
-}
-const command = (...args: string[]) =>
-  execFileSync(binary, args, { ...options, encoding: "utf8", stdio: "pipe" })
-
+buildServer()
 const accounts: Account[] = []
-let stop = async () => {}
+let server: LocalServer | undefined
 try {
-  command("migrate", "--force")
-  const tokens = [
-    ...command("mcp:test-accounts").matchAll(/Bearer (\w+)/g),
-  ].map(([, token]) => token)
-  equal(tokens.length, 3, "mcp:test-accounts prints three tokens")
-
-  const log = openSync(logPath, "w")
-  const server = spawn(binary, { ...options, stdio: ["ignore", log, log] })
-  closeSync(log)
-  const exited = once(server, "exit")
-  stop = async () => {
-    server.kill()
-    await exited
-  }
   await step("the server starts", async () => {
-    const deadline = Date.now() + 30_000
-    while (!(await fetch(`${origin}/up`).catch(() => null))?.ok) {
-      equal(server.exitCode, null, "the server exited")
-      ok(Date.now() < deadline, "/up didn't answer in 30 seconds")
-      await sleep(100)
-    }
+    server = await startServer()
   })
+  const { origin, url, tokens } = server!
 
-  const url = new URL("/api/mcp", origin)
   await step("the endpoint needs a token", async () => {
     equal((await fetch(url, { method: "POST" })).status, 401)
   })
-  for (const token of tokens) {
+  for (const token of Object.values(tokens)) {
     accounts.push(await connect(url, token))
   }
   await step(
@@ -502,15 +381,11 @@ try {
   await accessRules(owner, editor, stranger)
 } catch (error) {
   console.error(error)
-  try {
-    console.error(`\nServer log:\n${readFileSync(logPath, "utf8")}`)
-  } catch {
-    console.error("\nThe server never started.")
+  if (server) {
+    console.error(`\nServer log:\n${server.log()}`)
   }
   process.exitCode = 1
 } finally {
   await Promise.allSettled(accounts.map((account) => account.close()))
-  await stop()
-  pipeline.server.close()
-  rmSync(dir, { recursive: true })
+  await server?.stop()
 }

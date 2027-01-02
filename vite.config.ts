@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url"
+
 import { defineConfig } from "vite-plus"
 
 export default defineConfig({
@@ -38,6 +40,21 @@ export default defineConfig({
   },
   test: {
     // apps/server is tested by cargo test, and its Laravel Vite plugin refuses to run in CI.
-    projects: ["apps/*", "!apps/server", "packages/*"],
+    projects: [
+      "apps/*",
+      "!apps/server",
+      "packages/*",
+      {
+        // The server's own vite-plus is a second copy, whose tests this run wouldn't find.
+        resolve: {
+          alias: {
+            "vite-plus/test": fileURLToPath(
+              import.meta.resolve("vite-plus/test")
+            ),
+          },
+        },
+        test: { name: "evals", root: "apps/server/evals" },
+      },
+    ],
   },
 })

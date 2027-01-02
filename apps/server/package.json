@@ -15,7 +15,8 @@
     "check:fix": "vp check --fix",
     "rust:check": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
     "rust:test": "cargo test --locked",
-    "mcp:smoke": "vpx scripts/mcp-smoke.ts"
+    "mcp:smoke": "vpx scripts/mcp-smoke.ts",
+    "eval:mcp": "vpx evals/mcp/run.ts"
   },
   "dependencies": {
     "@inertiajs/react": "^3.8.0",
