@@ -57,7 +57,7 @@ Don't invent ratings, customer numbers, awards, years or guarantees. If the owne
 - For a photo, use one from `list_media` with its `width`, `height` and alt text describing what's in it. If there isn't one, ask, or design it to work with type alone. Don't leave a gap for a photo that may never come, or an empty box that looks like one.
 - Tailwind takes the underline off links. If the theme doesn't style them, add `underline` to links in text.
 - Keep words off busy photos. Put them beside or below.
-- Style it with the site's own classes and tokens from `get_theme`. The samples use the example theme from the server's instructions, so their classes may not exist on your site.
+- Style it with the site's own classes and tokens from `get_theme`. The samples use the example theme in the `site-theme` guide, so their classes may not exist on your site.
 
 ## Samples
 

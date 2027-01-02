@@ -76,7 +76,7 @@ A café, a solicitor and a dog groomer will each come out differently again. If 
 - Mix open and closed answers only when a reader can see why, such as urgent ones above and the rest below.
 - Don't hide an answer that everyone needs, such as an emergency number.
 - Keep lines short enough to read, with `max-w-prose` or a narrow column. A full-width FAQ on a desktop screen is hard to follow.
-- Style it with the site's own classes and tokens from `get_theme`. The samples use the example theme from the server's instructions, so their classes may not exist on your site.
+- Style it with the site's own classes and tokens from `get_theme`. The samples use the example theme in the `site-theme` guide, so their classes may not exist on your site.
 - Tailwind takes the underline off links. If the theme doesn't style them, add `underline` to links in text.
 - Tailwind's `open:` variant styles an open `<details>`. Avoid `group` on it: `group` alone has no CSS, so it gets a warning.
 - If the same questions belong on several pages, save them as a shared part.

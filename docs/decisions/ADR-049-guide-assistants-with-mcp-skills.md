@@ -22,7 +22,7 @@ Pages are written by assistants, which can follow instructions as well as copy H
 - **They're compiled into the server**, as its instructions are. Changing one takes a deploy.
 - **They're the same for every site.** Members can't write their own.
 - **Facts come from the owner.** Every guide tells the assistant to ask, and to leave out what it doesn't know.
-- **Samples are tested** against the house rules and the example theme in the instructions.
+- **Samples are tested** against the house rules and the example theme, which is in the `site-theme` guide.
 
 To support FAQs, pages may now use `<details>` and `<summary>`, with `open` and `name`.
 
@@ -66,6 +66,7 @@ To support FAQs, pages may now use `<details>` and `<summary>`, with `open` and 
 
 ## Consequences
 
+- Since 2027-01-02, guides also hold what the server's instructions can't: `site-theme` and `shared-parts`. Claude Code cuts instructions off at 4,096 characters, so they keep to the workflow and the rules every page needs, and a test holds them to that.
 - Two assistants can build quite different sections from one guide. That's the aim, but a poor result is harder to trace than a poor template.
 - Clients may take up to a day to show a new or changed guide.
 - Claude's Team and Enterprise plans need an owner to turn skills over MCP on. Until then they have the tools.

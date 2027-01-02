@@ -801,8 +801,8 @@ impl Loft {
     }
 
     #[tool(
-        description = "List the guides to building sections of a page, such as an FAQ, and when to use each. If your \
-                       client offers these guides as skills, use those instead.",
+        description = "List the guides to building a page's sections, a site's theme and its shared parts, and when to \
+                       use each. If your client offers these guides as skills, use those instead.",
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn list_guides(&self) -> Json<GuideList> {
@@ -810,8 +810,8 @@ impl Loft {
     }
 
     #[tool(
-        description = "Read a guide before writing or reworking the section it covers: what to ask the owner, what \
-                       makes the section work, how it changes with the business, and samples.",
+        description = "Read a guide before starting on what it covers: a section of a page (what to ask the owner, what \
+                       makes it work and how it changes with the business), a site's theme or its shared parts.",
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn get_guide(&self, Parameters(GuideRef { name }): Parameters<GuideRef>) -> Result<String, ToolError> {
@@ -876,7 +876,8 @@ impl Loft {
 
     #[tool(
         description = "Replace a site's theme with new Tailwind CSS. Owners only. It's checked first, and \
-                       refused if it doesn't compile. Pages are checked against the new theme when next saved. \
+                       refused if it doesn't compile. Pages are checked against the new theme when next saved, and get it when next published. \
+                       Read the site-theme guide first. \
                        Returns its component classes and tokens, not the CSS sent.",
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
@@ -1170,7 +1171,8 @@ impl Loft {
     }
 
     #[tool(
-        description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps.",
+        description = "Get a page's draft HTML, with the data-r2c2-id on each element that update_page keeps. A \
+                       shared part shows as its <site-part> tag: get_part has its HTML.",
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn get_page(
@@ -1209,7 +1211,8 @@ impl Loft {
 
     #[tool(
         description = "Replace a page's draft with a whole new HTML document, move it to a new path, or both. \
-                       The HTML is checked as create_page checks it.",
+                       The HTML is checked as create_page checks it. Change only what the user asked for, and send the \
+                       rest as get_page gave it. A moved page is still served at its old path until it's next published.",
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
     async fn update_page(
@@ -1245,7 +1248,9 @@ impl Loft {
 
     #[tool(
         description = "Publish a page's draft, so it's served at its path. The draft is checked again, and an \
-                       error refuses it. Publish only when the user has asked for it or agreed to it.",
+                       error refuses it. So does a form with the same name as one on another live page but different \
+                       fields. It shows at the site's address within about a minute, once the site is launched. \
+                       Publish only when the user has asked for it or agreed to it.",
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = true)
     )]
     async fn publish_page(
@@ -1408,7 +1413,8 @@ impl Loft {
     #[tool(
         description = "Make a shared part, or replace the draft of one, for HTML that several pages repeat, such \
                        as a header or footer. Nothing live changes until publish_part, or until a page that uses a \
-                       new part is published. The HTML is checked first, as create_page checks a page.",
+                       new part is published. The HTML is checked first, as create_page checks a page. Read the \
+                       shared-parts guide first.",
         annotations(read_only_hint = false, destructive_hint = true, open_world_hint = false)
     )]
     async fn save_part(
@@ -1492,7 +1498,8 @@ impl Loft {
 
     #[tool(
         description = "List a site's images, newest first. Use an image's url as an <img> src on any of the \
-                       site's pages, with its width and height and real alt text.",
+                       site's pages (or in a srcset, or a CSS url()), with its width and height and real alt text. A \
+                       page can't be previewed or published with an /assets/ image that isn't here.",
         annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false)
     )]
     async fn list_media(
@@ -1508,7 +1515,8 @@ impl Loft {
     #[tool(
         description = "Get a signed link to upload one image file to a site, for assistants that can run a \
                        shell command: send the file with the curl command it gives, then call finish_upload. \
-                       WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. The link works for 15 minutes.",
+                       WebP, AVIF, PNG, JPEG or GIF, not SVG, up to 10 MB. The link works for 15 minutes. If you can't \
+                       run commands, ask the user to upload the image on the site's page in the Loft.",
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = false)
     )]
     async fn request_upload(
@@ -1563,7 +1571,7 @@ impl Loft {
 
     #[tool(
         description = "Fetch an image from a public https URL into a site's media library. Returns it as \
-                       list_media does. WebP, AVIF, PNG, JPEG or GIF, up to 10 MB. Only import images the \
+                       list_media does. WebP, AVIF, PNG, JPEG or GIF, not SVG, up to 10 MB. Only import images the \
                        user owns or may use.",
         annotations(read_only_hint = false, destructive_hint = false, open_world_hint = true)
     )]

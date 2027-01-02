@@ -2,10 +2,10 @@ import { exports } from "cloudflare:workers"
 import type { PipelineRequest } from "@workspace/html/pipeline"
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test"
 import fixtures from "../../server/tests/fixtures/html-parity.json"
-import instructions from "../../server/resources/mcp/instructions.md?raw"
+import themeGuide from "../../server/resources/mcp/skills/site-theme/SKILL.md?raw"
 
 const guides = import.meta.glob<string>(
-  "../../server/resources/mcp/skills/*/SKILL.md",
+  ["../../server/resources/mcp/skills/*/SKILL.md", "!**/site-theme/SKILL.md"],
   { query: "?raw", import: "default", eager: true }
 )
 
@@ -143,7 +143,7 @@ describe("the pipeline Worker", () => {
     ).toMatch(/a theme can only import Tailwind/)
   })
 
-  const [theme] = blocks(instructions, "css") as [string]
+  const [theme] = blocks(themeGuide, "css") as [string]
 
   async function expectNoProblems(html: string) {
     const classes = classesIn(html)
@@ -151,8 +151,8 @@ describe("the pipeline Worker", () => {
     expect(await ask({ request: "validateStructure", html })).toEqual([])
   }
 
-  it("passes the example in the MCP instructions", async () => {
-    const [html] = blocks(instructions, "html") as [string]
+  it("passes the example in the theme guide", async () => {
+    const [html] = blocks(themeGuide, "html") as [string]
 
     expect(await ask({ request: "themeProblem", theme })).toBe(null)
     await expectNoProblems(html)

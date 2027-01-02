@@ -59,7 +59,7 @@ Prices, times, inclusions and qualifications come from the owner. If a price isn
 - If a service has its own page, link its name. Say where the link goes; "Learn more" five times over helps nobody.
 - Check wide tables at phone size. Three short columns fit. For more, put the detail under the name.
 - If a service leads to a form or a phone call, put one action at the end of the section, unless each one is booked differently.
-- Style it with the site's own classes and tokens from `get_theme`. The samples use the example theme from the server's instructions, so their classes may not exist on your site.
+- Style it with the site's own classes and tokens from `get_theme`. The samples use the example theme in the `site-theme` guide, so their classes may not exist on your site.
 
 ## Samples
 

@@ -314,14 +314,21 @@ async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Resu
     Ok(())
 }
 
-/// The fenced ```{lang} block in the MCP instructions. apps/pipeline's tests check the same
+const THEME_GUIDE: &str = "site-theme";
+
+/// The fenced ```{lang} block in the theme guide. apps/pipeline's tests check the same
 /// example against the real Tailwind and html-validate; these check the Rust rules.
 fn example(lang: &str) -> &'static str {
-    app::mcp::INSTRUCTIONS.between_first(&format!("```{lang}\n"), "```")
+    app::guides::all()
+        .iter()
+        .find(|guide| guide.name == THEME_GUIDE)
+        .expect("the theme guide")
+        .body
+        .between_first(&format!("```{lang}\n"), "```")
 }
 
 #[laravel::test]
-async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application) -> laravel::Result<()> {
+async fn the_example_in_the_theme_guide_passes_the_checks(_app: Application) -> laravel::Result<()> {
     let theme = example("css");
 
     assert_eq!(check_theme(theme, &Replay::default()).await?, []);
@@ -337,7 +344,7 @@ async fn the_example_in_the_mcp_instructions_passes_the_checks(_app: Application
 /// apps/pipeline's tests check the same samples against the real Tailwind and html-validate.
 #[tokio::test]
 async fn the_samples_in_the_guides_pass_the_checks() {
-    for guide in app::guides::all() {
+    for guide in app::guides::all().iter().filter(|guide| guide.name != THEME_GUIDE) {
         let samples: Vec<&str> = guide.body.split("```html\n").skip(1).collect();
         assert_eq!(samples.len(), 2, "{}", guide.name);
         for block in samples {

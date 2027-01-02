@@ -44,7 +44,7 @@ Check the last-owner rule here, with the only owner acting on their own account.
 
 ## Guides
 
-- [ ] In Claude Code, `/skills` lists `faq-section`, `hero-section` and `services-section` from the server. If they don't show, check that the version is 2.1.347 or later.
+- [ ] In Claude Code, `/skills` lists `faq-section`, `hero-section`, `services-section`, `shared-parts` and `site-theme` from the server. If they don't show, check that the version is 2.1.347 or later.
 - [ ] "Add an FAQ to the home page of mcp-test, it's a dentist" loads the FAQ guide, and the assistant asks for the facts before it writes prices or policies.
 - [ ] An assistant without skills, such as ChatGPT, calls `get_guide` for the same request.
 

@@ -145,7 +145,16 @@ async fn an_assistant_can_load_the_guides_as_skills(app: Application) -> laravel
     assert_eq!(list["cacheScope"], "public");
     let skills = list["skills"].as_array().expect("skills");
     let names: Vec<_> = skills.iter().map(|skill| &skill["frontmatter"]["name"]).collect();
-    assert_eq!(names, ["faq-section", "hero-section", "services-section"]);
+    assert_eq!(
+        names,
+        [
+            "faq-section",
+            "hero-section",
+            "services-section",
+            "shared-parts",
+            "site-theme"
+        ]
+    );
 
     let resources = ask("resources/list", json!({})).await;
     assert_eq!(resources["resources"].as_array().map(Vec::len), Some(skills.len()));
@@ -185,7 +194,8 @@ async fn an_assistant_without_skills_reads_the_guides_with_tools(app: Applicatio
     assert!(list["guides"][0]["description"].is_string());
     assert_eq!(
         refusal(call(&app, &token, "get_guide", json!({ "name": "footer" }))).await,
-        "There's no guide named \"footer\". There are: faq-section, hero-section, services-section."
+        "There's no guide named \"footer\". There are: faq-section, hero-section, services-section, shared-parts, \
+         site-theme."
     );
 
     Ok(())
