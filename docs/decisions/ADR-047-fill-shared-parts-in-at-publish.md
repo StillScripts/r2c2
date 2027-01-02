@@ -23,7 +23,7 @@ Three things made that harder than replacing text:
 **A page places a part with `<site-part name="header"></site-part>`, and publishing fills it in.** Visitors, the house rules, the CSS compile and the forms registry all see the filled page. The edge doesn't change.
 
 - **Parts have a draft and versions of their own**, in `parts`, `part_versions` and `part_releases`, as pages do. Drafts are checked and previewed with the parts' drafts, and published with the parts' live versions. A part that has never been live goes live with the first page that uses it.
-- **A version of a page that uses parts keeps its source**, in `page_versions.source_html`. Publishing a part rebuilds each live page from that source, so unpublished edits and moves stay unpublished.
+- **A version of a page that uses parts keeps its source**, in `page_versions.source_html`. (Since January 2027 every version keeps it, to tell whether a page has unpublished changes.) Publishing a part rebuilds each live page from that source, so unpublished edits and moves stay unpublished.
 - **All pages or none.** Every live page that uses the part is rendered and checked first. Then they all go live in one transaction, with one sync to the edge.
 - **The site's revision guards against races.** A publish that uses parts reads it before rendering and only commits if it hasn't moved. Otherwise it renders again, up to three times.
 - **Rebuilt pages use the site's current theme**, as publishing a page does.

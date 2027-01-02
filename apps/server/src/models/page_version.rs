@@ -2,7 +2,7 @@ use laravel::db::Json;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::html::FormDefinition;
+use crate::html::{FormDefinition, part_names};
 use crate::models::{Page, Stylesheet, Theme, User};
 
 /// A snapshot of a page as served, named by the hash of its release HTML.
@@ -14,8 +14,8 @@ pub struct PageVersion {
     pub stylesheet_id: u64,
     pub user_id: Option<u64>,
     pub html: String,
-    /// The draft it was rendered from, kept when that uses parts so a changed part can rebuild the
-    /// page (ADR-047).
+    /// The draft it was rendered from, to compare with the draft now and for a changed part to
+    /// rebuild the page from (ADR-047). Null on versions without parts from before January 2027.
     pub source_html: Option<String>,
     pub hash: String,
     pub title: String,
@@ -35,9 +35,17 @@ pub struct PageVersion {
 }
 
 impl PageVersion {
-    /// What the page itself says, apart from its parts and its theme.
-    pub fn own_html(&self) -> &str {
-        self.source_html.as_deref().unwrap_or(&self.html)
+    /// The draft it was rendered from, if that uses parts.
+    pub fn source_with_parts(&self) -> laravel::Result<Option<&str>> {
+        Ok(match &self.source_html {
+            Some(source) if !part_names(source)?.is_empty() => Some(source),
+            _ => None,
+        })
+    }
+
+    /// What to compare versions by: the draft if it uses parts, otherwise the HTML as served.
+    pub fn own_html(&self) -> laravel::Result<&str> {
+        Ok(self.source_with_parts()?.unwrap_or(&self.html))
     }
 }
 

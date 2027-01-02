@@ -406,6 +406,7 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
             "title": "Harbour Bakery",
             "live": false,
             "live_path": null,
+            "unpublished_changes": true,
             "updated_at": updated_at,
             "warnings": [
                 "Line 7: shadow-glow doesn't match anything in this site's theme, so it has no effect. (unknown-class)"
@@ -426,7 +427,7 @@ async fn an_assistant_can_create_a_page_and_read_it_back(app: Application) -> la
         .assert_ok()
         .assert_json_path(
             "result.structuredContent.pages",
-            json!([{ "slug": "harbour-bakery", "path": "/", "title": "Harbour Bakery", "live": false, "live_path": null, "updated_at": updated_at }]),
+            json!([{ "slug": "harbour-bakery", "path": "/", "title": "Harbour Bakery", "live": false, "live_path": null, "unpublished_changes": true, "updated_at": updated_at }]),
         );
 
     Ok(())

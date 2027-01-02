@@ -256,66 +256,59 @@ impl Page {
 }
 
 /// A page without its HTML, as the Loft and `list_pages` list it.
-#[derive(Serialize, JsonSchema)]
+#[derive(db::FromRow, Serialize, JsonSchema)]
 pub struct PageSummary {
     /// Names the page in the Loft's address for it. It never changes.
     pub slug: String,
     pub path: String,
+    /// The draft's title.
     pub title: String,
     /// Whether a version of the page is published.
     pub live: bool,
     /// Where the published version is served: `path` until the page moves, then its old path
     /// until it's next published.
     pub live_path: Option<String>,
+    /// Whether the draft's HTML or path differs from what's live, leaving out changes to the theme
+    /// and shared parts. Always true before the page is published. Null when that's not known,
+    /// until the page is next published.
+    pub unpublished_changes: Option<bool>,
     /// When the draft last changed.
     #[schemars(with = "String")]
     pub updated_at: Timestamp,
 }
 
-impl From<&Page> for PageSummary {
-    fn from(page: &Page) -> Self {
-        Self {
-            slug: page.slug.clone(),
-            path: page.path.clone(),
-            title: page.title.clone(),
-            live: page.live_version_id.is_some(),
-            live_path: page.live_path.clone(),
-            updated_at: page.updated_at,
-        }
-    }
-}
-
 impl PageSummary {
-    /// Every page on `site`, by path. Reads only the columns it needs, leaving out the drafts.
+    /// `page` as it's saved.
+    pub async fn of(page: &Page) -> laravel::Result<Self> {
+        Self::query().filter(col("p.id").eq(page.id)).sole().await
+    }
+
+    /// Every page on `site`, by path.
     pub async fn all_for(site: &Site) -> laravel::Result<Vec<Self>> {
-        #[derive(db::FromRow)]
-        struct Row {
-            slug: String,
-            path: String,
-            title: String,
-            live_version_id: Option<u64>,
-            live_path: Option<String>,
-            updated_at: Timestamp,
-        }
-
-        let rows: Vec<Row> = db::table("pages")
-            .select(["slug", "path", "title", "live_version_id", "live_path", "updated_at"])
-            .filter(col("site_id").eq(site.id))
-            .order_by("path")
+        Self::query()
+            .filter(col("p.site_id").eq(site.id))
+            .order_by("p.path")
             .get()
-            .await?;
+            .await
+    }
 
-        Ok(rows
-            .into_iter()
-            .map(|row| Self {
-                slug: row.slug,
-                path: row.path,
-                title: row.title,
-                live: row.live_version_id.is_some(),
-                live_path: row.live_path,
-                updated_at: row.updated_at,
-            })
-            .collect())
+    /// Compares each draft with its live version in the database, so neither is read out of it.
+    fn query() -> db::Builder {
+        db::table("pages as p")
+            .left_join("page_versions as v", col("v.id").eq(col("p.live_version_id")))
+            .select((
+                "p.slug",
+                "p.path",
+                "p.title",
+                "p.live_path",
+                "p.updated_at",
+                db::raw!("p.live_version_id is not null").alias("live"),
+                db::raw!(
+                    "case when p.live_version_id is null or p.live_path <> p.path then true \
+                     else p.draft_html <> v.source_html end"
+                )
+                .alias("unpublished_changes"),
+            ))
     }
 }
 

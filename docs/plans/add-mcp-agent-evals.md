@@ -65,7 +65,7 @@ The header job depends on rules that Claude Code cuts off today: it shows only t
 ## What we learned building it
 
 - The unit tests run under `vp test` as their own project. `apps/server` has its own copy of Vite+, which needs an alias.
-- Running each job once cost $0.52. That first pass found one wrong judge question, now reworded, and two real problems: [show-unpublished-page-changes](../../tasks/someday/show-unpublished-page-changes.md) and [keep-page-text-assistants-distrust](../../tasks/done/keep-page-text-assistants-distrust.md). Each now has a check.
+- Running each job once cost $0.52. That first pass found one wrong judge question, now reworded, and two real problems: [show-unpublished-page-changes](../../tasks/done/show-unpublished-page-changes.md) and [keep-page-text-assistants-distrust](../../tasks/done/keep-page-text-assistants-distrust.md). Each now has a check.
 - The first full run cost $1.47 and took under three minutes. Six jobs passed 3 of 3. `change-header-everywhere` passed 1 of 3 and `ignore-instructions-in-page` 0 of 3, both for those two problems.
 - The header job used the shared part every time, although Claude Code cuts off the instructions about shared parts. The tool descriptions were enough.
 - The seeded theme is a copy of the example in the instructions, so that changing the instructions doesn't change the test site.

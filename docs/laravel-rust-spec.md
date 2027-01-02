@@ -458,7 +458,7 @@ tx.schema().create("pages", |table| {
 - `title`, `description` and `forms` are this version's outline, frozen with it. Comparing two neighbouring versions tells you the title changed or a form gained a field, without parsing anything again.
 - Who published and when moves to `Release`, so republishing no longer overwrites history.
 - A version is the page as served: `html` is the release HTML (after the rewrites in section 8.2) and `hash` covers it, stylesheet link included. An unchanged draft and theme reuse the version; a theme change makes a new one.
-- `source_html` (nullable, added later) is the draft the version was rendered from, kept when that uses shared parts so a changed part can rebuild the page ([ADR-047](decisions/ADR-047-fill-shared-parts-in-at-publish.md)).
+- `source_html` (nullable, added later) is the draft the version was rendered from, so the Loft can tell whether the draft has changed since, and a changed part can rebuild the page ([ADR-047](decisions/ADR-047-fill-shared-parts-in-at-publish.md)).
 
 ```rust
 // src/models/page_version.rs
@@ -884,7 +884,7 @@ There are no lock or claim tables. The transaction and the unique indexes replac
 
 ### 8.3 Rollback and unpublish
 
-- **Rollback:** steps 6 and 7 with an existing version. No new version row and no compile, because the version holds its HTML and stylesheet. A version with a `source_html` is rendered again instead, with the parts and theme as they are now.
+- **Rollback:** steps 6 and 7 with an existing version. No new version row and no compile, because the version holds its HTML and stylesheet. A version whose `source_html` uses shared parts is rendered again instead, with the parts and theme as they are now.
 - **Unpublish:** append a release with `page_version_id = NULL`, clear the pointer, detach the page from its forms (retiring forms no other live page declares), increment the revision.
 
 ### 8.4 What the edge holds
