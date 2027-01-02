@@ -314,14 +314,12 @@ async fn saves_the_r2c2_home_page_as_a_draft(_app: Application) -> laravel::Resu
     Ok(())
 }
 
-const THEME_GUIDE: &str = "site-theme";
-
 /// The fenced ```{lang} block in the theme guide. apps/pipeline's tests check the same
 /// example against the real Tailwind and html-validate; these check the Rust rules.
 fn example(lang: &str) -> &'static str {
     app::guides::all()
         .iter()
-        .find(|guide| guide.name == THEME_GUIDE)
+        .find(|guide| guide.name == "site-theme")
         .expect("the theme guide")
         .body
         .between_first(&format!("```{lang}\n"), "```")
@@ -344,13 +342,17 @@ async fn the_example_in_the_theme_guide_passes_the_checks(_app: Application) -> 
 /// apps/pipeline's tests check the same samples against the real Tailwind and html-validate.
 #[tokio::test]
 async fn the_samples_in_the_guides_pass_the_checks() {
-    for guide in app::guides::all().iter().filter(|guide| guide.name != THEME_GUIDE) {
+    for guide in app::guides::all() {
         let samples: Vec<&str> = guide.body.split("```html\n").skip(1).collect();
-        assert_eq!(samples.len(), 2, "{}", guide.name);
+        assert!(!samples.is_empty(), "{}", guide.name);
         for block in samples {
             let sample = block.before("```");
             let heading = if sample.contains("<h1") { "" } else { "<h1>Title</h1>" };
-            let page = format!("<html><head><title>T</title></head><body>{heading}{sample}</body></html>");
+            let page = if sample.starts_with("<!doctype html>") {
+                sample.to_string()
+            } else {
+                format!("<html><head><title>T</title></head><body>{heading}{sample}</body></html>")
+            };
 
             let checked = check_page(&page, example("css"), &Replay::default())
                 .await

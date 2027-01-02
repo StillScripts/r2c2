@@ -1,6 +1,6 @@
 ---
 name: site-theme
-description: Write or change a site's theme, or add CSS that only one page needs. Use it to set up a new site's look, rebrand a site, bring in HTML with its own styles, or fix a class that does nothing.
+description: Write or change a site's theme, or bring in HTML that has its own styles. Use it to set up a new site's look, rebrand a site, or fix a class that does nothing.
 ---
 
 # Site theme
@@ -30,7 +30,7 @@ For something only one page needs, or HTML brought from elsewhere, a page or a s
 
 - `<style>` takes no attributes. The CSS in it applies to the whole page, even when it's in a part, so start a part's class names with the part's name.
 - Use the theme's variables, such as `var(--color-brand)`, so a rebrand reaches it. Tailwind's own syntax (`@theme`, `@utility`, `@apply`, `theme()`) only works in the theme.
-- No `@import` and no web fonts. `url()` can only load the site's images, by their `/assets/` path. `data:` images are refused.
+- No `@import`. `url()` can only load the site's images, by their `/assets/` path. `data:` images are refused.
 
 ## Example
 

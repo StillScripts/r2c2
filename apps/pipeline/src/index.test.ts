@@ -2,10 +2,9 @@ import { exports } from "cloudflare:workers"
 import type { PipelineRequest } from "@workspace/html/pipeline"
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test"
 import fixtures from "../../server/tests/fixtures/html-parity.json"
-import themeGuide from "../../server/resources/mcp/skills/site-theme/SKILL.md?raw"
 
 const guides = import.meta.glob<string>(
-  ["../../server/resources/mcp/skills/*/SKILL.md", "!**/site-theme/SKILL.md"],
+  "../../server/resources/mcp/skills/*/SKILL.md",
   { query: "?raw", import: "default", eager: true }
 )
 
@@ -23,6 +22,9 @@ async function ask(request: PipelineRequest) {
   expect(response.status).toBe(200)
   return response.json()
 }
+
+const themeGuide =
+  guides["../../server/resources/mcp/skills/site-theme/SKILL.md"]!
 
 const themes: Record<string, string> = fixtures.themes
 
@@ -151,18 +153,15 @@ describe("the pipeline Worker", () => {
     expect(await ask({ request: "validateStructure", html })).toEqual([])
   }
 
-  it("passes the example in the theme guide", async () => {
-    const [html] = blocks(themeGuide, "html") as [string]
-
+  it("compiles the example theme", async () => {
     expect(await ask({ request: "themeProblem", theme })).toBe(null)
-    await expectNoProblems(html)
   })
 
   it.each(Object.entries(guides))(
     "passes the samples in %s",
     async (_path, guide) => {
       const samples = blocks(guide, "html")
-      expect(samples).toHaveLength(2)
+      expect(samples).not.toHaveLength(0)
       for (const sample of samples) {
         await expectNoProblems(
           sample.includes("<h1") ? sample : `<h1>Title</h1>${sample}`
