@@ -36,14 +36,16 @@ The header job depends on rules that Claude Code cuts off today: it shows only t
 ## Running it
 
 - `vp run --filter server eval:mcp` runs each job three times, with a few trials at once. Options pick the job, the number of trials and the model. Sonnet is the default, since it's a model many people use.
-- It prints passes per job, the reason for each failure, and the cost. Full transcripts go to an ignored `results/` folder.
-- `--save` writes the pass rates to a committed `baseline.json`, with the model, Claude Code version and commit. Later runs show the difference from it.
+- It prints passes per job, the reason for each failure, and the cost. Full transcripts go to an ignored `transcripts/` folder.
+- **Results are cached and committed** in `results.json`: each trial's outcome, reasons and cost, with the model, Claude Code version and commit. The key is a hash of the job, its graders, the model, the Claude Code version, and what Claude is given: the instructions, tool descriptions and guides. A run only pays for jobs whose key changed or that need more trials, and anyone else gets the saved results for free.
+- It compares each job with its last result under a different key, so a change shows as better, worse or the same.
+- `--fresh` ignores the cache. Use it after changing what the tools do or say back, which the key can't see.
 - Each conversation has a spending cap and so does the whole run. Costs are Claude Code's own estimates.
 - It runs on demand, and never in CI.
 
 ## Scope
 
-- In: the runner, the eight jobs, a saved first baseline, a README, and a line in `AGENTS.md` to run it when the instructions, guides or tool descriptions change.
+- In: the runner, the eight jobs, cached results with a first full run, a README, and a line in `AGENTS.md` to run it when the instructions, guides or tool descriptions change.
 - Out: fixing what it finds, claude.ai and ChatGPT, guides loaded as skills (`claude -p` can't load them from a server, so this tests `get_guide`), judging how pages look, and running it on a schedule.
 
 ## Action items
@@ -55,12 +57,13 @@ The header job depends on rules that Claude Code cuts off today: it shows only t
 - [ ] Add unit tests for the graders, with a passing and a failing transcript, so a grader that always passes is caught.
 - [ ] Add the judge, and compare its answers with my own reading of every trial it judged.
 - [ ] Run each job once, read all the transcripts, and fix graders that are wrong. Then report the cost of a full run.
-- [ ] Run the full suite and save the baseline.
+- [ ] Cache the trials in `results.json`, with tests for what does and doesn't change the key.
+- [ ] Run the full suite and commit the results.
 - [ ] Write the README and the `AGENTS.md` line.
 - [ ] Run `vp check`, `vp test` and `mcp:smoke`.
 
 ## Risks
 
 - **Three trials are few.** 2 of 3 against 3 of 3 can be luck. The README says to repeat a job ten times before trusting a small change.
-- **A strict grader blames Claude for a good answer.** Reading the transcripts before saving a baseline is part of the work.
-- **The model changes underneath us.** The baseline records it, and a comparison across models says so.
+- **A strict grader blames Claude for a good answer.** Reading the transcripts before committing results is part of the work.
+- **The model changes underneath us.** The results record it, and a comparison across models says so.
